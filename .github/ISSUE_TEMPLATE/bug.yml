@@ -1,0 +1,24 @@
+name: Bug report
+description: Greenroom did something wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected and what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: exchange
+    attributes:
+      label: Exchange
+      description: Paste the exchange JSON from /api/exchanges if it helps. Remove anything private.
+      render: json
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `greenroom version`.
+    validations:
+      required: true

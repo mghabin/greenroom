@@ -1,0 +1,241 @@
+# Greenroom — Design
+
+| | |
+|---|---|
+| Status | Draft 2, 19 Nov 2026 |
+| Language | Go, shipped as one static binary (ADR-001) |
+| Requirements | [REQUIREMENTS.md](REQUIREMENTS.md) (IDs in square brackets below, such as [LCH-08], point there) |
+
+## 1. Shape: one engine, three ways in
+
+Everything that understands LTI lives in `internal/core`, which knows nothing about HTTP handlers, the terminal or MCP. Three thin front ends call it: the CLI for pipelines, the HTTP server for the platform endpoints and the inspector, and the MCP server for AI agents. They share one in-memory event log, so a launch started from any of them shows up in all of them.
+
+```mermaid
+flowchart LR
+  subgraph BIN["greenroom: one static binary"]
+    CLI["CLI<br/>up · test · mcp · init · explain · doctor"]
+    HOST["HTTP server<br/>platform endpoints + inspector"]
+    MCP["MCP server<br/>stdio or loopback HTTP"]
+    CORE["internal/core<br/>scenario · keys · tokens · launch engine<br/>checks · AGS and NRPS store · event log"]
+    CLI --> CORE
+    HOST --> CORE
+    MCP --> CORE
+  end
+  CORE <-->|launches and service calls| TOOL["Your LTI tool"]
+  YOU["You, in a browser"] --> HOST
+  AGENT["AI agent"] --> MCP
+  CI["CI job"] --> CLI
+```
+
+## 2. Repository layout
+
+```text
+greenroom/
+├── cmd/greenroom/        main package: wires the commands together
+├── internal/
+│   ├── core/             scenario, keys, jws, launch, services, checks, events, clock
+│   ├── httpserver/       platform endpoints and inspector handlers
+│   ├── inspector/        templ components, htmx, CSS, embedded assets
+│   ├── mcpserver/        MCP tools, resources and prompts
+│   └── report/           pretty, JUnit, JSON and GitHub reporters
+├── schema/greenroom.schema.json
+├── samples/
+│   ├── dotnet-tool/      built on LtiAdvantage
+│   ├── node-tool/        built on ltijs v7
+│   ├── python-tool/      built on pylti1.3
+│   └── broken-tool/      deliberately vulnerable; local use only
+├── tests/
+│   ├── e2e/              reference tools through testcontainers-go, no internet
+│   ├── ui/               Playwright and axe (TypeScript)
+│   └── perf/             performance budgets
+├── docs/                 Astro Starlight site: tutorials, how-to, reference, explanation, adr
+├── action.yml            the GitHub Action
+├── .goreleaser.yaml
+├── .golangci.yml
+└── go.mod
+```
+
+`internal/core` is split into small packages: `scenario`, `keys`, `jws` (writer, claim builder, mutations), `launch` (user agent, launch engine, outcome classifier), `services` (token service, AGS, NRPS, deep linking), `checks` (catalogue, runner, results), `events` (event log) and `clock` (time and randomness). Everything sits under `internal/`, so no public Go API is promised until v1.0.
+
+## 3. Launch engine
+
+A launch is the OpenID Connect third-party-initiated flow. In the inspector a real browser carries the messages. In `greenroom test` and through MCP, Greenroom's built-in user agent plays the browser: it follows redirects, submits auto-posting forms and keeps cookies under browser SameSite rules [LCH-08]. Go's standard cookie jar doesn't apply SameSite rules, so Greenroom wraps it with them.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant UA as User agent (browser or built-in)
+  participant G as Greenroom (platform)
+  participant T as Tool
+  UA->>T: Login initiation (iss, login_hint, target_link_uri, lti_message_hint, client_id, lti_deployment_id)
+  T-->>UA: Redirect to Greenroom's authorization endpoint with state and nonce, plus a state cookie
+  UA->>G: Authorization request
+  G-->>UA: Auto-submitting form with id_token and state
+  UA->>T: POST to the redirect URI with id_token, state and cookies
+  T-->>UA: The tool's page, classified as accepted, rejected or inconclusive
+  T->>G: Optional token request, then AGS and NRPS calls (recorded and checked)
+```
+
+Every step becomes an exchange in the event log, together with the rules Greenroom applied to it [LCH-02, UI-03].
+
+Greenroom serves at `http://localhost:7357` by default ("7357" spells TEST). The host name `localhost` is deliberate: a tool at `http://localhost:5000` is then same-site with Greenroom, so ordinary cookies survive the launch's form post and a first launch just works. A real LMS is cross-site with the tool, though, so this default hides cookie settings that fail in production. The cross-site launch check in v0.2 (XS-01) closes that gap.
+
+## 4. How negative checks are built
+
+Every negative check starts from a launch that passes CORE-01 and changes exactly one thing [CHK-03]:
+
+| Stage | What changes | Checks |
+|---|---|---|
+| Header | `alg`, `kid` | SEC-01, SEC-02, SEC-03 |
+| Signature | Payload changed after signing | SEC-04 |
+| Claims | `iss`, `aud`, `azp`, `exp`, `iat`, `deployment_id`, version, message type, resource link, roles, `target_link_uri` | SEC-05 to SEC-09, SEC-12 to SEC-17 |
+| Flow | Replay the same token; swap or drop `state`; post with no login first | SEC-10, SEC-11 |
+
+A negative check counts only if its positive control passed in the same run. If CORE-01 fails, every security check is inconclusive, because a tool that rejects everything would otherwise pass them all [CHK-04].
+
+Negative checks need tokens that JWT libraries are designed not to make: an HS256 signature keyed with an RSA public key, a payload edited after signing, a header with exactly the wrong `kid`. So outbound tokens come from Greenroom's own small JWS writer (compact serialization and base64url on top of Go's `crypto/rsa`, `crypto/hmac` and `crypto/sha256`), which controls every byte. Inbound tokens, meaning the tool's client assertions and deep-linking responses, are validated with go-jose v4, a maintained JOSE library with JWKS support [TOK-02, DL-02].
+
+## 5. Deciding accepted or rejected
+
+A tool answers a launch with a page, not an API result, so each tool declares markers [LCH-07]:
+
+```yaml
+markers:
+  accepted: { status: 200, body_contains: 'data-greenroom="launched"' }
+  rejected: { status: [400, 401, 403] }
+```
+
+Without markers, a 2xx response counts as accepted and a 4xx as rejected. A 5xx counts as rejected with a warning, because crashing on bad input is a bug of its own. Anything else is inconclusive and shows the evidence: status, headers and the first 2 KB of the body [CHK-04]. `greenroom init` asks for the markers, and the docs show how to add `data-greenroom="launched"` to a tool's launch page in test builds.
+
+## 6. Scenario file
+
+```yaml
+# yaml-language-server: $schema=https://<docs-site>/schema/greenroom.schema.json
+platform:
+  issuer: http://localhost:7357
+  name: Greenroom Academy
+tools:
+  - name: my-tool
+    client_id: my-tool
+    login_url: http://localhost:5000/lti/login
+    redirect_uris: [http://localhost:5000/lti/launch]
+    target_link_uri: http://localhost:5000/lti/launch
+    deep_linking_url: http://localhost:5000/lti/deeplink
+    jwks_url: http://localhost:5000/.well-known/jwks.json
+    deployments: [dep-1]
+    scopes: [ags.lineitem, ags.score, ags.result.readonly, nrps.membership.readonly]
+    markers:
+      accepted: { status: 200, body_contains: 'data-greenroom="launched"' }
+    actions:
+      after_launch:
+        - name: post a grade
+          request: { method: POST, path: /api/grade, json: { score: 9 } }
+          expect: { status: 200 }
+contexts:
+  - { id: bio-101, label: BIO 101, title: Introduction to Biology }
+users:
+  - { id: rivera, name: Dana Rivera }
+  - { id: noor, name: Noor Haddad }
+memberships:
+  - { context: bio-101, user: rivera, roles: [Instructor] }
+  - { context: bio-101, user: noor, roles: [Learner] }
+```
+
+The file is parsed with goccy/go-yaml, whose errors point at the exact line and column, then validated against the JSON Schema [CFG-01]. Short role names and scope aliases expand to full URIs in every message [LCH-06]. The schema also gives completion in any editor that reads the `yaml-language-server` comment.
+
+## 7. State and data
+
+- All state lives in memory: the scenario, keys, issued tokens, the AGS and NRPS store, and the event log (ADR-005).
+- The event log is a capped ring buffer, 10,000 exchanges by default. The inspector and the MCP server subscribe to it.
+- `--record run.jsonl` writes a run as JSON lines for bug reports. Nothing else touches the disk except the reports you ask for [REL-04].
+- All people and courses are synthetic, generated from the scenario and `--seed` [CFG-07].
+
+## 8. Inspector
+
+- HTML is rendered on the server with templ components, which are type-checked and compiled to Go. htmx swaps page fragments for navigation and filters, and one server-sent events stream pushes new exchanges [UI-04].
+- A few kilobytes of plain JavaScript add keyboard shortcuts and the command palette [UI-05]. There is no client framework and no Node build, and every asset is embedded in the binary with Go's `embed` package [UI-11].
+- Every state-changing action (launch, key rotation, replay) is a POST with an anti-forgery token, and the `Host` allow list blocks DNS rebinding [SAFE-02].
+
+Stable URLs [UI-06]:
+
+| URL | Shows |
+|---|---|
+| `/` | Scenario summary, launch buttons and the last run |
+| `/launches` | Launch history |
+| `/exchanges/{id}` | One exchange in full |
+| `/runs/{id}` | One test run |
+| `/gradebook/{context}` | Line items and scores |
+| `/roster/{context}` | Members and roles |
+| `/keys` | Platform keys and rotation |
+| `/scenario` | The loaded scenario |
+
+## 9. MCP server
+
+- Built on the official Go SDK (`github.com/modelcontextprotocol/go-sdk`), a Tier 1 SDK that supports the 2026-07-28 revision of the protocol. It serves stdio and stateless HTTP [MCP-01].
+- Each MCP tool is a thin adapter over one `internal/core` operation, so the MCP server, the CLI and the inspector can't disagree. Typed inputs give every MCP tool a generated input schema.
+- Every result has the same shape [MCP-04]:
+
+```json
+{
+  "summary": "17 checks: 16 passed, 1 failed (SEC-10).",
+  "data": { "run": "run_7", "failed": [{ "check": "SEC-10", "exchange": "ex_42" }] },
+  "next": ["get_exchange id=ex_42", "explain_check id=SEC-10"]
+}
+```
+
+- In stdio mode, stdout carries only protocol messages and logs go to stderr [CLI-04]. The HTTP transport binds to loopback and checks the `Host` header [MCP-06].
+
+## 10. Performance
+
+- One static binary (ADR-001): built with `CGO_ENABLED=0`, `-trimpath` and stripped symbols. The HTTP server is the standard library's `net/http`; there is no web framework and no reflection-heavy dependency.
+- The Phase 0 spike builds a skeleton with every dependency for all four platforms and records binary size, start time and memory. Those numbers set the final PERF budgets.
+- `tests/perf` measures every PERF budget in CI: process start to first response, per-exchange overhead from internal timers, inspector timings with Playwright, memory with 10,000 synthetic exchanges, and artifact sizes.
+
+## 11. Security model
+
+| Threat | Mitigation | Requirement |
+|---|---|---|
+| Greenroom used as a signing oracle | It signs only its own launches to registered tools, with per-run keys that nothing else trusts. | SAFE-04 |
+| Server-side request forgery through scenario or MCP input | Outbound URLs come only from tool entries; link-local and metadata addresses are blocked. | SAFE-03, MCP-06 |
+| A web page attacking the local inspector (DNS rebinding, cross-site request forgery) | `Host` allow list; every change is a POST with an anti-forgery token. | SAFE-02 |
+| Exposure on a shared network | Loopback by default; any other interface needs a flag and prints a warning. | SAFE-01 |
+| Supply-chain compromise | Few dependencies, govulncheck, CodeQL, signed releases with provenance and an SBOM. | SAFE-07, DST-05 |
+| Attack checks aimed at someone else's system | Targets come only from the scenario; the docs cover authorised testing. | SAFE-06 |
+| The deliberately broken sample deployed by mistake | It binds to loopback only, refuses to start anywhere else and says so on every page. | — |
+
+## 12. Decisions
+
+| ADR | Decision | Why | Rejected |
+|---|---|---|---|
+| 001 | Write Greenroom in Go and ship one static binary | Builds all four platforms from one CI job; starts in milliseconds; the standard library covers HTTP, TLS, crypto, JSON and embedding, so few dependencies; the official MCP SDK is Tier 1 | .NET 10 Native AOT (no cross-OS builds, hand-built release pipeline); TypeScript with Bun (larger binaries, npm supply chain); Rust (months of learning for no gain users can see) |
+| 002 | Server-rendered inspector with templ and htmx | Type-checked templates, no Node build, fast first paint | `html/template` (no compile-time checks); a single-page app (second toolchain) |
+| 003 | Own JWS writer for outbound tokens; go-jose for inbound validation | Negative checks need deliberately invalid tokens; validation needs a maintained library | One library for both |
+| 004 | YAML scenarios parsed with goccy/go-yaml and checked with a JSON Schema | Comments and readability; errors with line and column; editor completion | JSON only; `gopkg.in/yaml.v3`, unmaintained since April 2025 |
+| 005 | All state in memory | Speed, repeatable runs, nothing to clean up, no stored data | SQLite |
+| 006 | Synthetic data only; no telemetry; no AI calls | Trust and privacy; people bring their own agent through MCP | Opt-in telemetry |
+| 007 | Apache-2.0 with DCO sign-off | The patent grant suits security tooling used by companies; DCO is lighter than a CLA | MIT; a CLA |
+| 008 | Check IDs are permanent | Baselines, docs links and CI configs depend on them | Renumbering |
+| 009 | Release with GoReleaser | One config builds the four platforms, checksums, SBOM, signatures, the multi-architecture image and the Homebrew, Scoop and winget packages | Hand-written release workflows |
+| 010 | Browser tests with Playwright and axe, in TypeScript | The most complete browser automation and accessibility checks; only CI needs Node | chromedp |
+
+## 13. CI and releases
+
+- **Pull request, under 10 minutes:** `go vet`, golangci-lint and govulncheck; unit and golden-file tests with the race detector; a GoReleaser snapshot build for linux-amd64; E2E against the reference tools in containers with no internet; PERF gates; Playwright inspector tests with axe; docs drift check; CodeQL and dependency review.
+- **Nightly:** a GoReleaser snapshot for all four platforms, every check 50 times [REL-01], OpenSSF Scorecard.
+- **Release (tag `v*`):** GoReleaser builds the four binaries, checksums, SBOM and cosign signatures, a signed multi-architecture image on GHCR, and the Homebrew, Scoop and winget packages; GitHub adds build provenance attestations; release notes come from the CHANGELOG; the `v0` Action tag moves forward.
+
+## 14. Dependencies
+
+| Module or tool | Used for |
+|---|---|
+| `github.com/modelcontextprotocol/go-sdk` | MCP server |
+| `github.com/a-h/templ` | Inspector templates |
+| htmx (vendored and embedded) | Partial page updates |
+| `github.com/spf13/cobra`, `github.com/charmbracelet/lipgloss` | Command line, shell completions, reference docs and terminal styling |
+| `github.com/goccy/go-yaml` | Scenario parsing with line-and-column errors |
+| `github.com/santhosh-tekuri/jsonschema/v6` | Scenario validation (or `github.com/google/jsonschema-go`, which the MCP SDK already uses; the Phase 0 spike decides) |
+| `github.com/go-jose/go-jose/v4` | Validating the tool's JWTs |
+| `github.com/google/go-cmp`, `github.com/testcontainers/testcontainers-go`, Playwright with `@axe-core/playwright` | Tests only |
+| GoReleaser, golangci-lint, govulncheck, syft, cosign | Build and release tooling |
+
+A new dependency must be pure Go (no cgo, so the binary stays static), permissively licensed and maintained within the last six months.
