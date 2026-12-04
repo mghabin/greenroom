@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Greenroom inspector</title>
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<header class="bar">
+<span class="brand">Greenroom</span>
+<span class="muted">a mock LMS for testing LTI® 1.3 tools · {{.Version}}</span>
+</header>
+<main>
+<section aria-labelledby="start">
+<h1 id="start">Launch your tool</h1>
+<p><a class="button" href="/launch" target="_blank" rel="noopener">Start a launch</a>
+<a class="quiet" href="/">Refresh</a></p>
+</section>
+
+<section aria-labelledby="reg">
+<h2 id="reg">Register Greenroom in your tool</h2>
+<dl class="facts">
+<dt>Issuer</dt><dd><code>{{.Reg.Issuer}}</code></dd>
+<dt>Client ID</dt><dd><code>{{.Reg.ClientID}}</code></dd>
+<dt>Deployment ID</dt><dd><code>{{.Reg.DeploymentID}}</code></dd>
+<dt>Authentication URL</dt><dd><code>{{.Reg.AuthURL}}</code></dd>
+<dt>Key set URL</dt><dd><code>{{.Reg.JWKSURL}}</code></dd>
+<dt>Your login URL</dt><dd><code>{{.Reg.ToolLoginURL}}</code></dd>
+<dt>Your launch URL</dt><dd><code>{{.Reg.ToolLaunchURL}}</code></dd>
+</dl>
+</section>
+
+<section aria-labelledby="ex">
+<h2 id="ex">Exchanges</h2>
+{{- if not .Exchanges}}
+<p class="muted">No launches yet. Select <strong>Start a launch</strong>.</p>
+{{- end}}
+{{- range .Exchanges}}
+<details class="exchange" {{if not .OK}}open{{end}}>
+<summary>
+{{- if .OK}}<span class="badge ok">Passed</span>{{else}}<span class="badge fail">Failed</span>{{end}}
+<span>{{.Kind}}</span>
+<span class="muted">{{clock .Started}}</span>
+<code class="muted">{{.ID}}</code>
+</summary>
+<ol class="steps">
+{{- range .Steps}}
+<li class="{{if .OK}}ok{{else}}fail{{end}}">
+<span class="mark" aria-hidden="true">{{if .OK}}✓{{else}}✗{{end}}</span>
+<span class="sr-only">{{if .OK}}Passed:{{else}}Failed:{{end}}</span>
+<strong>{{.Name}}</strong> <span class="muted">{{clock .At}}</span>
+<div>{{.Detail}}</div>
+{{- if .Data}}
+<details><summary>Data</summary><pre>{{json .Data}}</pre></details>
+{{- end}}
+</li>
+{{- end}}
+</ol>
+</details>
+{{- end}}
+</section>
+</main>
+<footer class="muted">LTI® is a trademark of the 1EdTech® Consortium, Inc. Greenroom is an independent project, not affiliated with 1EdTech, and a passing run is not 1EdTech certification.</footer>
+</body>
+</html>

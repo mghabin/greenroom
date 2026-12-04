@@ -1,0 +1,152 @@
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  test:
+    name: Test
+    # Branches in this repository are tested on push; pull requests run only for forks.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the normalize step pushes gofmt and go mod tidy fixes to feature branches
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+
+      - name: Normalize (gofmt, go mod tidy)
+        run: |
+          gofmt -w .
+          go mod tidy
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Already formatted and tidy."
+            exit 0
+          fi
+          git status --short
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "style: gofmt and go mod tidy"
+            git push origin "HEAD:$GITHUB_REF"
+            echo "::notice title=Normalize::Pushed a gofmt and go mod tidy commit to $GITHUB_REF_NAME. The jobs below test that tree."
+          else
+            echo "::error title=Normalize::Run gofmt -w . and go mod tidy. Changed: $(git status --porcelain | awk '{print $2}' | tr '\n' ' ')"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./... 2>&1 | tee vet.log
+
+      - name: Test
+        run: go test -race -count=1 -v -coverprofile=coverage.out ./... 2>&1 | tee test.log
+
+      - name: Report
+        if: always()
+        run: |
+          pass=0 fail=0 skip=0 cov="n/a" pkgs=""
+          if [ -f test.log ]; then
+            pass=$(grep -cE -- '^\s*--- PASS' test.log || true)
+            fail=$(grep -cE -- '^\s*--- FAIL' test.log || true)
+            skip=$(grep -cE -- '^\s*--- SKIP' test.log || true)
+            pkgs=$(awk '/^ok/ { sub("github.com/mghabin/greenroom/", "", $2); printf "%s %s; ", $2, $5 }' test.log)
+          fi
+          if [ -s coverage.out ]; then
+            cov=$(go tool cover -func=coverage.out | awk '/^total:/ { print $3 }')
+          fi
+          echo "::notice title=Tests::${pass} passed, ${fail} failed, ${skip} skipped. Coverage ${cov}. ${pkgs}"
+          problems=$(cat vet.log test.log 2>/dev/null | grep -E -- '--- FAIL|^FAIL|panic:|DATA RACE|\.go:[0-9]+' | head -60 || true)
+          if [ -n "$problems" ]; then
+            msg=$(printf '%s\n' "$problems" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk 'BEGIN { ORS = "%0A" } { print }')
+            echo "::error title=Go problems::${msg}"
+          fi
+
+      - name: Known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  lint:
+    name: Lint
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+
+  build:
+    name: Build and measure
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+
+      - name: Cross-compile
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p out
+          sizes=""
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os=${target%/*}; arch=${target#*/}
+            ext=""; [ "$os" = "windows" ] && ext=".exe"
+            bin="out/greenroom-$os-$arch$ext"
+            GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_SHA::7}" -o "$bin" ./cmd/greenroom
+            sizes="$sizes $os/$arch=$(awk -v b="$(stat -c%s "$bin")" 'BEGIN { printf "%.1f", b / 1048576 }')MB"
+          done
+          echo "::notice title=Binary sizes::${sizes# }"
+
+      - name: Start-up time and memory
+        run: |
+          bin=out/greenroom-linux-amd64
+          times=""
+          for i in 1 2 3 4 5; do
+            start=$(date +%s%N)
+            "$bin" up --addr 127.0.0.1:7357 --tool-login-url http://localhost:3000/login --tool-launch-url http://localhost:3000/launch > up.log 2>&1 &
+            pid=$!
+            if ! timeout 10 bash -c 'until curl -fs http://127.0.0.1:7357/healthz -H "Host: localhost:7357" > /dev/null 2>&1; do sleep 0.002; done'; then
+              cat up.log
+              echo "::error title=Start-up::greenroom up did not answer /healthz within 10 s"
+              exit 1
+            fi
+            end=$(date +%s%N)
+            rss=$(awk '/VmRSS/ { print $2 }' "/proc/$pid/status")
+            ms=$(( (end - start) / 1000000 ))
+            echo "run $i: ready in ${ms} ms, RSS ${rss} kB"
+            times="$times $ms"
+            kill "$pid"; wait "$pid" 2>/dev/null || true
+          done
+          sorted=$(echo $times | tr ' ' '\n' | sort -n | tr '\n' ' ')
+          echo "::notice title=Start-up::Ready to serve in (ms, 5 runs, sorted): ${sorted}. RSS after start: ${rss} kB."
