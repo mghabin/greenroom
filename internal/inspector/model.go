@@ -196,13 +196,6 @@ func pretty(v any) string {
 
 func clock(t time.Time) string { return t.Format("15:04:05.000") }
 
-func statusText(b bool) string {
-	if b {
-		return "Passed"
-	}
-	return "Failed"
-}
-
 func okClass(b bool) string {
 	if b {
 		return "ok"

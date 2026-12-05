@@ -126,8 +126,8 @@ func (e *env) browse(t *testing.T, path string) (*http.Response, string) {
 	page := body(t, resp)
 	for i := 0; i < 5; i++ {
 		m := reAction.FindStringSubmatch(page)
-		if m == nil {
-			return resp, page
+		if m == nil || !strings.Contains(page, "document.forms[0].submit()") {
+			return resp, page // not an auto-submitting page
 		}
 		if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'nonce-") {
 			t.Errorf("auto-post page CSP has no script nonce: %q", csp)

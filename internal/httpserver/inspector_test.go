@@ -42,16 +42,16 @@ func TestInspectorPages(t *testing.T) {
 		status int
 		want   []string
 	}{
-		{"/", 200, []string{"<html", "Course Two", "Quiz", "Open in a tab as Kim Teacher", "Run headless", "client-1", ex.ID, "Kim Teacher in Course Two (t1)"}},
-		{"/exchanges/" + ex.ID, 200, []string{"<html", `data-exchange-detail="` + ex.ID + `"`, "Login initiation", "Authentication request", "ID token",
+		{"/", http.StatusOK, []string{"<html", "Course Two", "Quiz", "Open in a tab as Kim Teacher", "Run headless", "client-1", ex.ID, "Kim Teacher in Course Two (t1)"}},
+		{"/exchanges/" + ex.ID, http.StatusOK, []string{"<html", `data-exchange-detail="` + ex.ID + `"`, "Login initiation", "Authentication request", "ID token",
 			"redirect_uri exactly matches", "membership#Instructor", "#roles-claim", "RS256"}},
-		{"/exchanges/ex_nope", 404, []string{"No exchange ex_nope"}},
-		{"/roster/c2", 200, []string{"Roster: Course Two", "Kim Teacher", "membership#Instructor", "institution/person#Faculty"}},
-		{"/roster/nope", 404, []string{"no context nope"}},
-		{"/keys", 200, []string{"Key ID (kid)", "RS256", "/.well-known/jwks.json"}},
-		{"/scenario", 200, []string{"Scenario", "t1", "client-1", "Course One", "Pat Learner"}},
-		{"/fragments/timeline", 200, []string{`id="timeline"`, ex.ID}},
-		{"/?tool=nope", 404, []string{"no tool named nope"}},
+		{"/exchanges/ex_nope", http.StatusNotFound, []string{"No exchange ex_nope"}},
+		{"/roster/c2", http.StatusOK, []string{"Roster: Course Two", "Kim Teacher", "membership#Instructor", "institution/person#Faculty"}},
+		{"/roster/nope", http.StatusNotFound, []string{"no context nope"}},
+		{"/keys", http.StatusOK, []string{"Key ID (kid)", "RS256", "/.well-known/jwks.json"}},
+		{"/scenario", http.StatusOK, []string{"Scenario", "t1", "client-1", "Course One", "Pat Learner"}},
+		{"/fragments/timeline", http.StatusOK, []string{`id="timeline"`, ex.ID}},
+		{"/?tool=nope", http.StatusNotFound, []string{"no tool named nope"}},
 	}
 	for _, c := range cases {
 		resp, page := get(t, e.platform+c.path, nil)
@@ -67,7 +67,7 @@ func TestInspectorPages(t *testing.T) {
 
 	// htmx navigation gets the detail pane only, with the section list out of band.
 	resp, page := get(t, e.platform+"/keys", htmxDetail)
-	if resp.StatusCode != 200 || strings.Contains(page, "<html") || !strings.Contains(page, `hx-swap-oob="true"`) ||
+	if resp.StatusCode != http.StatusOK || strings.Contains(page, "<html") || !strings.Contains(page, `hx-swap-oob="true"`) ||
 		!strings.Contains(resp.Header.Get("Vary"), "HX-Request") {
 		t.Fatalf("fragment: %d %q\n%s", resp.StatusCode, resp.Header.Get("Vary"), page)
 	}
@@ -90,7 +90,7 @@ func TestInspectorAssets(t *testing.T) {
 		"/assets/app.css": "text/css", "/assets/app.js": "javascript", "/assets/vendor/htmx.min.js": "javascript",
 	} {
 		resp, page := get(t, e.platform+path, nil)
-		if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Type"), typ) || page == "" {
+		if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Type"), typ) || page == "" {
 			t.Errorf("%s: %d %s", path, resp.StatusCode, resp.Header.Get("Content-Type"))
 		}
 	}
@@ -135,7 +135,7 @@ func TestRunFromInspector(t *testing.T) {
 	// htmx gets the exchange in the detail pane and the URL to push.
 	h := map[string]string{"Sec-Fetch-Site": "same-origin", "HX-Request": "true", "HX-Target": "detail"}
 	resp, page := post(h, form)
-	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("HX-Push-Url"), "/exchanges/ex_") ||
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("HX-Push-Url"), "/exchanges/ex_") ||
 		!strings.Contains(page, "Tool response") || !strings.Contains(page, "Hello, Kim Teacher") || strings.Contains(page, "<html") {
 		t.Fatalf("htmx post: %d %s\n%s", resp.StatusCode, resp.Header.Get("HX-Push-Url"), page)
 	}
@@ -167,7 +167,7 @@ func TestInspectorPageWeight(t *testing.T) {
 	rec := newRecorder()
 	h.ServeHTTP(rec, newRequest("http://localhost:7357/"))
 	b, _ := io.ReadAll(rec.Result().Body)
-	if rec.Code != 200 || len(b) > 100<<10 {
+	if rec.Code != http.StatusOK || len(b) > 100<<10 {
 		t.Fatalf("home page: status %d, %d bytes (budget 100 KB)", rec.Code, len(b))
 	}
 }
