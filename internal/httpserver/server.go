@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -18,9 +19,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mghabin/greenroom/internal/core/clock"
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/scenario"
+	"github.com/mghabin/greenroom/internal/logging"
 )
 
 //go:embed web
@@ -50,6 +53,11 @@ type Config struct {
 	// AllowLinkLocal lets headless launches connect to link-local and cloud
 	// metadata addresses (SAFE-03). Off by default.
 	AllowLinkLocal bool
+	// IDs makes exchange IDs and message hints. Nil means random; use
+	// clock.Seeded for reproducible runs (CFG-05).
+	IDs *clock.IDs
+	// Logger receives request and launch logs. Nil discards them.
+	Logger *slog.Logger
 }
 
 // Registration is what a tool needs to know about the platform, and what the platform knows about the tool.
@@ -105,6 +113,12 @@ func New(cfg Config, key *keys.Key) (*Server, error) {
 	if cfg.Version == "" {
 		cfg.Version = "dev"
 	}
+	if cfg.IDs == nil {
+		cfg.IDs = &clock.IDs{}
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = logging.Discard()
+	}
 	pages, err := template.New("").Funcs(template.FuncMap{
 		"json":  prettyJSON,
 		"clock": func(t time.Time) string { return t.Format("15:04:05.000") },
@@ -128,8 +142,12 @@ func New(cfg Config, key *keys.Key) (*Server, error) {
 
 // Handler returns the HTTP handler with the Host check and security headers applied.
 func (s *Server) Handler() http.Handler {
-	return s.hostGuard(securityHeaders(s.mux))
+	return s.logRequests(s.hostGuard(securityHeaders(s.mux)))
 }
+
+// Close ends the live event streams so an HTTP server shutdown can finish (REL-04).
+// Register it with http.Server.RegisterOnShutdown.
+func (s *Server) Close() { s.log.Close() }
 
 // Registrations returns, for each tool, the values it needs to register with this platform.
 func (s *Server) Registrations() []Registration {
@@ -170,6 +188,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/registration", s.handleRegistration)
 	m.HandleFunc("GET /api/exchanges", s.handleExchanges)
 	m.HandleFunc("GET /api/exchanges/{id}", s.handleExchange)
+	m.HandleFunc("GET /api/events", s.handleEvents)
 	m.HandleFunc("POST /api/launches", s.handleRunLaunch)
 	m.Handle("GET /assets/", http.FileServerFS(assets))
 	s.mux = m
@@ -237,6 +256,7 @@ func (s *Server) render(w http.ResponseWriter, status int, name string, data any
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := s.pages.ExecuteTemplate(w, name, data); err != nil {
+		s.cfg.Logger.Error("render page", "page", name, "err", err)
 		// Headers are already sent; the error is visible as a truncated page.
 		_, _ = fmt.Fprintf(w, "\n<!-- template error: %s -->", template.HTMLEscapeString(err.Error()))
 	}
@@ -305,12 +325,45 @@ func prettyJSON(v any) string {
 	return string(b)
 }
 
-// newID returns a random identifier with an optional prefix.
-func newID(prefix string) string {
-	b := make([]byte, 12)
+// cspNonce returns a fresh nonce for a Content-Security-Policy. It is always
+// random, even with a seed: it protects the page, it is not part of a message.
+func cspNonce() string {
+	b := make([]byte, 16)
 	_, _ = rand.Read(b) // crypto/rand.Read does not fail on supported platforms
-	if prefix == "" {
-		return hex.EncodeToString(b)
+	return hex.EncodeToString(b)
+}
+
+// statusWriter records the status code for the request log.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
 	}
-	return prefix + "_" + hex.EncodeToString(b)
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer (flushing, deadlines).
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// logRequests logs every request at debug level. Query strings can carry
+// tokens; the logger's redaction shortens them (SAFE-09).
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w}
+		next.ServeHTTP(sw, r)
+		s.cfg.Logger.Debug("request", "method", r.Method, "path", r.URL.Path, "query", r.URL.RawQuery,
+			"status", sw.status, "ms", float64(time.Since(start).Microseconds())/1000)
+	})
 }

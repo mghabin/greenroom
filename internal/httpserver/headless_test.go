@@ -71,6 +71,7 @@ func startHeadless(t *testing.T, o headlessOpts) *headlessEnv {
 	tts.Start()
 	t.Cleanup(pts.Close)
 	t.Cleanup(tts.Close)
+	t.Cleanup(srv.Close)
 	return &headlessEnv{srv: srv, platform: pURL, tool: tts}
 }
 

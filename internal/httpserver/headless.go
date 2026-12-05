@@ -181,6 +181,7 @@ func (s *Server) recordOutcome(res *LaunchResult) {
 	if res.Warning != "" {
 		detail += " " + res.Warning
 	}
+	s.cfg.Logger.Info("launch", "exchange", res.Exchange, "tool", res.Tool, "verdict", string(res.Verdict), "reason", res.Reason)
 	s.log.Add(res.Exchange, events.Step{
 		At: s.cfg.Now(), Name: "Tool response", OK: res.Verdict == launch.Accepted, Detail: detail,
 		Data: map[string]any{"verdict": res.Verdict, "evidence": res.Evidence, "browser": res.Browser},

@@ -7,17 +7,22 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/mghabin/greenroom/internal/core/clock"
 	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/scenario"
 	"github.com/mghabin/greenroom/internal/httpserver"
+	"github.com/mghabin/greenroom/internal/logging"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -100,8 +105,48 @@ func up(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	launch := fs.String("tool-launch-url", "", "override the first tool's launch URL (target_link_uri)")
 	var hosts listFlag
 	fs.Var(&hosts, "allow-host", "an extra Host header value to accept; repeat for more")
+	keyFile := fs.String("key", "", "sign with this RSA private key (PEM) instead of a new in-memory key")
+	clockFlag := fs.String("clock", "", "freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it")
+	seedFlag := fs.String("seed", "", "make exchange IDs and message hints follow a fixed sequence, for reproducible runs")
+	verbose := fs.Bool("verbose", false, "log every request, with tokens in full")
 	if done, code := parse(fs, args); done {
 		return code
+	}
+	logger := logging.New(stderr, *verbose)
+
+	// Generating an RSA key is the slowest part of start-up, so it runs while
+	// the scenario loads and the port opens.
+	type keyResult struct {
+		key *keys.Key
+		err error
+	}
+	keyc := make(chan keyResult, 1)
+	go func() {
+		if *keyFile != "" {
+			k, err := keys.Load(*keyFile)
+			keyc <- keyResult{k, err}
+			return
+		}
+		k, err := keys.Generate()
+		keyc <- keyResult{k, err}
+	}()
+
+	cfg := httpserver.Config{AllowedHosts: hosts, Version: version, Logger: logger}
+	if *clockFlag != "" {
+		at, err := clock.Parse(*clockFlag)
+		if err != nil {
+			fmt.Fprintln(stderr, "greenroom up: --clock:", err)
+			return exitUsage
+		}
+		cfg.Now = clock.Frozen(at)
+	}
+	if *seedFlag != "" {
+		seed, err := strconv.ParseUint(*seedFlag, 10, 64)
+		if err != nil {
+			fmt.Fprintf(stderr, "greenroom up: --seed: %q is not a whole number from 0 to %d\n", *seedFlag, uint64(math.MaxUint64))
+			return exitUsage
+		}
+		cfg.IDs = clock.Seeded(seed)
 	}
 
 	var sc *scenario.Scenario
@@ -148,23 +193,23 @@ func up(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Warning: listening on %s, which other machines may reach. Use synthetic test tools only.\n", *addr)
 	}
 
-	key, err := keys.Generate()
-	if err != nil {
+	kr := <-keyc
+	if kr.err != nil {
 		ln.Close()
-		fmt.Fprintln(stderr, "greenroom up:", err)
+		fmt.Fprintln(stderr, "greenroom up:", kr.err)
+		if *keyFile != "" {
+			return exitUsage
+		}
 		return exitFailed
 	}
-	srv, err := httpserver.New(httpserver.Config{
-		Issuer:       *issuer,
-		Scenario:     sc,
-		AllowedHosts: hosts,
-		Version:      version,
-	}, key)
+	cfg.Issuer, cfg.Scenario = *issuer, sc
+	srv, err := httpserver.New(cfg, kr.key)
 	if err != nil {
 		ln.Close()
 		fmt.Fprintln(stderr, "greenroom up:", err)
 		return exitUsage
 	}
+	defer srv.Close()
 
 	hs := &http.Server{
 		Handler:           srv.Handler(),
@@ -172,7 +217,9 @@ func up(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
+	hs.RegisterOnShutdown(srv.Close) // ends live event streams so shutdown can finish
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)

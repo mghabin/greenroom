@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Greenroom inspector</title>
 <link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/live.js" defer></script>
 </head>
 <body>
 <header class="bar">
@@ -14,7 +15,7 @@
 <main>
 <section aria-labelledby="start">
 <h1 id="start">{{.Platform}}</h1>
-<p class="muted">Pick who launches your tool. Each launch opens in a new tab and appears under Exchanges. <a href="/">Refresh</a></p>
+<p class="muted">Pick who launches your tool. Each launch opens in a new tab and appears under Exchanges.</p>
 {{- range .Launches}}
 <div class="course">
 <h2>{{.Context.Title}} {{if .Context.Label}}<span class="muted">{{.Context.Label}}</span>{{end}}</h2>
@@ -45,11 +46,13 @@
 
 <section aria-labelledby="ex">
 <h2 id="ex">Exchanges</h2>
+<p class="muted" id="live" aria-live="polite"><a href="/">Refresh</a> to see new launches.</p>
+<div id="exchanges">
 {{- if not .Exchanges}}
 <p class="muted">No launches yet. Select a <strong>Launch as</strong> button above.</p>
 {{- end}}
 {{- range .Exchanges}}
-<details class="exchange" {{if not .OK}}open{{end}}>
+<details class="exchange" data-id="{{.ID}}" {{if not .OK}}open{{end}}>
 <summary>
 {{- if .OK}}<span class="badge ok">Passed</span>{{else}}<span class="badge fail">Failed</span>{{end}}
 <span>{{.Kind}}</span>
@@ -71,6 +74,7 @@
 </ol>
 </details>
 {{- end}}
+</div>
 </section>
 </main>
 <footer class="muted">LTI® is a trademark of the 1EdTech® Consortium, Inc. Greenroom is an independent project, not affiliated with 1EdTech, and a passing run is not 1EdTech certification.</footer>

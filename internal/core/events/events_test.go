@@ -55,3 +55,38 @@ func TestLogConcurrent(t *testing.T) {
 		t.Fatalf("got %d steps, want 50", len(e.Steps))
 	}
 }
+
+func TestSubscribeAndSince(t *testing.T) {
+	l := NewLog(10)
+	sig, cancel := l.Subscribe()
+	defer cancel()
+	l.Start("a", "launch", time.Unix(0, 0))
+	l.Start("b", "launch", time.Unix(0, 0))
+	l.Add("a", Step{Name: "s1", OK: true})
+	select {
+	case <-sig:
+	case <-time.After(time.Second):
+		t.Fatal("no signal")
+	}
+	select {
+	case <-sig:
+		t.Fatal("signals must coalesce into one")
+	default:
+	}
+	got := l.Since(1)
+	if len(got) != 2 || got[0].ID != "b" || got[1].ID != "a" || got[1].Seq != 3 || l.Seq() != 3 {
+		t.Fatalf("Since(1): %+v", got)
+	}
+	if len(l.Since(3)) != 0 {
+		t.Fatal("Since(latest) must be empty")
+	}
+	l.Close()
+	if _, ok := <-sig; ok {
+		t.Fatal("Close must close subscriptions")
+	}
+	cancel() // safe after Close
+	late, _ := l.Subscribe()
+	if _, ok := <-late; ok {
+		t.Fatal("subscribing to a closed log must return a closed channel")
+	}
+}

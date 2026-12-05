@@ -138,9 +138,9 @@ func (s *Server) handleLaunch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := pl.tool
-	pl.exchangeID = newID("ex")
+	pl.exchangeID = s.cfg.IDs.New("ex")
 	pl.created = now
-	hint := newID("mh")
+	hint := s.cfg.IDs.New("mh")
 	s.log.Start(pl.exchangeID, "LtiResourceLinkRequest", now)
 	w.Header().Set(exchangeHeader, pl.exchangeID)
 
@@ -189,7 +189,7 @@ func (s *Server) autopost(w http.ResponseWriter, action string, values url.Value
 	for _, k := range sortedKeys(values) {
 		fields = append(fields, field{Name: k, Value: values.Get(k)})
 	}
-	nonce := newID("")
+	nonce := cspNonce()
 	w.Header().Set("Content-Security-Policy",
 		"default-src 'none'; script-src 'nonce-"+nonce+"'; base-uri 'none'; frame-ancestors 'none'")
 	s.render(w, http.StatusOK, "autopost.html", struct {
