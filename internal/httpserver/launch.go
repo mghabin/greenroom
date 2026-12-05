@@ -15,6 +15,9 @@ import (
 
 const claimPrefix = "https://purl.imsglobal.org/spec/lti/claim/"
 
+// exchangeHeader carries the exchange ID on the response that starts a launch.
+const exchangeHeader = "Greenroom-Exchange"
+
 // pendingLaunch is a login initiation waiting for the tool's authentication request.
 type pendingLaunch struct {
 	exchangeID string
@@ -139,6 +142,7 @@ func (s *Server) handleLaunch(w http.ResponseWriter, r *http.Request) {
 	pl.created = now
 	hint := newID("mh")
 	s.log.Start(pl.exchangeID, "LtiResourceLinkRequest", now)
+	w.Header().Set(exchangeHeader, pl.exchangeID)
 
 	s.mu.Lock()
 	s.prune(now)

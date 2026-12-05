@@ -33,6 +33,14 @@ type Config struct {
 	// LaunchURL is this tool's redirect URI.
 	LaunchURL  string
 	HTTPClient *http.Client
+	// StateSameSite is the SameSite attribute of the state cookie. Zero means
+	// Lax; http.SameSiteDefaultMode sends no attribute.
+	StateSameSite http.SameSite
+	// StateSecure marks the state cookie Secure even over http (fine on localhost).
+	StateSecure bool
+	// HomeAfterLaunch makes a verified launch redirect to /home, a page marked
+	// data-greenroom="launched", instead of answering directly.
+	HomeAfterLaunch bool
 }
 
 // Tool is the test tool.
@@ -55,6 +63,10 @@ func (t *Tool) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("/login", t.login)
 	m.HandleFunc("POST /launch", t.launch)
+	m.HandleFunc("GET /home", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, `<!doctype html><title>Course home</title><main data-greenroom="launched">Course home</main>`)
+	})
 	return m
 }
 
@@ -79,9 +91,13 @@ func (t *Tool) login(w http.ResponseWriter, r *http.Request) {
 	t.mu.Lock()
 	t.nonces[state] = nonce
 	t.mu.Unlock()
+	sameSite := t.cfg.StateSameSite
+	if sameSite == 0 {
+		sameSite = http.SameSiteLaxMode
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name: "tt_state", Value: state, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil, MaxAge: 300,
+		SameSite: sameSite, Secure: r.TLS != nil || t.cfg.StateSecure, MaxAge: 300,
 	})
 	q := url.Values{}
 	q.Set("scope", "openid")
@@ -119,6 +135,10 @@ func (t *Tool) launch(w http.ResponseWriter, r *http.Request) {
 	claims, err := t.verify(r.PostForm.Get("id_token"), nonce)
 	if err != nil {
 		http.Error(w, "launch rejected: "+err.Error(), http.StatusUnauthorized)
+		return
+	}
+	if t.cfg.HomeAfterLaunch {
+		http.Redirect(w, r, "/home", http.StatusSeeOther)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
