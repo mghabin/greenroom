@@ -3,7 +3,6 @@ package clock
 import (
 	"regexp"
 	"testing"
-	"time"
 )
 
 func TestFrozenAndParse(t *testing.T) {
