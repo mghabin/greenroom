@@ -1,0 +1,114 @@
+/* Greenroom inspector. One stylesheet, no build step. Light and dark follow
+   the operating system (UI-10); status never relies on colour alone (A11Y-02). */
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f5;
+  --fg: #1b1f1c;
+  --muted: #59625b;
+  --card: #ffffff;
+  --line: #d9dfd9;
+  --accent: #1d7348;
+  --on-accent: #ffffff;
+  --ok: #1d7348;
+  --fail: #b42318;
+  --warn: #8a5a00;
+  --focus: #1d7348;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101311;
+    --fg: #e6ebe7;
+    --muted: #9ea8a0;
+    --card: #181c19;
+    --line: #2b322d;
+    --accent: #5ccf96;
+    --on-accent: #08130d;
+    --ok: #5ccf96;
+    --fail: #ff8577;
+    --warn: #f0b44c;
+    --focus: #5ccf96;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+code, pre, .mono { font: 13px/1.45 var(--mono); }
+pre { margin: 0; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .75rem; white-space: pre-wrap; word-break: break-word; }
+h1 { font-size: 1.35rem; margin: 0 0 .5rem; }
+h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
+h3 { font-size: .95rem; margin: 1rem 0 .4rem; }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: .5rem; top: .5rem; z-index: 10; background: var(--card); padding: .5rem; }
+
+/* Three panes (UI-02): sections, timeline, detail. */
+.app { display: grid; grid-template-columns: 11rem 21rem 1fr; grid-template-rows: auto 1fr; height: 100vh; }
+.top { grid-column: 1 / -1; display: flex; gap: 1rem; align-items: baseline; padding: .6rem 1rem; border-bottom: 1px solid var(--line); background: var(--card); }
+.brand { font-weight: 700; color: var(--accent); text-decoration: none; }
+.top .live { margin-left: auto; }
+.nav { border-right: 1px solid var(--line); padding: .75rem .5rem; overflow: auto; }
+.nav ul { list-style: none; margin: 0; padding: 0; }
+.nav a { display: block; padding: .35rem .6rem; border-radius: 6px; color: var(--fg); text-decoration: none; }
+.nav a:hover { background: var(--card); }
+.nav a[aria-current="page"] { background: var(--card); color: var(--accent); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.timeline { border-right: 1px solid var(--line); overflow: auto; }
+.timeline h2 { margin: .75rem 1rem .5rem; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.timeline ol { list-style: none; margin: 0; padding: 0 .5rem .75rem; }
+.timeline li a { display: grid; grid-template-columns: auto 1fr; gap: .1rem .5rem; padding: .45rem .5rem; border-radius: 6px; color: var(--fg); text-decoration: none; }
+.timeline li a:hover { background: var(--card); }
+.timeline li a[aria-current] { background: var(--card); box-shadow: inset 3px 0 0 var(--accent); }
+.timeline .when { grid-column: 2; font-size: .8rem; color: var(--muted); }
+.timeline .empty { padding: 0 1rem; }
+.detail { overflow: auto; padding: 1rem 1.5rem 2rem; }
+.foot { font-size: .8rem; margin-top: 2rem; }
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: auto; height: auto; }
+  .nav, .timeline { border-right: 0; border-bottom: 1px solid var(--line); }
+  .nav ul { display: flex; flex-wrap: wrap; gap: .25rem; }
+}
+
+/* Status: a word and a symbol, coloured. */
+.badge { display: inline-block; font-size: .75rem; font-weight: 700; padding: 0 .45rem; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.badge.ok { color: var(--ok); }
+.badge.fail { color: var(--fail); }
+.badge.warn { color: var(--warn); }
+
+/* Cards, facts, tables. */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; margin: .75rem 0; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1.25rem; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; word-break: break-all; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; vertical-align: top; padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; }
+td.value { font-family: var(--mono); font-size: 13px; word-break: break-word; }
+tr.fail td:first-child { box-shadow: inset 3px 0 0 var(--fail); }
+
+/* Buttons and launch rows. */
+.button, button { display: inline-flex; gap: .35rem; align-items: center; font: inherit; font-size: .88rem; font-weight: 600; padding: .3rem .7rem; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); text-decoration: none; cursor: pointer; }
+button.secondary { background: transparent; color: var(--accent); }
+button[disabled] { opacity: .6; cursor: progress; }
+.launches { list-style: none; margin: .25rem 0 0; padding: 0; display: grid; gap: .35rem; }
+.launches li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.launches form { display: inline; }
+.choices { display: flex; flex-wrap: wrap; gap: .5rem; margin: .25rem 0 .75rem; }
+.htmx-indicator { display: none; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: inline; }
+
+/* Exchange detail. */
+.steps { list-style: none; padding: 0; margin: .5rem 0; }
+.step { border-left: 3px solid var(--line); padding: .25rem 0 .75rem .9rem; margin-bottom: .5rem; }
+.step.fail { border-left-color: var(--fail); }
+.step header { display: flex; flex-wrap: wrap; gap: .6rem; align-items: baseline; }
+.step header strong { font-size: 1rem; }
+details > summary { cursor: pointer; color: var(--muted); }
+.notes { margin: .25rem 0 0; padding-left: 1.1rem; font-size: .85rem; }
+
+/* Standalone pages: launch errors and auto-submitting forms. */
+.page { max-width: 42rem; margin: 2rem auto; padding: 0 1.25rem; }

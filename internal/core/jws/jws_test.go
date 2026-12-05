@@ -87,3 +87,23 @@ func TestShort(t *testing.T) {
 		t.Fatal("Short changed a short string")
 	}
 }
+
+func TestDecode(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := SignRS256("k1", map[string]any{"sub": "noor", "n": 1}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, c, err := Decode(tok)
+	if err != nil || h["kid"] != "k1" || h["alg"] != "RS256" || c["sub"] != "noor" || c["n"] != float64(1) {
+		t.Fatalf("Decode: %v %v %v", h, c, err)
+	}
+	for _, bad := range []string{"a.b", "!!.e30.x", "e30.bm90LWpzb24.x"} {
+		if _, _, err := Decode(bad); err == nil {
+			t.Errorf("Decode(%q) did not fail", bad)
+		}
+	}
+}

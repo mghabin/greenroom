@@ -26,11 +26,12 @@ greenroom init --login-url http://localhost:3000/login --launch-url http://local
 greenroom up --scenario greenroom.yaml
 ```
 
-Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL), a **Launch as** button for every person in every course, and each exchange step by step.
+Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL) and, for every person in every course, two buttons: **Open in a tab** launches in your browser, and **Run headless** launches with Greenroom's own browser and reports whether your tool accepted. Every exchange appears live in the timeline. Open one to see each step: the checks Greenroom applied, the HTTP messages, and the ID token decoded, with each claim explained and linked to the spec.
 
 | URL | What it is |
 |---|---|
-| `/` | The inspector |
+| `/` | The inspector: launch buttons and registration values |
+| `/exchanges/{id}`, `/roster/{course}`, `/keys`, `/scenario` | Inspector views; every view has its own URL to share or bookmark |
 | `/launch?context=bio-101&user=rivera` | Starts a launch as one person in one course (every parameter is optional) |
 | `/.well-known/jwks.json` | Greenroom's public signing keys |
 | `/api/registration`, `/api/exchanges` | The same information as JSON |

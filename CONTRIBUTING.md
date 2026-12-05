@@ -18,6 +18,21 @@ gofmt -l .
 
 CI runs the same commands, plus `govulncheck` and cross-platform builds.
 
+## Working on the inspector
+
+The inspector is server-rendered with [templ](https://templ.guide) and [htmx](https://htmx.org) (ADR-002). There is no Node build.
+
+- Edit the `.templ` files in `internal/inspector`, then regenerate the Go code. templ is pinned in `go.mod` as a tool, so everyone uses the same version:
+
+  ```sh
+  go tool templ generate
+  ```
+
+  Commit the generated `*_templ.go` files too: `go install` and `go run ...@latest` need them. On feature branches CI regenerates and commits them for you if you forget.
+- htmx is vendored into `internal/inspector/assets/vendor` and checked against the Subresource Integrity hash its project publishes. To update it, change the version and hash in `scripts/vendor-assets.sh` and `HTMXIntegrity` in `internal/inspector/assets.go`, then run `bash scripts/vendor-assets.sh`.
+- Pages must load nothing from other origins (UI-11) and must show status with words, not colour alone (A11Y-02). Tests check both.
+- Every view has a stable URL (UI-06). Handlers in `internal/httpserver/inspector.go` return the whole page, or just the detail pane for htmx navigation.
+
 ## Pull requests
 
 - One change per pull request, with tests.

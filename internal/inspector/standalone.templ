@@ -1,0 +1,81 @@
+package inspector
+
+import "github.com/mghabin/greenroom/internal/core/events"
+
+// AutoPost is the page that carries a message to the next party: it posts
+// its form as soon as it loads. The script runs under a per-response CSP nonce.
+templ AutoPost(action string, fields []Field, nonce string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<title>Greenroom: continuing the launch</title>
+		</head>
+		<body>
+			<form method="post" action={ safeURL(action) }>
+				for _, f := range fields {
+					<input type="hidden" name={ f.Name } value={ f.Value }/>
+				}
+				<noscript>
+					<p>JavaScript is off. Select Continue to go on with the launch.</p>
+					<button type="submit">Continue</button>
+				</noscript>
+			</form>
+			<script nonce={ nonce }>document.forms[0].submit();</script>
+		</body>
+	</html>
+}
+
+// LaunchError is the page shown when Greenroom stops a launch because one
+// rule failed. It says what, why and how to fix it (USE-02).
+templ LaunchError(heading string, c events.Check) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>Greenroom: launch stopped</title>
+			<link rel="stylesheet" href="/assets/app.css"/>
+		</head>
+		<body>
+			<main class="page">
+				<p><a class="brand" href="/">Greenroom</a></p>
+				<h1>{ heading }</h1>
+				@launchErrorBody(c)
+				<p><a href="/">Open the inspector</a> to see the whole exchange.</p>
+			</main>
+		</body>
+	</html>
+}
+
+// LaunchErrorFragment is the same message inside the inspector's detail pane.
+templ LaunchErrorFragment(heading string, c events.Check) {
+	<h1>{ heading }</h1>
+	@launchErrorBody(c)
+}
+
+templ launchErrorBody(c events.Check) {
+	<p class="lead">One rule failed.</p>
+	<dl class="facts card">
+		<dt>Parameter</dt>
+		<dd><code>{ c.Param }</code></dd>
+		<dt>Rule</dt>
+		<dd>{ c.Rule }</dd>
+		<dt>Received</dt>
+		<dd>
+			if c.Got != "" {
+				<code>{ c.Got }</code>
+			} else {
+				<em>nothing</em>
+			}
+		</dd>
+		if c.Want != "" {
+			<dt>Expected</dt>
+			<dd><code>{ c.Want }</code></dd>
+		}
+	</dl>
+	if c.Fix != "" {
+		<h2>How to fix it</h2>
+		<p>{ c.Fix }</p>
+	}
+}

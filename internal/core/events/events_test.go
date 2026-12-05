@@ -12,7 +12,7 @@ func TestLogKeepsNewestAndCopies(t *testing.T) {
 	now := time.Unix(0, 0)
 	for i := 0; i < 3; i++ {
 		id := fmt.Sprint("ex", i)
-		l.Start(id, "launch", now)
+		l.Start(Exchange{ID: id, Kind: "launch", Started: now})
 		l.Add(id, Step{Name: "s", OK: true})
 	}
 	list := l.List()
@@ -40,7 +40,7 @@ func TestExchangeOK(t *testing.T) {
 
 func TestLogConcurrent(t *testing.T) {
 	l := NewLog(10)
-	l.Start("x", "launch", time.Now())
+	l.Start(Exchange{ID: "x", Kind: "launch", Started: time.Now()})
 	var wg sync.WaitGroup
 	for i := 0; i < 50; i++ {
 		wg.Add(1)
@@ -60,8 +60,8 @@ func TestSubscribeAndSince(t *testing.T) {
 	l := NewLog(10)
 	sig, cancel := l.Subscribe()
 	defer cancel()
-	l.Start("a", "launch", time.Unix(0, 0))
-	l.Start("b", "launch", time.Unix(0, 0))
+	l.Start(Exchange{ID: "a", Kind: "launch", Started: time.Unix(0, 0)})
+	l.Start(Exchange{ID: "b", Kind: "launch", Started: time.Unix(0, 0)})
 	l.Add("a", Step{Name: "s1", OK: true})
 	select {
 	case <-sig:
