@@ -13,28 +13,40 @@
 </header>
 <main>
 <section aria-labelledby="start">
-<h1 id="start">Launch your tool</h1>
-<p><a class="button" href="/launch" target="_blank" rel="noopener">Start a launch</a>
-<a class="quiet" href="/">Refresh</a></p>
+<h1 id="start">{{.Platform}}</h1>
+<p class="muted">Pick who launches your tool. Each launch opens in a new tab and appears under Exchanges. <a href="/">Refresh</a></p>
+{{- range .Launches}}
+<div class="course">
+<h2>{{.Context.Title}} {{if .Context.Label}}<span class="muted">{{.Context.Label}}</span>{{end}}</h2>
+<ul class="people">
+{{- range .Members}}
+<li><a class="button" href="{{.URL}}" target="_blank" rel="noopener">Launch as {{.Name}}</a> <span class="muted">{{join .Roles ", "}}</span></li>
+{{- end}}
+</ul>
+</div>
+{{- end}}
 </section>
 
 <section aria-labelledby="reg">
 <h2 id="reg">Register Greenroom in your tool</h2>
+{{- range .Regs}}
 <dl class="facts">
-<dt>Issuer</dt><dd><code>{{.Reg.Issuer}}</code></dd>
-<dt>Client ID</dt><dd><code>{{.Reg.ClientID}}</code></dd>
-<dt>Deployment ID</dt><dd><code>{{.Reg.DeploymentID}}</code></dd>
-<dt>Authentication URL</dt><dd><code>{{.Reg.AuthURL}}</code></dd>
-<dt>Key set URL</dt><dd><code>{{.Reg.JWKSURL}}</code></dd>
-<dt>Your login URL</dt><dd><code>{{.Reg.ToolLoginURL}}</code></dd>
-<dt>Your launch URL</dt><dd><code>{{.Reg.ToolLaunchURL}}</code></dd>
+<dt>Tool</dt><dd><strong>{{.Tool}}</strong></dd>
+<dt>Issuer</dt><dd><code>{{.Issuer}}</code></dd>
+<dt>Client ID</dt><dd><code>{{.ClientID}}</code></dd>
+<dt>Deployment IDs</dt><dd><code>{{join .DeploymentIDs ", "}}</code></dd>
+<dt>Authentication URL</dt><dd><code>{{.AuthURL}}</code></dd>
+<dt>Key set URL</dt><dd><code>{{.JWKSURL}}</code></dd>
+<dt>Your login URL</dt><dd><code>{{.ToolLoginURL}}</code> <span class="muted">({{.LoginMethod}})</span></dd>
+<dt>Your launch URL</dt><dd><code>{{.ToolLaunchURL}}</code></dd>
 </dl>
+{{- end}}
 </section>
 
 <section aria-labelledby="ex">
 <h2 id="ex">Exchanges</h2>
 {{- if not .Exchanges}}
-<p class="muted">No launches yet. Select <strong>Start a launch</strong>.</p>
+<p class="muted">No launches yet. Select a <strong>Launch as</strong> button above.</p>
 {{- end}}
 {{- range .Exchanges}}
 <details class="exchange" {{if not .OK}}open{{end}}>

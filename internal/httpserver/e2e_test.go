@@ -2,17 +2,20 @@ package httpserver_test
 
 import (
 	"encoding/json"
+	"html"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/keys"
+	"github.com/mghabin/greenroom/internal/core/scenario"
 	"github.com/mghabin/greenroom/internal/httpserver"
 	"github.com/mghabin/greenroom/internal/testtool"
 )
@@ -24,8 +27,38 @@ type env struct {
 	client   *http.Client
 }
 
+// testScenario is a small school: two courses, a teacher and two learners.
+func testScenario(toolURL, loginMethod string) *scenario.Scenario {
+	return &scenario.Scenario{
+		Platform: scenario.Platform{Name: "Test School"},
+		Tools: []scenario.Tool{{
+			Name:          "t1",
+			ClientID:      "client-1",
+			LoginURL:      toolURL + "/login",
+			LoginMethod:   loginMethod,
+			TargetLinkURI: toolURL + "/launch",
+			Deployments:   []string{"dep-1"},
+			Custom:        map[string]string{"theme": "dark"},
+		}},
+		Contexts: []scenario.Context{
+			{ID: "c1", Label: "C 1", Title: "Course One"},
+			{ID: "c2", Title: "Course Two", Links: []scenario.Link{{ID: "quiz", Title: "Quiz"}}},
+		},
+		Users: []scenario.User{
+			{ID: "learner", Name: "Pat Learner", Roles: []string{"Student"}},
+			{ID: "teacher", Name: "Kim Teacher", Roles: []string{"Faculty"}},
+			{ID: "other", Name: "Lou Other"},
+		},
+		Memberships: []scenario.Membership{
+			{Context: "c1", User: "learner", Roles: []string{"Learner"}},
+			{Context: "c2", User: "teacher", Roles: []string{"Instructor"}},
+			{Context: "c2", User: "other", Roles: []string{"Learner"}},
+		},
+	}
+}
+
 // start runs Greenroom and the strict test tool on two loopback ports.
-func start(t *testing.T) *env {
+func start(t *testing.T, loginMethod string) *env {
 	t.Helper()
 	pts := httptest.NewUnstartedServer(nil)
 	tts := httptest.NewUnstartedServer(nil)
@@ -37,14 +70,9 @@ func start(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	srv, err := httpserver.New(httpserver.Config{
-		Issuer: pURL,
-		Tool: httpserver.Tool{
-			ClientID:      "client-1",
-			DeploymentID:  "dep-1",
-			LoginURL:      tURL + "/login",
-			TargetLinkURI: tURL + "/launch",
-		},
-		Version: "test",
+		Issuer:   pURL,
+		Scenario: testScenario(tURL, loginMethod),
+		Version:  "test",
 	}, key)
 	if err != nil {
 		t.Fatal(err)
@@ -72,9 +100,8 @@ func start(t *testing.T) *env {
 }
 
 var (
-	reAction = regexp.MustCompile(`action="([^"]+)"`)
-	reToken  = regexp.MustCompile(`name="id_token" value="([^"]+)"`)
-	reState  = regexp.MustCompile(`name="state" value="([^"]+)"`)
+	reAction = regexp.MustCompile(`<form method="post" action="([^"]+)"`)
+	reInput  = regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)">`)
 )
 
 func body(t *testing.T, resp *http.Response) string {
@@ -87,69 +114,141 @@ func body(t *testing.T, resp *http.Response) string {
 	return string(b)
 }
 
-func match(t *testing.T, re *regexp.Regexp, s string) string {
+// browse does what a browser does: follow redirects, and submit Greenroom's
+// auto-submitting forms, until it reaches a page that is not one.
+func (e *env) browse(t *testing.T, path string) (*http.Response, string) {
 	t.Helper()
-	m := re.FindStringSubmatch(s)
-	if m == nil {
-		t.Fatalf("%s not found in:\n%s", re, s)
-	}
-	return m[1]
-}
-
-// TestResourceLinkLaunch runs a whole launch, as a browser would, against a strict tool.
-func TestResourceLinkLaunch(t *testing.T) {
-	e := start(t)
-
-	// Greenroom -> tool login -> Greenroom auth: the client follows the redirects.
-	resp, err := e.client.Get(e.platform + "/launch")
+	resp, err := e.client.Get(e.platform + path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	page := body(t, resp)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("auth response: status %d\n%s", resp.StatusCode, page)
+	for i := 0; i < 5; i++ {
+		m := reAction.FindStringSubmatch(page)
+		if m == nil {
+			return resp, page
+		}
+		if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'nonce-") {
+			t.Errorf("auto-post page CSP has no script nonce: %q", csp)
+		}
+		form := url.Values{}
+		for _, in := range reInput.FindAllStringSubmatch(page, -1) {
+			form.Set(html.UnescapeString(in[1]), html.UnescapeString(in[2]))
+		}
+		resp, err = e.client.PostForm(html.UnescapeString(m[1]), form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page = body(t, resp)
 	}
-	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'nonce-") {
-		t.Errorf("auto-post page CSP has no script nonce: %q", csp)
-	}
-	action := match(t, reAction, page)
-	if action != e.tool+"/launch" {
-		t.Fatalf("form posts to %q, want the registered redirect URI", action)
-	}
+	t.Fatal("too many auto-submitting forms")
+	return nil, ""
+}
 
-	// The auto-submitting form posts the ID token to the tool.
-	resp, err = e.client.PostForm(action, url.Values{
-		"id_token": {match(t, reToken, page)},
-		"state":    {match(t, reState, page)},
-	})
-	if err != nil {
-		t.Fatal(err)
+func (e *env) onlyExchange(t *testing.T) events.Exchange {
+	t.Helper()
+	list := e.srv.Exchanges()
+	if len(list) != 1 {
+		t.Fatalf("want 1 exchange, got %d: %+v", len(list), list)
 	}
-	if got := body(t, resp); resp.StatusCode != http.StatusOK || !strings.Contains(got, "Launch verified") {
-		t.Fatalf("tool response: status %d: %s", resp.StatusCode, got)
-	}
+	return list[0]
+}
 
-	// The inspector API shows one passed exchange with all three steps.
-	resp, err = e.client.Get(e.platform + "/api/exchanges")
-	if err != nil {
-		t.Fatal(err)
+func claimsOf(t *testing.T, ex events.Exchange) map[string]any {
+	t.Helper()
+	for _, s := range ex.Steps {
+		if s.Name == "ID token" {
+			return s.Data["claims"].(map[string]any)
+		}
 	}
-	var list []events.Exchange
-	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if len(list) != 1 || !list[0].OK() || len(list[0].Steps) != 3 {
-		t.Fatalf("unexpected exchanges: %+v", list)
-	}
+	t.Fatalf("no ID token step in %+v", ex)
+	return nil
+}
 
-	// The inspector page renders the exchange.
-	resp, err = e.client.Get(e.platform + "/")
-	if err != nil {
-		t.Fatal(err)
+func TestResourceLinkLaunch(t *testing.T) {
+	for _, method := range []string{"get", "post"} {
+		t.Run("login "+method, func(t *testing.T) {
+			e := start(t, method)
+			resp, page := e.browse(t, "/launch")
+			if resp.StatusCode != http.StatusOK || !strings.Contains(page, "Launch verified") {
+				t.Fatalf("tool response: status %d: %s", resp.StatusCode, page)
+			}
+			ex := e.onlyExchange(t)
+			if !ex.OK() || len(ex.Steps) != 3 {
+				t.Fatalf("unexpected exchange: %+v", ex)
+			}
+			if got := ex.Steps[0].Data["method"]; got != strings.ToUpper(method) {
+				t.Fatalf("login initiation method %v, want %s", got, method)
+			}
+
+			// Defaults: the first membership, the context's first link, the tool's first deployment.
+			c := claimsOf(t, ex)
+			const p = "https://purl.imsglobal.org/spec/lti/claim/"
+			if c["sub"] != "learner" || c["name"] != "Pat Learner" || c["given_name"] != "Pat" {
+				t.Fatalf("user claims: %v", c)
+			}
+			if ctx := c[p+"context"].(map[string]any); ctx["id"] != "c1" {
+				t.Fatalf("context claim: %v", ctx)
+			}
+			if rl := c[p+"resource_link"].(map[string]any); rl["id"] != "c1-link-1" {
+				t.Fatalf("resource link claim: %v", rl)
+			}
+			roles := c[p+"roles"].([]string)
+			for _, want := range []string{
+				"http://purl.imsglobal.org/vocab/lis/v2/membership#Learner",
+				"http://purl.imsglobal.org/vocab/lis/v2/institution/person#Student",
+			} {
+				if !slices.Contains(roles, want) {
+					t.Errorf("roles %v lack %s", roles, want)
+				}
+			}
+			if cu := c[p+"custom"].(map[string]string); cu["theme"] != "dark" {
+				t.Fatalf("custom claim: %v", cu)
+			}
+		})
 	}
-	if html := body(t, resp); !strings.Contains(html, list[0].ID) || !strings.Contains(html, "Passed") {
-		t.Fatalf("inspector does not show the exchange:\n%s", html)
+}
+
+func TestLaunchAsChosenUser(t *testing.T) {
+	e := start(t, "get")
+	resp, page := e.browse(t, "/launch?context=c2&user=teacher&link=quiz")
+	if resp.StatusCode != http.StatusOK || !strings.Contains(page, "Hello, Kim Teacher") {
+		t.Fatalf("tool response: status %d: %s", resp.StatusCode, page)
+	}
+	c := claimsOf(t, e.onlyExchange(t))
+	const p = "https://purl.imsglobal.org/spec/lti/claim/"
+	if !slices.Contains(c[p+"roles"].([]string), "http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor") {
+		t.Fatalf("roles: %v", c[p+"roles"])
+	}
+	if c[p+"resource_link"].(map[string]any)["id"] != "quiz" || c[p+"context"].(map[string]any)["id"] != "c2" {
+		t.Fatalf("link or context: %v %v", c[p+"resource_link"], c[p+"context"])
+	}
+}
+
+func TestLaunchRejectsBadChoices(t *testing.T) {
+	cases := map[string]string{
+		"unknown tool":       "/launch?tool=nope",
+		"unknown context":    "/launch?context=nope",
+		"unknown user":       "/launch?user=nope",
+		"user not in course": "/launch?context=c1&user=teacher",
+		"unknown link":       "/launch?context=c2&user=teacher&link=nope",
+		"unknown deployment": "/launch?deployment=nope",
+	}
+	for name, path := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := start(t, "get")
+			resp, err := http.Get(e.platform + path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page := body(t, resp)
+			if resp.StatusCode != http.StatusBadRequest || !strings.Contains(page, "could not start this launch") {
+				t.Fatalf("status %d:\n%s", resp.StatusCode, page)
+			}
+			if len(e.srv.Exchanges()) != 0 {
+				t.Fatal("a refused launch was recorded as an exchange")
+			}
+		})
 	}
 }
 
@@ -204,11 +303,11 @@ func TestAuthRejectsBadRequests(t *testing.T) {
 		{"query response mode", "response_mode", "query"},
 		{"no openid scope", "scope", "profile"},
 		{"interactive prompt", "prompt", "login"},
-		{"changed login_hint", "login_hint", "gr-teacher-1"},
+		{"changed login_hint", "login_hint", "teacher"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			e := start(t)
+			e := start(t, "get")
 			p := beginLogin(t, e)
 			p.Set(tc.param, tc.value)
 			resp, err := http.PostForm(e.platform+"/auth", p)
@@ -225,16 +324,15 @@ func TestAuthRejectsBadRequests(t *testing.T) {
 			if strings.Contains(page, `name="id_token"`) {
 				t.Fatal("an ID token was issued for a bad request")
 			}
-			list := e.srv.Exchanges()
-			if len(list) != 1 || list[0].OK() {
-				t.Fatalf("the failure was not recorded: %+v", list)
+			if ex := e.onlyExchange(t); ex.OK() {
+				t.Fatalf("the failure was not recorded: %+v", ex)
 			}
 		})
 	}
 }
 
 func TestAuthHintIsSingleUse(t *testing.T) {
-	e := start(t)
+	e := start(t, "get")
 	p := beginLogin(t, e)
 	for i, want := range []int{http.StatusOK, http.StatusBadRequest} {
 		resp, err := http.PostForm(e.platform+"/auth", p)
@@ -249,7 +347,7 @@ func TestAuthHintIsSingleUse(t *testing.T) {
 }
 
 func TestHostGuard(t *testing.T) {
-	e := start(t)
+	e := start(t, "get")
 	req, err := http.NewRequest(http.MethodGet, e.platform+"/healthz", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -265,8 +363,8 @@ func TestHostGuard(t *testing.T) {
 	}
 }
 
-func TestJWKSAndRegistration(t *testing.T) {
-	e := start(t)
+func TestJWKSRegistrationAndInspector(t *testing.T) {
+	e := start(t, "get")
 	resp, err := http.Get(e.platform + "/.well-known/jwks.json")
 	if err != nil {
 		t.Fatal(err)
@@ -279,9 +377,27 @@ func TestJWKSAndRegistration(t *testing.T) {
 	if len(set.Keys) != 1 || set.Keys[0].Kid == "" || set.Keys[0].Alg != "RS256" {
 		t.Fatalf("unexpected key set: %+v", set)
 	}
-	reg := e.srv.Registration()
-	if reg.JWKSURL != e.platform+"/.well-known/jwks.json" || reg.RedirectURIs[0] != e.tool+"/launch" {
-		t.Fatalf("unexpected registration: %+v", reg)
+
+	resp, err = http.Get(e.platform + "/api/registration")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var regs []httpserver.Registration
+	if err := json.NewDecoder(resp.Body).Decode(&regs); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if len(regs) != 1 || regs[0].ClientID != "client-1" || regs[0].DeploymentIDs[0] != "dep-1" ||
+		regs[0].JWKSURL != e.platform+"/.well-known/jwks.json" || regs[0].RedirectURIs[0] != e.tool+"/launch" {
+		t.Fatalf("unexpected registration: %+v", regs)
+	}
+
+	e.browse(t, "/launch")
+	_, page := e.browse(t, "/")
+	for _, want := range []string{"Test School", "Course Two", "Launch as Kim Teacher", "Instructor", "client-1", "Passed", e.onlyExchange(t).ID} {
+		if !strings.Contains(page, want) {
+			t.Errorf("inspector does not show %q", want)
+		}
 	}
 }
 
@@ -290,18 +406,19 @@ func TestNewRejectsBadConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	good := httpserver.Tool{LoginURL: "http://localhost:3000/login", TargetLinkURI: "http://localhost:3000/launch"}
-	bad := []httpserver.Config{
-		{Issuer: "localhost:7357", Tool: good},
-		{Issuer: "http://localhost:7357", Tool: httpserver.Tool{LoginURL: "/login", TargetLinkURI: good.TargetLinkURI}},
-		{Issuer: "http://localhost:7357", Tool: httpserver.Tool{LoginURL: good.LoginURL, TargetLinkURI: "javascript:alert(1)"}},
+	good := func() *scenario.Scenario { return testScenario("http://localhost:3000", "get") }
+	if _, err := httpserver.New(httpserver.Config{Issuer: "localhost:7357", Scenario: good()}, key); err == nil {
+		t.Error("an issuer without a scheme was accepted")
 	}
-	for i, cfg := range bad {
-		if _, err := httpserver.New(cfg, key); err == nil {
-			t.Errorf("config %d was accepted", i)
-		}
+	if _, err := httpserver.New(httpserver.Config{Issuer: "http://localhost:7357"}, key); err == nil {
+		t.Error("a missing scenario was accepted")
 	}
-	if _, err := httpserver.New(httpserver.Config{Issuer: "http://localhost:7357", Tool: good}, nil); err == nil {
+	bad := good()
+	bad.Tools[0].LoginURL = "javascript:alert(1)"
+	if _, err := httpserver.New(httpserver.Config{Issuer: "http://localhost:7357", Scenario: bad}, key); err == nil {
+		t.Error("an invalid scenario was accepted")
+	}
+	if _, err := httpserver.New(httpserver.Config{Issuer: "http://localhost:7357", Scenario: good()}, nil); err == nil {
 		t.Error("a nil key was accepted")
 	}
 }

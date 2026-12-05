@@ -2,7 +2,7 @@
 
 **A mock LMS for testing LTI® 1.3 tools.** Run it on your machine, point your tool at it, and launch. Greenroom shows every step of the exchange and tells you exactly which rule failed and how to fix it.
 
-> **Status: pre-alpha.** The launch flow works end to end. Check suites, services (AGS, NRPS, deep linking), the MCP server and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
+> **Status: pre-alpha.** Scenarios and resource link launches work end to end. Check suites, services (AGS, NRPS, deep linking), the MCP server and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
 
 ## Why
 
@@ -18,21 +18,50 @@ Testing an LTI tool today means a hosted test site, a tunnel, and a real LMS you
 You need Go 1.26 or later until the first release ships binaries.
 
 ```sh
-go run github.com/mghabin/greenroom/cmd/greenroom@latest up \
-  --tool-login-url  http://localhost:3000/login \
-  --tool-launch-url http://localhost:3000/launch
+# Try the built-in demo school, Greenroom Academy
+go run github.com/mghabin/greenroom/cmd/greenroom@latest up
+
+# Describe your own tool, then launch it
+greenroom init --login-url http://localhost:3000/login --launch-url http://localhost:3000/launch
+greenroom up --scenario greenroom.yaml
 ```
 
-Greenroom prints the values to register in your tool (issuer, client ID, deployment ID, auth URL and key set URL), then serves:
+Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL), a **Launch as** button for every person in every course, and each exchange step by step.
 
 | URL | What it is |
 |---|---|
-| `http://localhost:7357/` | The inspector: registration values and every exchange, step by step |
-| `http://localhost:7357/launch` | Starts a resource link launch into your tool |
-| `http://localhost:7357/.well-known/jwks.json` | Greenroom's public signing keys |
-| `http://localhost:7357/api/exchanges` | The same exchanges as JSON |
+| `/` | The inspector |
+| `/launch?context=bio-101&user=rivera` | Starts a launch as one person in one course (every parameter is optional) |
+| `/.well-known/jwks.json` | Greenroom's public signing keys |
+| `/api/registration`, `/api/exchanges` | The same information as JSON |
 
 Greenroom listens on `127.0.0.1` only and accepts requests only for loopback host names. Use `--allow-host` to add one.
+
+## Scenarios
+
+A scenario is a small YAML file describing the LMS Greenroom pretends to be: the platform, your tools, courses, made-up people and their roles. Short role names (`Learner`, `TeachingAssistant`, `system:Administrator`) and scope aliases (`ags.score`) expand to the full URIs in every message.
+
+```yaml
+tools:
+  - name: my-tool
+    login_url: http://localhost:3000/login
+    target_link_uri: http://localhost:3000/launch
+contexts:
+  - { id: bio-101, label: BIO 101, title: Introduction to Biology }
+users:
+  - { id: noor, name: Noor Haddad, roles: [Student] }
+memberships:
+  - { context: bio-101, user: noor, roles: [Learner] }
+```
+
+Mistakes are reported all at once, with line, column and a fix:
+
+```text
+greenroom.yaml:3:16: tools[0].login_url: "localhost:3000/login" is not an absolute http or https URL
+    fix: Write the full URL with http:// or https://, for example http://localhost:3000/login.
+```
+
+Files made by `greenroom init` start with a `yaml-language-server` comment, so editors with the YAML extension offer completion and checks from [schema/greenroom.schema.json](schema/greenroom.schema.json). Email addresses must use reserved example domains: Greenroom has no way to hold real people's data.
 
 ## How a launch works
 
@@ -55,7 +84,7 @@ sequenceDiagram
 
 ```sh
 go test -race ./...
-go run ./cmd/greenroom up --tool-login-url http://localhost:3000/login --tool-launch-url http://localhost:3000/launch
+go run ./cmd/greenroom up
 ```
 
 `internal/testtool` is a small, strict tool that the end-to-end tests launch into. See [CONTRIBUTING.md](CONTRIBUTING.md).
