@@ -2,7 +2,7 @@
 
 **A mock LMS for testing LTI® 1.3 tools.** Run it on your machine, point your tool at it, and launch. Greenroom shows every step of the exchange and tells you exactly which rule failed and how to fix it.
 
-> **Status: pre-alpha.** Scenarios and resource link launches work end to end. Check suites, services (AGS, NRPS, deep linking), the MCP server and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
+> **Status: pre-alpha.** Scenarios, resource link launches and headless launches with a verdict work end to end. Check suites, services (AGS, NRPS, deep linking), the MCP server and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
 
 ## Why
 
@@ -34,6 +34,7 @@ Open the inspector at `http://localhost:7357/`. It shows the values to register 
 | `/launch?context=bio-101&user=rivera` | Starts a launch as one person in one course (every parameter is optional) |
 | `/.well-known/jwks.json` | Greenroom's public signing keys |
 | `/api/registration`, `/api/exchanges` | The same information as JSON |
+| `POST /api/launches` | Runs a launch without a browser and returns the verdict |
 
 Greenroom listens on `127.0.0.1` only and accepts requests only for loopback host names. Use `--allow-host` to add one.
 
@@ -62,6 +63,39 @@ greenroom.yaml:3:16: tools[0].login_url: "localhost:3000/login" is not an absolu
 ```
 
 Files made by `greenroom init` start with a `yaml-language-server` comment, so editors with the YAML extension offer completion and checks from [schema/greenroom.schema.json](schema/greenroom.schema.json). Email addresses must use reserved example domains: Greenroom has no way to hold real people's data.
+
+## Launch without a browser
+
+Greenroom has its own headless browser for scripts and CI. It follows redirects, submits auto-posting forms and keeps cookies by the rules current browsers use, SameSite included, then decides whether your tool **accepted**, **rejected** or gave an **inconclusive** answer to the launch.
+
+```sh
+curl -s localhost:7357/api/launches -H 'Content-Type: application/json' -d '{"user": "noor"}'
+```
+
+```json
+{
+  "verdict": "rejected",
+  "reason": "The tool answered 401.",
+  "browser": [
+    { "method": "POST", "url": "http://127.0.0.1:3000/launch", "via": "form", "cross_site": true, "status": 401,
+      "cookie_notes": [{ "cookie": "state", "message": "not sent: SameSite=Lax and this is a cross-site form post. To receive it in an LTI launch, set SameSite=None; Secure" }] }
+  ]
+}
+```
+
+(Output shortened.) Here the tool is registered as `127.0.0.1:3000` while Greenroom is `localhost:7357`. Those are different sites, so the final form post is cross-site, as it is from a real LMS, and the tool's `SameSite=Lax` state cookie stays behind. With both on `localhost` the same tool passes, which is why many tools break only in production.
+
+Without markers, a 2xx counts as accepted and a 4xx or 5xx as rejected. To be sure, tell Greenroom what your launch page looks like:
+
+```yaml
+tools:
+  - name: my-tool
+    # ...
+    markers:
+      accepted: { status: 200, body_contains: 'data-greenroom="launched"' }
+```
+
+With an accepted marker set, a 200 page without it is inconclusive, so an error page served with status 200 never passes. The headless browser only sends requests to Greenroom and the URLs of the tools in your scenario, never to link-local or cloud metadata addresses, and gives up on a request after 10 seconds.
 
 ## How a launch works
 

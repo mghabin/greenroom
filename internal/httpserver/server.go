@@ -45,6 +45,11 @@ type Config struct {
 	AllowedHosts []string
 	Version      string
 	Now          func() time.Time
+	// OutboundTimeout bounds each request of a headless launch. Zero means 10 seconds (REL-03).
+	OutboundTimeout time.Duration
+	// AllowLinkLocal lets headless launches connect to link-local and cloud
+	// metadata addresses (SAFE-03). Off by default.
+	AllowLinkLocal bool
 }
 
 // Registration is what a tool needs to know about the platform, and what the platform knows about the tool.
@@ -71,6 +76,9 @@ type Server struct {
 	log   *events.Log
 	pages *template.Template
 	mux   *http.ServeMux
+
+	// origins are the only places headless launches may send requests (SAFE-03).
+	origins map[string]bool
 
 	mu      sync.Mutex
 	pending map[string]pendingLaunch
@@ -113,6 +121,7 @@ func New(cfg Config, key *keys.Key) (*Server, error) {
 		pages:   pages,
 		pending: make(map[string]pendingLaunch),
 	}
+	s.origins = s.outboundOrigins()
 	s.routes()
 	return s, nil
 }
@@ -161,6 +170,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/registration", s.handleRegistration)
 	m.HandleFunc("GET /api/exchanges", s.handleExchanges)
 	m.HandleFunc("GET /api/exchanges/{id}", s.handleExchange)
+	m.HandleFunc("POST /api/launches", s.handleRunLaunch)
 	m.Handle("GET /assets/", http.FileServerFS(assets))
 	s.mux = m
 }
