@@ -4,6 +4,7 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  workflow_dispatch: # the normalize step starts one for the commit it pushes
 
 permissions:
   contents: read
@@ -23,10 +24,11 @@ jobs:
   test:
     name: Test
     # Branches in this repository are tested on push; pull requests run only for forks.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: write # the normalize step pushes gofmt and go mod tidy fixes to feature branches
+      actions: write # and starts a run for the commit it pushed
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -35,6 +37,8 @@ jobs:
           check-latest: true
 
       - name: Normalize (gofmt, go mod tidy)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           gofmt -w .
           go mod tidy
@@ -49,7 +53,10 @@ jobs:
             git add -A
             git commit -m "style: gofmt and go mod tidy"
             git push origin "HEAD:$GITHUB_REF"
-            echo "::notice title=Normalize::Pushed a gofmt and go mod tidy commit to $GITHUB_REF_NAME. The jobs below test that tree."
+            # A push made with the workflow token starts no run of its own, which would leave the new
+            # head commit without checks. Start one; it replaces this run (see concurrency above).
+            gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+            echo "::notice title=Normalize::Pushed a gofmt and go mod tidy commit to $GITHUB_REF_NAME and started a run for it."
           else
             echo "::error title=Normalize::Run gofmt -w . and go mod tidy. Changed: $(git status --porcelain | awk '{print $2}' | tr '\n' ' ')"
             exit 1
@@ -62,7 +69,7 @@ jobs:
         run: go test -race -count=1 -v -coverprofile=coverage.out ./... 2>&1 | tee test.log
 
       - name: Report
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           pass=0 fail=0 skip=0 cov="n/a" pkgs=""
           if [ -f test.log ]; then
@@ -86,12 +93,11 @@ jobs:
 
   lint:
     name: Lint
-    needs: test # so it lints the tree after the normalize step's fixes
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'push' && github.ref || '' }}
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -108,7 +114,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'push' && github.ref || '' }}
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
