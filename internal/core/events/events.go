@@ -10,18 +10,86 @@ import (
 	"time"
 )
 
-// Step is one thing that happened inside an exchange.
+// Step is one thing that happened inside an exchange. The typed fields are
+// what the inspector, the reports and the MCP server show; Data holds
+// anything else worth keeping.
 type Step struct {
-	At     time.Time      `json:"at"`
-	Name   string         `json:"name"`
-	OK     bool           `json:"ok"`
-	Detail string         `json:"detail,omitempty"`
-	Data   map[string]any `json:"data,omitempty"`
+	At     time.Time `json:"at"`
+	Name   string    `json:"name"`
+	OK     bool      `json:"ok"`
+	Detail string    `json:"detail,omitempty"`
+	// Checks are the rules Greenroom applied in this step (LCH-02).
+	Checks []Check `json:"checks,omitempty"`
+	// Request and Response are the HTTP messages of this step, as far as
+	// Greenroom saw them.
+	Request  *Message `json:"request,omitempty"`
+	Response *Message `json:"response,omitempty"`
+	// Token is a JWT sent or received in this step.
+	Token *Token `json:"token,omitempty"`
+	// Browser lists the requests Greenroom's headless browser made (LCH-08).
+	Browser []Hop          `json:"browser,omitempty"`
+	Data    map[string]any `json:"data,omitempty"`
+}
+
+// Check is one rule applied to a message, with what was found.
+type Check struct {
+	Param string `json:"param"`
+	Rule  string `json:"rule"`
+	OK    bool   `json:"ok"`
+	Got   string `json:"got,omitempty"`
+	Want  string `json:"want,omitempty"`
+	// Fix says how to make the rule pass. It is set only when the rule failed.
+	Fix string `json:"fix,omitempty"`
+}
+
+// Message is an HTTP request or response. Params holds the query or form
+// parameters; Body is set only for content that is not parameters.
+type Message struct {
+	Method string              `json:"method,omitempty"`
+	URL    string              `json:"url,omitempty"`
+	Status int                 `json:"status,omitempty"`
+	Header map[string][]string `json:"header,omitempty"`
+	Params map[string][]string `json:"params,omitempty"`
+	Body   string              `json:"body,omitempty"`
+}
+
+// Token is a compact JWT and its decoded parts.
+type Token struct {
+	Compact string         `json:"compact"`
+	Header  map[string]any `json:"header"`
+	Claims  map[string]any `json:"claims"`
+}
+
+// Hop is one request of a headless launch.
+type Hop struct {
+	Method string `json:"method"`
+	URL    string `json:"url"`
+	// Via is how the browser got there: "start", "redirect" or "form".
+	Via       string `json:"via"`
+	CrossSite bool   `json:"cross_site"`
+	// Fields are the names of the form fields sent; values are left out
+	// because they include the ID token.
+	Fields   []string     `json:"form_fields,omitempty"`
+	Sent     []string     `json:"cookies_sent,omitempty"`
+	Notes    []CookieNote `json:"cookie_notes,omitempty"`
+	Status   int          `json:"status"`
+	Location string       `json:"location,omitempty"`
+	Millis   float64      `json:"ms"`
+}
+
+// CookieNote explains why the headless browser refused or held back a cookie.
+type CookieNote struct {
+	Cookie  string `json:"cookie"`
+	Message string `json:"message"`
 }
 
 // Exchange is one launch or service call, from start to finish.
 type Exchange struct {
 	ID string `json:"id"`
+	// Title says who did what, such as "Noor Haddad in BIO 101 (my-tool)".
+	Title string `json:"title,omitempty"`
+	// Tool is the scenario tool the exchange is with.
+	Tool string `json:"tool,omitempty"`
 	// Seq orders changes across the log: it is the log's change counter at
 	// the exchange's latest step. Clients resume a stream from it.
 	Seq     uint64    `json:"seq"`
@@ -59,13 +127,15 @@ func NewLog(limit int) *Log {
 	return &Log{limit: limit, byID: make(map[string]*Exchange), subs: make(map[chan struct{}]bool)}
 }
 
-// Start opens a new exchange.
-func (l *Log) Start(id, kind string, at time.Time) {
+// Start opens a new exchange. e.ID, e.Kind and e.Started must be set; any
+// steps in e are dropped.
+func (l *Log) Start(e Exchange) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.seq++
-	l.byID[id] = &Exchange{ID: id, Seq: l.seq, Kind: kind, Started: at}
-	l.order = append(l.order, id)
+	e.Seq, e.Steps = l.seq, nil
+	l.byID[e.ID] = &e
+	l.order = append(l.order, e.ID)
 	for len(l.order) > l.limit {
 		delete(l.byID, l.order[0])
 		l.order = l.order[1:]

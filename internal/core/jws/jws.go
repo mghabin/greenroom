@@ -79,6 +79,25 @@ func Parse(compact string) (*Token, error) {
 	return t, nil
 }
 
+// Decode returns the header and claims of a compact JWS as generic JSON
+// objects, exactly as sent, without checking the signature.
+func Decode(compact string) (header, claims map[string]any, err error) {
+	parts := strings.Split(compact, ".")
+	if len(parts) != 3 {
+		return nil, nil, fmt.Errorf("a compact JWS has 3 parts, this one has %d", len(parts))
+	}
+	for i, out := range []*map[string]any{&header, &claims} {
+		b, err := base64.RawURLEncoding.DecodeString(parts[i])
+		if err != nil {
+			return nil, nil, fmt.Errorf("part %d is not base64url: %w", i+1, err)
+		}
+		if err := json.Unmarshal(b, out); err != nil {
+			return nil, nil, fmt.Errorf("part %d is not a JSON object: %w", i+1, err)
+		}
+	}
+	return header, claims, nil
+}
+
 // ErrAlg is returned when the token's algorithm is not the one expected.
 var ErrAlg = errors.New("unexpected signing algorithm")
 

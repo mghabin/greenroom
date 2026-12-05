@@ -2,14 +2,12 @@
 package httpserver
 
 import (
+	"context"
 	"crypto/rand"
-	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -19,15 +17,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/a-h/templ"
+
 	"github.com/mghabin/greenroom/internal/core/clock"
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/scenario"
+	"github.com/mghabin/greenroom/internal/inspector"
 	"github.com/mghabin/greenroom/internal/logging"
 )
-
-//go:embed web
-var webFS embed.FS
 
 const (
 	// pendingTTL is how long a login initiation stays valid.
@@ -44,6 +42,9 @@ type Config struct {
 	Issuer string
 	// Scenario is the platform, tools, contexts and people to launch with.
 	Scenario *scenario.Scenario
+	// ScenarioSource names where the scenario came from, such as a file
+	// name, for the inspector.
+	ScenarioSource string
 	// AllowedHosts are extra Host header values to accept besides loopback names.
 	AllowedHosts []string
 	Version      string
@@ -78,12 +79,11 @@ type Registration struct {
 // Server is the platform: it starts launches, answers the tool's authentication
 // requests with signed ID tokens, publishes its keys and records every exchange.
 type Server struct {
-	cfg   Config
-	sc    *scenario.Scenario
-	key   *keys.Key
-	log   *events.Log
-	pages *template.Template
-	mux   *http.ServeMux
+	cfg Config
+	sc  *scenario.Scenario
+	key *keys.Key
+	log *events.Log
+	mux *http.ServeMux
 
 	// origins are the only places headless launches may send requests (SAFE-03).
 	origins map[string]bool
@@ -119,20 +119,14 @@ func New(cfg Config, key *keys.Key) (*Server, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = logging.Discard()
 	}
-	pages, err := template.New("").Funcs(template.FuncMap{
-		"json":  prettyJSON,
-		"clock": func(t time.Time) string { return t.Format("15:04:05.000") },
-		"join":  strings.Join,
-	}).ParseFS(webFS, "web/*.html")
-	if err != nil {
-		return nil, fmt.Errorf("parse templates: %w", err)
+	if cfg.ScenarioSource == "" {
+		cfg.ScenarioSource = "(set in code)"
 	}
 	s := &Server{
 		cfg:     cfg,
 		sc:      cfg.Scenario,
 		key:     key,
 		log:     events.NewLog(maxExchanges),
-		pages:   pages,
 		pending: make(map[string]pendingLaunch),
 	}
 	s.origins = s.outboundOrigins()
@@ -174,23 +168,30 @@ func (s *Server) Registrations() []Registration {
 func (s *Server) Exchanges() []events.Exchange { return s.log.List() }
 
 func (s *Server) routes() {
-	assets, err := fs.Sub(webFS, "web")
-	if err != nil {
-		panic(err) // the embedded directory always exists
-	}
 	m := http.NewServeMux()
-	m.HandleFunc("GET /{$}", s.handleInspector)
+	// Platform endpoints.
 	m.HandleFunc("GET /healthz", handleHealth)
 	m.HandleFunc("GET /.well-known/jwks.json", s.handleJWKS)
 	m.HandleFunc("GET /launch", s.handleLaunch)
 	m.HandleFunc("GET /auth", s.handleAuth)
-	m.HandleFunc("POST /auth", s.handleAuth)
+	m.HandleFunc("POST /auth", s.handleAuth) // the tool's form post: cross-site by design
+	// JSON API.
 	m.HandleFunc("GET /api/registration", s.handleRegistration)
 	m.HandleFunc("GET /api/exchanges", s.handleExchanges)
 	m.HandleFunc("GET /api/exchanges/{id}", s.handleExchange)
 	m.HandleFunc("GET /api/events", s.handleEvents)
 	m.HandleFunc("POST /api/launches", s.handleRunLaunch)
-	m.Handle("GET /assets/", http.FileServerFS(assets))
+	// Inspector (UI-06: every view has a stable URL).
+	m.HandleFunc("GET /{$}", s.handleHome)
+	m.HandleFunc("GET /exchanges/{id}", s.handleExchangePage)
+	m.HandleFunc("GET /roster", s.handleRosterIndex)
+	m.HandleFunc("GET /roster/{context}", s.handleRoster)
+	m.HandleFunc("GET /keys", s.handleKeys)
+	m.HandleFunc("GET /scenario", s.handleScenario)
+	m.HandleFunc("GET /fragments/timeline", s.handleTimeline)
+	// State-changing inspector actions accept only same-origin requests.
+	m.Handle("POST /launches/run", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleRunFromInspector)))
+	m.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(inspector.Assets())))
 	s.mux = m
 }
 
@@ -220,45 +221,13 @@ func (s *Server) handleExchange(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, e)
 }
 
-// launchButton is one "launch as this person" entry in the inspector.
-type launchButton struct {
-	Name  string
-	Roles []string
-	URL   string
-}
-
-type launchGroup struct {
-	Context scenario.Context
-	Members []launchButton
-}
-
-func (s *Server) handleInspector(w http.ResponseWriter, _ *http.Request) {
-	var groups []launchGroup
-	for _, c := range s.sc.Contexts {
-		g := launchGroup{Context: c}
-		for _, m := range s.sc.MembersOf(c.ID) {
-			u, _ := s.sc.User(m.User)
-			q := url.Values{"context": {c.ID}, "user": {u.ID}}
-			g.Members = append(g.Members, launchButton{Name: u.Name, Roles: m.Roles, URL: "/launch?" + q.Encode()})
-		}
-		groups = append(groups, g)
-	}
-	s.render(w, http.StatusOK, "inspector.html", struct {
-		Version   string
-		Platform  string
-		Regs      []Registration
-		Launches  []launchGroup
-		Exchanges []events.Exchange
-	}{s.cfg.Version, s.sc.Platform.Name, s.Registrations(), groups, s.log.List()})
-}
-
-func (s *Server) render(w http.ResponseWriter, status int, name string, data any) {
+// render writes a templ component as an HTML response.
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	if err := s.pages.ExecuteTemplate(w, name, data); err != nil {
-		s.cfg.Logger.Error("render page", "page", name, "err", err)
-		// Headers are already sent; the error is visible as a truncated page.
-		_, _ = fmt.Fprintf(w, "\n<!-- template error: %s -->", template.HTMLEscapeString(err.Error()))
+	if err := c.Render(r.Context(), w); err != nil && !errors.Is(err, context.Canceled) {
+		// Headers are already sent; the page is cut short and the log says why.
+		s.cfg.Logger.Error("render page", "path", r.URL.Path, "err", err)
 	}
 }
 
@@ -317,14 +286,6 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = enc.Encode(v)
 }
 
-func prettyJSON(v any) string {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return fmt.Sprintf("(cannot show: %v)", err)
-	}
-	return string(b)
-}
-
 // cspNonce returns a fresh nonce for a Content-Security-Policy. It is always
 // random, even with a seed: it protects the page, it is not part of a message.
 func cspNonce() string {
@@ -366,4 +327,12 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		s.cfg.Logger.Debug("request", "method", r.Method, "path", r.URL.Path, "query", r.URL.RawQuery,
 			"status", sw.status, "ms", float64(time.Since(start).Microseconds())/1000)
 	})
+}
+
+func prettyJSON(v any) string {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return fmt.Sprintf("(cannot show: %v)", err)
+	}
+	return string(b)
 }

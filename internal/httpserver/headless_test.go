@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/launch"
 	"github.com/mghabin/greenroom/internal/core/scenario"
@@ -127,7 +128,7 @@ func TestHeadlessExplainsDroppedCookie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var post *httpserver.BrowserStep
+	var post *events.Hop
 	for i := range res.Browser {
 		if res.Browser[i].Via == "form" && strings.HasSuffix(res.Browser[i].URL, "/launch") {
 			post = &res.Browser[i]

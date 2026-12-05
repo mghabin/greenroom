@@ -1,0 +1,271 @@
+package inspector
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mghabin/greenroom/internal/core/events"
+	"github.com/mghabin/greenroom/internal/core/lti"
+	"github.com/mghabin/greenroom/internal/core/scenario"
+)
+
+// Section is one of the inspector's sections (UI-02).
+type Section string
+
+// The sections that exist so far. Services, Tests and Gradebook join the
+// navigation when they are built.
+const (
+	SectionLaunches Section = "launches"
+	SectionRoster   Section = "roster"
+	SectionKeys     Section = "keys"
+	SectionScenario Section = "scenario"
+)
+
+// NavItem is one entry in the section list.
+type NavItem struct {
+	Section Section
+	Label   string
+	Href    string
+}
+
+// Shell is what every full page shares: the top bar, the sections and the
+// timeline of exchanges.
+type Shell struct {
+	// Title names the page, as in "Keys" or an exchange's title.
+	Title    string
+	Version  string
+	Platform string
+	Nav      []NavItem
+	// Section is the active section; empty when showing an exchange.
+	Section Section
+	// Timeline lists exchanges, newest first.
+	Timeline []events.Exchange
+}
+
+// Home is the Launches section: launch buttons, registration values and the
+// last exchange (UI-01).
+type Home struct {
+	Platform string
+	// Tools lets the user pick a tool when the scenario has more than one.
+	Tools   []Choice
+	Tool    string
+	Courses []Course
+	Regs    []Registration
+	Last    *events.Exchange
+}
+
+// Choice is a link that selects one of several things, such as a tool or a course.
+type Choice struct {
+	Name     string
+	Href     string
+	Selected bool
+}
+
+// Course is a context with its resource links and who can launch them.
+type Course struct {
+	ID         string
+	Label      string
+	Title      string
+	RosterHref string
+	Links      []CourseLink
+}
+
+// CourseLink is a resource link with one launch per member.
+type CourseLink struct {
+	ID       string
+	Title    string
+	Launches []Launch
+}
+
+// Launch is one person launching one link, in a browser tab or headless.
+type Launch struct {
+	Name  string
+	Roles string
+	// BrowserHref starts the launch in a new tab.
+	BrowserHref string
+	// Tool, Context, User and Link are the headless launch form's fields.
+	Tool, Context, User, Link string
+}
+
+// Registration is what a tool needs to know about Greenroom.
+type Registration struct {
+	Tool          string
+	Issuer        string
+	ClientID      string
+	DeploymentIDs []string
+	AuthURL       string
+	JWKSURL       string
+	LoginURL      string
+	LoginMethod   string
+	LaunchURL     string
+	RedirectURIs  []string
+}
+
+// Roster is one context's members (the Roster section).
+type Roster struct {
+	Courses []Choice // one link per context; Selected marks this one
+	Course  Course
+	Members []Member
+}
+
+// Member is a person in a context with their roles, short and as URIs.
+type Member struct {
+	ID       string
+	Name     string
+	Email    string
+	Roles    []string
+	RoleURIs []string
+}
+
+// Keys is the platform's signing key (the Keys section).
+type Keys struct {
+	Kid     string
+	Alg     string
+	JWKSURL string
+	// JWK is the public key as pretty-printed JSON.
+	JWK string
+}
+
+// ScenarioView is the loaded scenario (the Scenario section).
+type ScenarioView struct {
+	Source   string
+	Issuer   string
+	Scenario *scenario.Scenario
+}
+
+// Field is a hidden input of an auto-submitting form.
+type Field struct{ Name, Value string }
+
+// claimRow is one row of a decoded JWT header or payload.
+type claimRow struct {
+	Name    string
+	Short   string
+	Value   string
+	Meaning string
+	Spec    string
+}
+
+func claimRows(m map[string]any, header bool) []claimRow {
+	names := make([]string, 0, len(m))
+	for k := range m {
+		names = append(names, k)
+	}
+	slices.Sort(names)
+	rows := make([]claimRow, 0, len(names))
+	for _, n := range names {
+		var c lti.Claim
+		if header {
+			c, _ = lti.DescribeHeader(n)
+		} else {
+			c, _ = lti.DescribeClaim(n)
+		}
+		rows = append(rows, claimRow{Name: n, Short: c.Short, Value: valueText(n, m[n]), Meaning: c.Meaning, Spec: c.Spec})
+	}
+	return rows
+}
+
+// valueText shows a claim value: strings as they are, times with a readable
+// date, everything else as indented JSON.
+func valueText(name string, v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case float64:
+		if name == "exp" || name == "iat" || name == "nbf" {
+			return fmt.Sprintf("%.0f (%s)", x, time.Unix(int64(x), 0).UTC().Format(time.RFC3339))
+		}
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	}
+	return pretty(v)
+}
+
+func pretty(v any) string {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return fmt.Sprintf("(cannot show: %v)", err)
+	}
+	return string(b)
+}
+
+func clock(t time.Time) string { return t.Format("15:04:05.000") }
+
+func okClass(b bool) string {
+	if b {
+		return "ok"
+	}
+	return "fail"
+}
+
+func exchangeURL(id string) string { return "/exchanges/" + url.PathEscape(id) }
+
+func sortedKeys(m map[string][]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func messageLine(m events.Message) string {
+	var parts []string
+	if m.Method != "" {
+		parts = append(parts, m.Method)
+	}
+	if m.URL != "" {
+		parts = append(parts, m.URL)
+	}
+	if m.Status != 0 {
+		parts = append(parts, strconv.Itoa(m.Status))
+	}
+	return strings.Join(parts, " ")
+}
+
+func hopLine(h events.Hop) string {
+	s := fmt.Sprintf("%s %s → %d", h.Method, h.URL, h.Status)
+	if h.Location != "" {
+		s += " → " + h.Location
+	}
+	return s
+}
+
+func hopMeta(h events.Hop) string {
+	parts := []string{h.Via}
+	if h.CrossSite {
+		parts = append(parts, "cross-site")
+	} else {
+		parts = append(parts, "same-site")
+	}
+	if len(h.Sent) > 0 {
+		parts = append(parts, "cookies sent: "+strings.Join(h.Sent, ", "))
+	}
+	if len(h.Fields) > 0 {
+		parts = append(parts, "form fields: "+strings.Join(h.Fields, ", "))
+	}
+	parts = append(parts, strconv.FormatFloat(h.Millis, 'f', 1, 64)+" ms")
+	return strings.Join(parts, " · ")
+}
+
+func exchangeTitle(e events.Exchange) string {
+	if e.Title != "" {
+		return e.Title
+	}
+	return e.ID
+}
+
+func pageTitle(title string) string {
+	if title == "" {
+		return "Greenroom"
+	}
+	return title + " · Greenroom"
+}
+
+// safeURL marks a URL built by Greenroom itself as safe to render in href.
+func safeURL(u string) templ.SafeURL { return templ.URL(u) }

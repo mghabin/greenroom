@@ -154,7 +154,7 @@ The file is parsed with goccy/go-yaml, whose errors point at the exact line and 
 
 - HTML is rendered on the server with templ components, which are type-checked and compiled to Go. htmx swaps page fragments for navigation and filters, and one server-sent events stream pushes new exchanges [UI-04].
 - A few kilobytes of plain JavaScript add keyboard shortcuts and the command palette [UI-05]. There is no client framework and no Node build, and every asset is embedded in the binary with Go's `embed` package [UI-11].
-- Every state-changing action (launch, key rotation, replay) is a POST with an anti-forgery token, and the `Host` allow list blocks DNS rebinding [SAFE-02].
+- Every state-changing action (launch, key rotation, replay) is a POST that only Greenroom's own pages can send: Go's `http.CrossOriginProtection` rejects requests whose `Sec-Fetch-Site` or `Origin` header shows another site, so no anti-forgery token is needed. The `Host` allow list blocks DNS rebinding [SAFE-02].
 
 Stable URLs [UI-06]:
 
@@ -197,7 +197,7 @@ Stable URLs [UI-06]:
 |---|---|---|
 | Greenroom used as a signing oracle | It signs only its own launches to registered tools, with per-run keys that nothing else trusts. | SAFE-04 |
 | Server-side request forgery through scenario or MCP input | Outbound URLs come only from tool entries; link-local and metadata addresses are blocked. | SAFE-03, MCP-06 |
-| A web page attacking the local inspector (DNS rebinding, cross-site request forgery) | `Host` allow list; every change is a POST with an anti-forgery token. | SAFE-02 |
+| A web page attacking the local inspector (DNS rebinding, cross-site request forgery) | `Host` allow list; every change is a POST that `http.CrossOriginProtection` limits to same-origin requests. | SAFE-02 |
 | Exposure on a shared network | Loopback by default; any other interface needs a flag and prints a warning. | SAFE-01 |
 | Supply-chain compromise | Few dependencies, govulncheck, CodeQL, signed releases with provenance and an SBOM. | SAFE-07, DST-05 |
 | Attack checks aimed at someone else's system | Targets come only from the scenario; the docs cover authorised testing. | SAFE-06 |

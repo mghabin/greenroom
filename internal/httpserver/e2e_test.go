@@ -102,7 +102,7 @@ func start(t *testing.T, loginMethod string) *env {
 
 var (
 	reAction = regexp.MustCompile(`<form method="post" action="([^"]+)"`)
-	reInput  = regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)">`)
+	reInput  = regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)"\s*/?>`)
 )
 
 func body(t *testing.T, resp *http.Response) string {
@@ -126,8 +126,8 @@ func (e *env) browse(t *testing.T, path string) (*http.Response, string) {
 	page := body(t, resp)
 	for i := 0; i < 5; i++ {
 		m := reAction.FindStringSubmatch(page)
-		if m == nil {
-			return resp, page
+		if m == nil || !strings.Contains(page, "document.forms[0].submit()") {
+			return resp, page // not an auto-submitting page
 		}
 		if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'nonce-") {
 			t.Errorf("auto-post page CSP has no script nonce: %q", csp)
@@ -159,11 +159,23 @@ func claimsOf(t *testing.T, ex events.Exchange) map[string]any {
 	t.Helper()
 	for _, s := range ex.Steps {
 		if s.Name == "ID token" {
-			return s.Data["claims"].(map[string]any)
+			if s.Token == nil {
+				t.Fatalf("ID token step has no token: %+v", s)
+			}
+			return s.Token.Claims
 		}
 	}
 	t.Fatalf("no ID token step in %+v", ex)
 	return nil
+}
+
+// strs converts a decoded JSON array of strings.
+func strs(v any) []string {
+	var out []string
+	for _, x := range v.([]any) {
+		out = append(out, x.(string))
+	}
+	return out
 }
 
 func TestResourceLinkLaunch(t *testing.T) {
@@ -178,7 +190,7 @@ func TestResourceLinkLaunch(t *testing.T) {
 			if !ex.OK() || len(ex.Steps) != 3 {
 				t.Fatalf("unexpected exchange: %+v", ex)
 			}
-			if got := ex.Steps[0].Data["method"]; got != strings.ToUpper(method) {
+			if got := ex.Steps[0].Request.Method; got != strings.ToUpper(method) {
 				t.Fatalf("login initiation method %v, want %s", got, method)
 			}
 
@@ -194,7 +206,7 @@ func TestResourceLinkLaunch(t *testing.T) {
 			if rl := c[p+"resource_link"].(map[string]any); rl["id"] != "c1-link-1" {
 				t.Fatalf("resource link claim: %v", rl)
 			}
-			roles := c[p+"roles"].([]string)
+			roles := strs(c[p+"roles"])
 			for _, want := range []string{
 				"http://purl.imsglobal.org/vocab/lis/v2/membership#Learner",
 				"http://purl.imsglobal.org/vocab/lis/v2/institution/person#Student",
@@ -203,7 +215,7 @@ func TestResourceLinkLaunch(t *testing.T) {
 					t.Errorf("roles %v lack %s", roles, want)
 				}
 			}
-			if cu := c[p+"custom"].(map[string]string); cu["theme"] != "dark" {
+			if cu := c[p+"custom"].(map[string]any); cu["theme"] != "dark" {
 				t.Fatalf("custom claim: %v", cu)
 			}
 		})
@@ -218,7 +230,7 @@ func TestLaunchAsChosenUser(t *testing.T) {
 	}
 	c := claimsOf(t, e.onlyExchange(t))
 	const p = "https://purl.imsglobal.org/spec/lti/claim/"
-	if !slices.Contains(c[p+"roles"].([]string), "http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor") {
+	if !slices.Contains(strs(c[p+"roles"]), "http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor") {
 		t.Fatalf("roles: %v", c[p+"roles"])
 	}
 	if c[p+"resource_link"].(map[string]any)["id"] != "quiz" || c[p+"context"].(map[string]any)["id"] != "c2" {
@@ -395,7 +407,7 @@ func TestJWKSRegistrationAndInspector(t *testing.T) {
 
 	e.browse(t, "/launch")
 	_, page := e.browse(t, "/")
-	for _, want := range []string{"Test School", "Course Two", "Launch as Kim Teacher", "Instructor", "client-1", "Passed", e.onlyExchange(t).ID} {
+	for _, want := range []string{"Test School", "Course Two", "Open in a tab as Kim Teacher", "Instructor", "client-1", "Passed", e.onlyExchange(t).ID} {
 		if !strings.Contains(page, want) {
 			t.Errorf("inspector does not show %q", want)
 		}

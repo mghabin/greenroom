@@ -202,7 +202,7 @@ func up(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return exitFailed
 	}
-	cfg.Issuer, cfg.Scenario = *issuer, sc
+	cfg.Issuer, cfg.Scenario, cfg.ScenarioSource = *issuer, sc, name
 	srv, err := httpserver.New(cfg, kr.key)
 	if err != nil {
 		ln.Close()

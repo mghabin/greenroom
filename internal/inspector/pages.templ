@@ -1,0 +1,248 @@
+package inspector
+
+import "strings"
+
+// HomeView is the Launches section (UI-01).
+templ HomeView(h Home) {
+	<h1>{ h.Platform }</h1>
+	<p class="muted">Launch your tool as anyone in any course. <strong>Open in a tab</strong> uses your browser; <strong>Run headless</strong> uses Greenroom's own browser and reports whether the tool accepted the launch.</p>
+	if len(h.Tools) > 1 {
+		<nav class="choices" aria-label="Tools">
+			for _, t := range h.Tools {
+				<a
+					href={ safeURL(t.Href) }
+					hx-get={ t.Href }
+					hx-target="#detail"
+					hx-push-url="true"
+					if t.Selected {
+						aria-current="page"
+					}
+				>{ t.Name }</a>
+			}
+		</nav>
+	}
+	if h.Last != nil {
+		<section class="card" aria-labelledby="last-title">
+			<h2 id="last-title">Last exchange</h2>
+			<p>
+				@Badge(h.Last.OK())
+				<a href={ safeURL(exchangeURL(h.Last.ID)) } hx-get={ exchangeURL(h.Last.ID) } hx-target="#detail" hx-push-url="true">{ exchangeTitle(*h.Last) }</a>
+				<span class="muted small">{ clock(h.Last.Started) }</span>
+			</p>
+		</section>
+	}
+	for _, c := range h.Courses {
+		<section class="card" aria-labelledby={ "course-" + c.ID }>
+			<h2 id={ "course-" + c.ID }>
+				{ c.Title }
+				if c.Label != "" {
+					<span class="muted small">{ c.Label }</span>
+				}
+			</h2>
+			for _, l := range c.Links {
+				<h3>{ l.Title }</h3>
+				if len(l.Launches) == 0 {
+					<p class="muted small">Nobody is enrolled in this course.</p>
+				}
+				<ul class="launches">
+					for _, la := range l.Launches {
+						<li>
+							<a class="button" href={ safeURL(la.BrowserHref) } target="_blank" rel="noopener">Open in a tab as { la.Name }</a>
+							<form method="post" action="/launches/run" hx-post="/launches/run" hx-target="#detail" hx-disabled-elt="find button">
+								<input type="hidden" name="tool" value={ la.Tool }/>
+								<input type="hidden" name="context" value={ la.Context }/>
+								<input type="hidden" name="user" value={ la.User }/>
+								<input type="hidden" name="link" value={ la.Link }/>
+								<button type="submit" class="secondary">
+									Run headless
+									<span class="htmx-indicator" aria-hidden="true">…</span>
+									<span class="sr-only">as { la.Name }, { l.Title }</span>
+								</button>
+							</form>
+							<span class="muted small">{ la.Roles }</span>
+						</li>
+					}
+				</ul>
+			}
+			<p class="small"><a href={ safeURL(c.RosterHref) } hx-get={ c.RosterHref } hx-target="#detail" hx-push-url="true">Roster of { c.Title }</a></p>
+		</section>
+	}
+	<h2>Register Greenroom in your tool</h2>
+	for _, r := range h.Regs {
+		<section class="card" aria-label={ "Registration for " + r.Tool }>
+			<dl class="facts">
+				<dt>Tool</dt>
+				<dd><strong>{ r.Tool }</strong></dd>
+				<dt>Issuer</dt>
+				<dd><code>{ r.Issuer }</code></dd>
+				<dt>Client ID</dt>
+				<dd><code>{ r.ClientID }</code></dd>
+				<dt>Deployment IDs</dt>
+				<dd><code>{ strings.Join(r.DeploymentIDs, ", ") }</code></dd>
+				<dt>Authentication URL</dt>
+				<dd><code>{ r.AuthURL }</code></dd>
+				<dt>Key set URL</dt>
+				<dd><code>{ r.JWKSURL }</code></dd>
+				<dt>Your login URL</dt>
+				<dd><code>{ r.LoginURL }</code> <span class="muted">({ r.LoginMethod })</span></dd>
+				<dt>Your launch URL</dt>
+				<dd><code>{ r.LaunchURL }</code></dd>
+				<dt>Redirect URIs</dt>
+				<dd><code>{ strings.Join(r.RedirectURIs, ", ") }</code></dd>
+			</dl>
+		</section>
+	}
+	@footer()
+}
+
+// RosterView is the Roster section: one context's members and roles.
+templ RosterView(r Roster) {
+	<h1>Roster: { r.Course.Title }</h1>
+	if len(r.Courses) > 1 {
+		<nav class="choices" aria-label="Courses">
+			for _, c := range r.Courses {
+				<a
+					href={ safeURL(c.Href) }
+					hx-get={ c.Href }
+					hx-target="#detail"
+					hx-push-url="true"
+					if c.Selected {
+						aria-current="page"
+					}
+				>{ c.Name }</a>
+			}
+		</nav>
+	}
+	<p class="muted">Everyone here is made up. Roles are sent to the tool as the full URIs on the right.</p>
+	<table>
+		<thead>
+			<tr><th scope="col">Name</th><th scope="col">User ID (sub)</th><th scope="col">Email</th><th scope="col">Roles</th><th scope="col">Role URIs sent</th></tr>
+		</thead>
+		<tbody>
+			for _, m := range r.Members {
+				<tr>
+					<td>{ m.Name }</td>
+					<td class="value">{ m.ID }</td>
+					<td class="value">{ m.Email }</td>
+					<td>{ strings.Join(m.Roles, ", ") }</td>
+					<td class="value">
+						for _, u := range m.RoleURIs {
+							<div>{ u }</div>
+						}
+					</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+}
+
+// KeysView is the Keys section.
+templ KeysView(k Keys) {
+	<h1>Keys</h1>
+	<p class="muted">Greenroom signs ID tokens with this key. It lives in memory for this run unless you started Greenroom with <code>--key</code>.</p>
+	<dl class="facts card">
+		<dt>Key ID (kid)</dt>
+		<dd><code>{ k.Kid }</code></dd>
+		<dt>Algorithm</dt>
+		<dd><code>{ k.Alg }</code></dd>
+		<dt>Key set URL</dt>
+		<dd><a href={ safeURL(k.JWKSURL) }><code>{ k.JWKSURL }</code></a></dd>
+	</dl>
+	<h2>Public key (JWK)</h2>
+	<pre>{ k.JWK }</pre>
+}
+
+// ScenarioPage is the Scenario section: what Greenroom loaded.
+templ ScenarioPage(v ScenarioView) {
+	<h1>Scenario</h1>
+	<dl class="facts card">
+		<dt>Source</dt>
+		<dd><code>{ v.Source }</code></dd>
+		<dt>Platform</dt>
+		<dd>{ v.Scenario.Platform.Name }</dd>
+		<dt>Issuer</dt>
+		<dd><code>{ v.Issuer }</code></dd>
+	</dl>
+	<h2>Tools</h2>
+	for _, t := range v.Scenario.Tools {
+		<section class="card" aria-label={ "Tool " + t.Name }>
+			<dl class="facts">
+				<dt>Name</dt>
+				<dd><strong>{ t.Name }</strong></dd>
+				<dt>Client ID</dt>
+				<dd><code>{ t.ClientID }</code></dd>
+				<dt>Login URL</dt>
+				<dd><code>{ t.LoginURL }</code> <span class="muted">({ t.LoginMethod })</span></dd>
+				<dt>Launch URL</dt>
+				<dd><code>{ t.TargetLinkURI }</code></dd>
+				<dt>Redirect URIs</dt>
+				<dd><code>{ strings.Join(t.RedirectURIs, ", ") }</code></dd>
+				<dt>Deployments</dt>
+				<dd><code>{ strings.Join(t.Deployments, ", ") }</code></dd>
+				if t.DeepLinkingURL != "" {
+					<dt>Deep linking URL</dt>
+					<dd><code>{ t.DeepLinkingURL }</code></dd>
+				}
+				if t.JWKSURL != "" {
+					<dt>Key set URL</dt>
+					<dd><code>{ t.JWKSURL }</code></dd>
+				}
+				if len(t.Scopes) > 0 {
+					<dt>Scopes</dt>
+					<dd><code>{ strings.Join(t.Scopes, ", ") }</code></dd>
+				}
+				if len(t.Custom) > 0 {
+					<dt>Custom</dt>
+					<dd><pre>{ pretty(t.Custom) }</pre></dd>
+				}
+				if t.Markers != nil {
+					<dt>Markers</dt>
+					<dd><pre>{ pretty(t.Markers) }</pre></dd>
+				}
+			</dl>
+		</section>
+	}
+	<h2>Courses</h2>
+	<table>
+		<thead>
+			<tr><th scope="col">ID</th><th scope="col">Label</th><th scope="col">Title</th><th scope="col">Resource links</th></tr>
+		</thead>
+		<tbody>
+			for _, c := range v.Scenario.Contexts {
+				<tr>
+					<td class="value">{ c.ID }</td>
+					<td>{ c.Label }</td>
+					<td>{ c.Title }</td>
+					<td>
+						for _, l := range c.Links {
+							<div><code>{ l.ID }</code> { l.Title }</div>
+						}
+					</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+	<h2>People</h2>
+	<table>
+		<thead>
+			<tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Institution and system roles</th></tr>
+		</thead>
+		<tbody>
+			for _, u := range v.Scenario.Users {
+				<tr>
+					<td class="value">{ u.ID }</td>
+					<td>{ u.Name }</td>
+					<td class="value">{ u.Email }</td>
+					<td>{ strings.Join(u.Roles, ", ") }</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+}
+
+// NotFound is the detail pane when a URL names nothing that exists.
+templ NotFound(what string) {
+	<h1>Not found</h1>
+	<p>{ what }</p>
+	<p><a href="/" hx-get="/" hx-target="#detail" hx-push-url="true">Back to launches</a></p>
+}

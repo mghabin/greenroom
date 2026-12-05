@@ -36,10 +36,13 @@ jobs:
           go-version: stable
           check-latest: true
 
-      - name: Normalize (gofmt, go mod tidy)
+      - name: Normalize (vendored assets, templ generate, gofmt, go mod tidy)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          bash scripts/vendor-assets.sh
+          go mod tidy
+          go tool templ generate
           gofmt -w .
           go mod tidy
           if [ -z "$(git status --porcelain)" ]; then
@@ -51,14 +54,14 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
-            git commit -m "style: gofmt and go mod tidy"
+            git commit -m "chore: generate, vendor, gofmt and go mod tidy"
             git push origin "HEAD:$GITHUB_REF"
             # A push made with the workflow token starts no run of its own, which would leave the new
             # head commit without checks. Start one; it replaces this run (see concurrency above).
             gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
-            echo "::notice title=Normalize::Pushed a gofmt and go mod tidy commit to $GITHUB_REF_NAME and started a run for it."
+            echo "::notice title=Normalize::Pushed a generate/vendor/gofmt/tidy commit to $GITHUB_REF_NAME and started a run for it."
           else
-            echo "::error title=Normalize::Run gofmt -w . and go mod tidy. Changed: $(git status --porcelain | awk '{print $2}' | tr '\n' ' ')"
+            echo "::error title=Normalize::Run scripts/vendor-assets.sh, go tool templ generate, gofmt -w . and go mod tidy. Changed: $(git status --porcelain | awk '{print $2}' | tr '\n' ' ')"
             exit 1
           fi
 

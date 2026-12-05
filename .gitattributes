@@ -1,0 +1,3 @@
+# Generated and vendored files: collapsed in diffs, left out of language stats.
+*_templ.go linguist-generated=true
+internal/inspector/assets/vendor/** linguist-vendored=true -diff

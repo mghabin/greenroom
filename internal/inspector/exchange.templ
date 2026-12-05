@@ -1,0 +1,190 @@
+package inspector
+
+import (
+	"strconv"
+
+	"github.com/mghabin/greenroom/internal/core/events"
+)
+
+// ExchangeView is one exchange in full (UI-03): every step with its checks,
+// HTTP messages, decoded tokens and headless browser hops.
+templ ExchangeView(e events.Exchange) {
+	<article data-exchange-detail={ e.ID } aria-labelledby="exchange-title">
+		<h1 id="exchange-title">{ exchangeTitle(e) }</h1>
+		<p>
+			@Badge(e.OK())
+			<span class="muted">{ e.Kind } · started { clock(e.Started) } · </span>
+			<code class="muted">{ e.ID }</code>
+			· <a href={ safeURL("/api/exchanges/" + e.ID) } download={ e.ID + ".json" }>Download as JSON</a>
+		</p>
+		<ol class="steps">
+			for _, s := range e.Steps {
+				@stepView(s)
+			}
+		</ol>
+	</article>
+}
+
+templ stepView(s events.Step) {
+	<li class={ "step " + okClass(s.OK) }>
+		<header>
+			@Badge(s.OK)
+			<strong>{ s.Name }</strong>
+			<span class="muted small">{ clock(s.At) }</span>
+		</header>
+		if s.Detail != "" {
+			<p>{ s.Detail }</p>
+		}
+		if len(s.Checks) > 0 {
+			@checksView(s.Checks)
+		}
+		if s.Request != nil {
+			@messageView("Request", *s.Request)
+		}
+		if s.Response != nil {
+			@messageView("Response", *s.Response)
+		}
+		if s.Token != nil {
+			@tokenView(*s.Token)
+		}
+		if len(s.Browser) > 0 {
+			@browserView(s.Browser)
+		}
+		if len(s.Data) > 0 {
+			<details>
+				<summary>More data</summary>
+				<pre>{ pretty(s.Data) }</pre>
+			</details>
+		}
+	</li>
+}
+
+templ checksView(checks []events.Check) {
+	<h3>Checks</h3>
+	<table>
+		<thead>
+			<tr><th scope="col">Result</th><th scope="col">Rule</th><th scope="col">Received</th><th scope="col">Expected</th></tr>
+		</thead>
+		<tbody>
+			for _, c := range checks {
+				<tr class={ okClass(c.OK) }>
+					<td>
+						@Badge(c.OK)
+					</td>
+					<td>
+						<code>{ c.Param }</code>: { c.Rule }
+						if c.Fix != "" {
+							<div class="small"><strong>Fix:</strong> { c.Fix }</div>
+						}
+					</td>
+					<td class="value">{ c.Got }</td>
+					<td class="value">{ c.Want }</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+}
+
+templ messageView(title string, m events.Message) {
+	<h3>{ title }</h3>
+	<p><code>{ messageLine(m) }</code></p>
+	if len(m.Params) > 0 {
+		<table aria-label={ title + " parameters" }>
+			<thead>
+				<tr><th scope="col">Parameter</th><th scope="col">Value</th></tr>
+			</thead>
+			<tbody>
+				for _, k := range sortedKeys(m.Params) {
+					for _, v := range m.Params[k] {
+						<tr><td><code>{ k }</code></td><td class="value">{ v }</td></tr>
+					}
+				}
+			</tbody>
+		</table>
+	}
+	if len(m.Header) > 0 {
+		<details>
+			<summary>{ title } headers ({ strconv.Itoa(len(m.Header)) })</summary>
+			<table>
+				<tbody>
+					for _, k := range sortedKeys(m.Header) {
+						for _, v := range m.Header[k] {
+							<tr><td><code>{ k }</code></td><td class="value">{ v }</td></tr>
+						}
+					}
+				</tbody>
+			</table>
+		</details>
+	}
+	if m.Body != "" {
+		<details open>
+			<summary>{ title } body</summary>
+			<pre>{ m.Body }</pre>
+		</details>
+	}
+}
+
+templ tokenView(t events.Token) {
+	<h3>ID token</h3>
+	<table aria-label="Token header">
+		<caption class="sr-only">Token header</caption>
+		<thead>
+			<tr><th scope="col">Header</th><th scope="col">Value</th></tr>
+		</thead>
+		<tbody>
+			for _, r := range claimRows(t.Header, true) {
+				@claimRowView(r)
+			}
+		</tbody>
+	</table>
+	<table aria-label="Token claims">
+		<caption class="sr-only">Token claims</caption>
+		<thead>
+			<tr><th scope="col">Claim</th><th scope="col">Value</th></tr>
+		</thead>
+		<tbody>
+			for _, r := range claimRows(t.Claims, false) {
+				@claimRowView(r)
+			}
+		</tbody>
+	</table>
+	<details>
+		<summary>Encoded token</summary>
+		<pre>{ t.Compact }</pre>
+	</details>
+}
+
+templ claimRowView(r claimRow) {
+	<tr>
+		<td>
+			if r.Spec != "" {
+				<a href={ safeURL(r.Spec) } title={ r.Meaning } target="_blank" rel="noopener noreferrer"><code>{ r.Short }</code></a>
+			} else {
+				<code title={ r.Name }>{ r.Short }</code>
+			}
+			if r.Meaning != "" {
+				<div class="small muted">{ r.Meaning }</div>
+			}
+		</td>
+		<td class="value"><pre>{ r.Value }</pre></td>
+	</tr>
+}
+
+templ browserView(hops []events.Hop) {
+	<h3>Greenroom's browser</h3>
+	<ol>
+		for _, h := range hops {
+			<li>
+				<code>{ hopLine(h) }</code>
+				<div class="small muted">{ hopMeta(h) }</div>
+				if len(h.Notes) > 0 {
+					<ul class="notes">
+						for _, n := range h.Notes {
+							<li><code>{ n.Cookie }</code> { n.Message }</li>
+						}
+					</ul>
+				}
+			</li>
+		}
+	</ol>
+}

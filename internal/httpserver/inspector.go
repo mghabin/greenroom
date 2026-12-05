@@ -1,0 +1,238 @@
+package httpserver
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/a-h/templ"
+
+	"github.com/mghabin/greenroom/internal/core/events"
+	"github.com/mghabin/greenroom/internal/core/keys"
+	"github.com/mghabin/greenroom/internal/core/launch"
+	"github.com/mghabin/greenroom/internal/core/scenario"
+	"github.com/mghabin/greenroom/internal/inspector"
+)
+
+// timelineLength is how many exchanges the timeline shows (PERF-05 keeps
+// the page small; the API returns them all).
+const timelineLength = 100
+
+// page answers an inspector GET. A plain request gets the full page; an htmx
+// navigation into the detail pane gets only the new content (ADR-002).
+func (s *Server) page(w http.ResponseWriter, r *http.Request, status int, section inspector.Section, title string, content templ.Component) {
+	w.Header().Add("Vary", "HX-Request, HX-Target")
+	sh := s.shell(section, title)
+	if isFragment(r) {
+		s.render(w, r, status, inspector.Fragment(sh, content))
+		return
+	}
+	s.render(w, r, status, inspector.Page(sh, content))
+}
+
+// isFragment reports whether an htmx request wants only the detail pane.
+// History restores (back button with no cached page) want the whole page.
+func isFragment(r *http.Request) bool {
+	return r.Header.Get("HX-Request") == "true" &&
+		r.Header.Get("HX-History-Restore-Request") != "true" &&
+		r.Header.Get("HX-Target") == "detail"
+}
+
+func (s *Server) shell(section inspector.Section, title string) inspector.Shell {
+	list := s.log.List()
+	if len(list) > timelineLength {
+		list = list[:timelineLength]
+	}
+	return inspector.Shell{
+		Title: title, Version: s.cfg.Version, Platform: s.sc.Platform.Name,
+		Section: section, Timeline: list,
+		Nav: []inspector.NavItem{
+			{Section: inspector.SectionLaunches, Label: "Launches", Href: "/"},
+			{Section: inspector.SectionRoster, Label: "Roster", Href: "/roster"},
+			{Section: inspector.SectionKeys, Label: "Keys", Href: "/keys"},
+			{Section: inspector.SectionScenario, Label: "Scenario", Href: "/scenario"},
+		},
+	}
+}
+
+// handleHome is the Launches section: GET /?tool=name (UI-01).
+func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
+	tool := &s.sc.Tools[0]
+	if name := r.URL.Query().Get("tool"); name != "" {
+		t, ok := s.sc.Tool(name)
+		if !ok {
+			s.page(w, r, http.StatusNotFound, inspector.SectionLaunches, "Not found",
+				inspector.NotFound("The scenario has no tool named "+name+"."))
+			return
+		}
+		tool = t
+	}
+	multi := len(s.sc.Tools) > 1
+	h := inspector.Home{Platform: s.sc.Platform.Name, Tool: tool.Name}
+	if multi {
+		for _, t := range s.sc.Tools {
+			h.Tools = append(h.Tools, inspector.Choice{
+				Name: t.Name, Href: "/?tool=" + url.QueryEscape(t.Name), Selected: t.Name == tool.Name,
+			})
+		}
+	}
+	for _, c := range s.sc.Contexts {
+		h.Courses = append(h.Courses, s.course(c, tool.Name, multi))
+	}
+	for _, reg := range s.Registrations() {
+		h.Regs = append(h.Regs, inspector.Registration{
+			Tool: reg.Tool, Issuer: reg.Issuer, ClientID: reg.ClientID, DeploymentIDs: reg.DeploymentIDs,
+			AuthURL: reg.AuthURL, JWKSURL: reg.JWKSURL, LoginURL: reg.ToolLoginURL, LoginMethod: reg.LoginMethod,
+			LaunchURL: reg.ToolLaunchURL, RedirectURIs: reg.RedirectURIs,
+		})
+	}
+	if list := s.log.List(); len(list) > 0 {
+		h.Last = &list[0]
+	}
+	s.page(w, r, http.StatusOK, inspector.SectionLaunches, "Launches", inspector.HomeView(h))
+}
+
+// course builds a context's launch buttons: every member for every link.
+func (s *Server) course(c scenario.Context, tool string, withTool bool) inspector.Course {
+	out := inspector.Course{ID: c.ID, Label: c.Label, Title: c.Title, RosterHref: "/roster/" + url.PathEscape(c.ID)}
+	members := s.sc.MembersOf(c.ID)
+	for _, l := range c.Links {
+		cl := inspector.CourseLink{ID: l.ID, Title: l.Title}
+		for _, m := range members {
+			u, _ := s.sc.User(m.User)
+			q := url.Values{"context": {c.ID}, "user": {u.ID}, "link": {l.ID}}
+			if withTool {
+				q.Set("tool", tool)
+			}
+			cl.Launches = append(cl.Launches, inspector.Launch{
+				Name: u.Name, Roles: strings.Join(m.Roles, ", "), BrowserHref: "/launch?" + q.Encode(),
+				Tool: tool, Context: c.ID, User: u.ID, Link: l.ID,
+			})
+		}
+		out.Links = append(out.Links, cl)
+	}
+	return out
+}
+
+// handleExchangePage is GET /exchanges/{id}: one exchange in full (UI-03, UI-06).
+func (s *Server) handleExchangePage(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	e, ok := s.log.Get(id)
+	if !ok {
+		s.page(w, r, http.StatusNotFound, "", "Not found",
+			inspector.NotFound("No exchange "+id+". Greenroom keeps the most recent exchanges of this run only."))
+		return
+	}
+	s.page(w, r, http.StatusOK, "", e.Title, inspector.ExchangeView(e))
+}
+
+// handleRosterIndex sends /roster to the first context's roster.
+func (s *Server) handleRosterIndex(w http.ResponseWriter, r *http.Request) {
+	target := "/roster/" + url.PathEscape(s.sc.Contexts[0].ID)
+	if isFragment(r) {
+		r.URL.Path = target
+		r.SetPathValue("context", s.sc.Contexts[0].ID)
+		s.handleRoster(w, r)
+		return
+	}
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
+// handleRoster is GET /roster/{context}.
+func (s *Server) handleRoster(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("context")
+	c, ok := s.sc.Context(id)
+	if !ok {
+		s.page(w, r, http.StatusNotFound, inspector.SectionRoster, "Not found",
+			inspector.NotFound("The scenario has no context "+id+"."))
+		return
+	}
+	v := inspector.Roster{Course: inspector.Course{ID: c.ID, Label: c.Label, Title: c.Title}}
+	for _, x := range s.sc.Contexts {
+		v.Courses = append(v.Courses, inspector.Choice{Name: x.Title, Href: "/roster/" + url.PathEscape(x.ID), Selected: x.ID == c.ID})
+	}
+	for _, m := range s.sc.MembersOf(c.ID) {
+		u, _ := s.sc.User(m.User)
+		v.Members = append(v.Members, inspector.Member{
+			ID: u.ID, Name: u.Name, Email: u.Email,
+			Roles:    append(append([]string(nil), m.Roles...), u.Roles...),
+			RoleURIs: append(m.RoleURIs(), u.RoleURIs()...),
+		})
+	}
+	s.page(w, r, http.StatusOK, inspector.SectionRoster, "Roster: "+c.Title, inspector.RosterView(v))
+}
+
+// handleKeys is GET /keys.
+func (s *Server) handleKeys(w http.ResponseWriter, r *http.Request) {
+	jwk := s.key.Public()
+	s.page(w, r, http.StatusOK, inspector.SectionKeys, "Keys", inspector.KeysView(inspector.Keys{
+		Kid: jwk.Kid, Alg: jwk.Alg, JWKSURL: s.cfg.Issuer + "/.well-known/jwks.json",
+		JWK: prettyJSON(keys.Set{Keys: []keys.JWK{jwk}}),
+	}))
+}
+
+// handleScenario is GET /scenario.
+func (s *Server) handleScenario(w http.ResponseWriter, r *http.Request) {
+	s.page(w, r, http.StatusOK, inspector.SectionScenario, "Scenario", inspector.ScenarioPage(inspector.ScenarioView{
+		Source: s.cfg.ScenarioSource, Issuer: s.cfg.Issuer, Scenario: s.sc,
+	}))
+}
+
+// handleTimeline is GET /fragments/timeline, which the timeline refetches on every change.
+func (s *Server) handleTimeline(w http.ResponseWriter, r *http.Request) {
+	list := s.log.List()
+	if len(list) > timelineLength {
+		list = list[:timelineLength]
+	}
+	s.render(w, r, http.StatusOK, inspector.Timeline(list))
+}
+
+// handleRunFromInspector is POST /launches/run: a headless launch started from
+// the inspector, with the same engine as the API (LCH-08). htmx gets the
+// exchange in the detail pane; a plain form post is redirected to it.
+func (s *Server) handleRunFromInspector(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		s.page(w, r, http.StatusBadRequest, inspector.SectionLaunches, "Launch not started",
+			inspector.LaunchErrorFragment("Greenroom could not start this launch", events.Check{
+				Param: "form", Rule: "the form can be read", Got: err.Error(), Fix: "Start the launch from the inspector's buttons.",
+			}))
+		return
+	}
+	req := LaunchRequest{
+		Tool: r.PostForm.Get("tool"), Context: r.PostForm.Get("context"), User: r.PostForm.Get("user"),
+		Link: r.PostForm.Get("link"), Deployment: r.PostForm.Get("deployment"),
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), headlessBudget)
+	defer cancel()
+	res, err := s.RunLaunch(ctx, req)
+	var bad *BadLaunchError
+	if errors.As(err, &bad) {
+		s.page(w, r, http.StatusBadRequest, inspector.SectionLaunches, "Launch not started",
+			inspector.LaunchErrorFragment("Greenroom could not start this launch", bad.Check))
+		return
+	}
+	var unreachable *launch.UnreachableError
+	if err != nil && !errors.As(err, &unreachable) {
+		s.cfg.Logger.Error("headless launch", "err", err)
+		http.Error(w, "the headless launch failed: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if res == nil || res.Exchange == "" {
+		http.Error(w, "the headless launch recorded no exchange", http.StatusInternalServerError)
+		return
+	}
+	target := "/exchanges/" + url.PathEscape(res.Exchange)
+	if r.Header.Get("HX-Request") != "true" {
+		http.Redirect(w, r, target, http.StatusSeeOther)
+		return
+	}
+	e, _ := s.log.Get(res.Exchange)
+	w.Header().Set("HX-Push-Url", target)
+	status := http.StatusOK
+	if unreachable != nil {
+		status = http.StatusBadGateway
+	}
+	s.render(w, r, status, inspector.Fragment(s.shell("", e.Title), inspector.ExchangeView(e)))
+}

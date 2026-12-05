@@ -114,22 +114,6 @@ func TestEventStreamResumes(t *testing.T) {
 	t.Fatal("Last-Event-ID: 0 did not replay the exchange")
 }
 
-func TestInspectorLoadsLiveScript(t *testing.T) {
-	e := start(t, "get")
-	_, page := e.browse(t, "/")
-	if !strings.Contains(page, `<script src="/assets/live.js" defer></script>`) || !strings.Contains(page, `id="exchanges"`) {
-		t.Fatal("the inspector does not load live.js or lacks the exchanges container")
-	}
-	resp, err := http.Get(e.platform + "/assets/live.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Type"), "javascript") {
-		t.Fatalf("live.js: status %d, type %q", resp.StatusCode, resp.Header.Get("Content-Type"))
-	}
-}
-
 // TestReproducible checks CFG-05: the same scenario, key, clock and seed give
 // byte-identical messages.
 func TestReproducible(t *testing.T) {
