@@ -141,7 +141,7 @@ func TestJarScopeAndExpiry(t *testing.T) {
 	clk := &clock{time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)}
 	j := NewJar(clk.now)
 	j.Store(mustURL(t, "https://app.example.com/lti/login"), setCookies(
-		"hostonly=1",                    // default path /lti, host-only
+		"hostonly=1", // default path /lti, host-only
 		"dom=1; Domain=example.com; Path=/",
 		"deep=1; Path=/lti/launch",
 		"short=1; Path=/; Max-Age=60",

@@ -94,16 +94,16 @@ type Hop struct {
 	Method string `json:"method"`
 	URL    string `json:"url"`
 	// Via is how the agent got here: "start", "redirect" or "form".
-	Via       string      `json:"via"`
-	CrossSite bool        `json:"cross_site"`
-	Form      url.Values  `json:"form,omitempty"`
-	Sent      []string    `json:"cookies_sent,omitempty"`
-	Notes     []Note      `json:"cookie_notes,omitempty"`
-	Status    int         `json:"status"`
-	Header    http.Header `json:"header"`
-	Location  string      `json:"location,omitempty"`
-	Body      []byte      `json:"-"`
-	Truncated bool        `json:"body_truncated,omitempty"`
+	Via       string        `json:"via"`
+	CrossSite bool          `json:"cross_site"`
+	Form      url.Values    `json:"form,omitempty"`
+	Sent      []string      `json:"cookies_sent,omitempty"`
+	Notes     []Note        `json:"cookie_notes,omitempty"`
+	Status    int           `json:"status"`
+	Header    http.Header   `json:"header"`
+	Location  string        `json:"location,omitempty"`
+	Body      []byte        `json:"-"`
+	Truncated bool          `json:"body_truncated,omitempty"`
 	Duration  time.Duration `json:"duration_ns"`
 }
 

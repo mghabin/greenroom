@@ -67,7 +67,9 @@ func autoSubmitForm(h *Hop) (submission, bool) {
 	return s, true
 }
 
-func callsSubmit(js string) bool { return strings.Contains(js, ".submit()") || strings.Contains(js, "submit();") }
+func callsSubmit(js string) bool {
+	return strings.Contains(js, ".submit()") || strings.Contains(js, "submit();")
+}
 
 // collectFields adds the values a browser would send for the form's controls.
 func collectFields(n *html.Node, v url.Values) {
