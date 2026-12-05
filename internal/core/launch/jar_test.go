@@ -154,8 +154,8 @@ func TestJarScopeAndExpiry(t *testing.T) {
 	if got := get("https://app.example.com/lti/launch"); !slices.Equal(got, []string{"deep", "hostonly", "dom", "short", "sec"}) {
 		t.Fatalf("app /lti/launch: %v (want most specific path first, then creation order)", got)
 	}
-	if got := get("https://www.example.com/lti/x"); !slices.Equal(got, []string{"dom", "short", "sec"}) {
-		t.Fatalf("sibling host: %v", got)
+	if got := get("https://www.example.com/lti/x"); !slices.Equal(got, []string{"dom"}) {
+		t.Fatalf("sibling host: %v (only the Domain cookie; the others are host-only)", got)
 	}
 	if got := get("https://app.example.com/ltix"); slices.Contains(got, "hostonly") {
 		t.Fatalf("path /lti must not match /ltix: %v", got)
