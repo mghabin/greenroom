@@ -91,6 +91,7 @@ func start(t *testing.T, loginMethod string) *env {
 	tts.Start()
 	t.Cleanup(pts.Close)
 	t.Cleanup(tts.Close)
+	t.Cleanup(srv.Close) // runs first: ends event streams so the servers can close
 
 	jar, err := cookiejar.New(nil)
 	if err != nil {

@@ -3,6 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/scenario"
 )
 
@@ -46,6 +51,23 @@ func TestUpRejectsInvalidScenario(t *testing.T) {
 	}
 }
 
+func TestUpRejectsBadRunFlags(t *testing.T) {
+	cases := map[string]struct {
+		args []string
+		want string
+	}{
+		"clock":       {[]string{"--clock", "yesterday"}, "RFC 3339"},
+		"seed":        {[]string{"--seed", "abc"}, "whole number"},
+		"missing key": {[]string{"--key", filepath.Join(t.TempDir(), "nope.pem")}, "read key"},
+	}
+	for name, c := range cases {
+		code, _, errb := runCmd(append([]string{"up", "--addr", "127.0.0.1:0"}, c.args...)...)
+		if code != exitUsage || !strings.Contains(errb, c.want) {
+			t.Errorf("%s: code %d, stderr %q", name, code, errb)
+		}
+	}
+}
+
 func TestInit(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "greenroom.yaml")
@@ -75,12 +97,23 @@ func TestInit(t *testing.T) {
 }
 
 func TestUpServesDemoAndStops(t *testing.T) {
+	// A key file makes start-up skip key generation.
+	k, err := keys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyFile := filepath.Join(t.TempDir(), "key.pem")
+	pemData := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k.Private)})
+	if err := os.WriteFile(keyFile, pemData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var out, errb syncBuffer
 	done := make(chan int, 1)
 	go func() {
-		done <- run(ctx, []string{"up", "--addr", "127.0.0.1:0"}, &out, &errb)
+		done <- run(ctx, []string{"up", "--addr", "127.0.0.1:0", "--key", keyFile, "--seed", "1", "--clock", "2026-12-01T09:00:00Z"}, &out, &errb)
 	}()
 
 	// The banner prints the issuer, which carries the chosen port.
@@ -109,7 +142,37 @@ func TestUpServesDemoAndStops(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("healthz: status %d", resp.StatusCode)
 	}
+
+	// The server signs with the key from the file.
+	resp, err = http.Get(base + "/.well-known/jwks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set keys.Set
+	err = json.NewDecoder(resp.Body).Decode(&set)
+	resp.Body.Close()
+	if err != nil || len(set.Keys) != 1 || set.Keys[0].Kid != k.ID {
+		t.Fatalf("JWKS: %v %+v, want kid %s", err, set, k.ID)
+	}
+
+	// An open event stream must not hold up shutdown (REL-04).
+	events, err := http.Get(base + "/api/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	streamDone := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(io.Discard, events.Body)
+		events.Body.Close()
+		close(streamDone)
+	}()
+
 	cancel()
+	select {
+	case <-streamDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the event stream stayed open after shutdown")
+	}
 	select {
 	case code := <-done:
 		if code != 0 {

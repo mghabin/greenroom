@@ -35,6 +35,7 @@ Open the inspector at `http://localhost:7357/`. It shows the values to register 
 | `/.well-known/jwks.json` | Greenroom's public signing keys |
 | `/api/registration`, `/api/exchanges` | The same information as JSON |
 | `POST /api/launches` | Runs a launch without a browser and returns the verdict |
+| `/api/events` | A server-sent events stream of exchanges as they happen; the inspector uses it to update live |
 
 Greenroom listens on `127.0.0.1` only and accepts requests only for loopback host names. Use `--allow-host` to add one.
 
@@ -96,6 +97,19 @@ tools:
 ```
 
 With an accepted marker set, a 200 page without it is inconclusive, so an error page served with status 200 never passes. The headless browser only sends requests to Greenroom and the URLs of the tools in your scenario, never to link-local or cloud metadata addresses, and gives up on a request after 10 seconds.
+
+## Reproducible runs
+
+For snapshot tests and bug reports, make every message come out byte for byte the same:
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out greenroom-key.pem
+greenroom up --key greenroom-key.pem --clock 2026-12-01T09:00:00Z --seed 7
+```
+
+`--key` signs with your key instead of a new one for each run, which also makes start-up faster. Greenroom never writes keys to disk. `--clock` freezes time; tokens still expire five minutes after that instant, so pick a time your tool accepts. `--seed` makes exchange IDs and `lti_message_hint` values follow a fixed sequence. They become predictable, so use it only for testing.
+
+`--verbose` logs every request to stderr. Logs never contain private keys, and tokens are shortened unless `--verbose` is on.
 
 ## How a launch works
 
