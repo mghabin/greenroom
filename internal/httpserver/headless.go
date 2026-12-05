@@ -36,25 +36,11 @@ type LaunchResult struct {
 	// ReachedTool is true when an ID token was posted to the tool's launch URL.
 	ReachedTool bool `json:"reached_tool"`
 	launch.Outcome
-	Browser []BrowserStep `json:"browser"`
-}
-
-// BrowserStep is one request of a headless launch, as shown to people.
-type BrowserStep struct {
-	Method    string        `json:"method"`
-	URL       string        `json:"url"`
-	Via       string        `json:"via"`
-	CrossSite bool          `json:"cross_site"`
-	Fields    []string      `json:"form_fields,omitempty"`
-	Sent      []string      `json:"cookies_sent,omitempty"`
-	Notes     []launch.Note `json:"cookie_notes,omitempty"`
-	Status    int           `json:"status"`
-	Location  string        `json:"location,omitempty"`
-	Millis    float64       `json:"ms"`
+	Browser []events.Hop `json:"browser"`
 }
 
 // BadLaunchError means a LaunchRequest names something the scenario does not have.
-type BadLaunchError struct{ rule }
+type BadLaunchError struct{ events.Check }
 
 func (e *BadLaunchError) Error() string {
 	return fmt.Sprintf("%s %q: %s is not true. %s", e.Param, e.Got, e.Rule, e.Fix)
@@ -182,19 +168,37 @@ func (s *Server) recordOutcome(res *LaunchResult) {
 		detail += " " + res.Warning
 	}
 	s.cfg.Logger.Info("launch", "exchange", res.Exchange, "tool", res.Tool, "verdict", string(res.Verdict), "reason", res.Reason)
+	ev := res.Evidence
+	resp := &events.Message{URL: ev.URL, Status: ev.Status, Body: ev.Body}
+	if len(ev.Header) > 0 {
+		resp.Header = make(map[string][]string, len(ev.Header))
+		for k, v := range ev.Header {
+			resp.Header[k] = []string{v}
+		}
+	}
+	data := map[string]any{"verdict": res.Verdict}
+	if ev.Truncated {
+		data["body_truncated"] = true
+	}
+	if len(ev.Redirects) > 0 {
+		data["redirects_after_launch"] = ev.Redirects
+	}
 	s.log.Add(res.Exchange, events.Step{
 		At: s.cfg.Now(), Name: "Tool response", OK: res.Verdict == launch.Accepted, Detail: detail,
-		Data: map[string]any{"verdict": res.Verdict, "evidence": res.Evidence, "browser": res.Browser},
+		Response: resp, Browser: res.Browser, Data: data,
 	})
 }
 
-func browserSteps(t *launch.Trace) []BrowserStep {
-	out := make([]BrowserStep, 0, len(t.Hops))
+func browserSteps(t *launch.Trace) []events.Hop {
+	out := make([]events.Hop, 0, len(t.Hops))
 	for _, h := range t.Hops {
-		st := BrowserStep{
+		st := events.Hop{
 			Method: h.Method, URL: h.URL, Via: h.Via, CrossSite: h.CrossSite,
-			Sent: h.Sent, Notes: h.Notes, Status: h.Status, Location: h.Location,
+			Sent: h.Sent, Status: h.Status, Location: h.Location,
 			Millis: float64(h.Duration.Microseconds()) / 1000,
+		}
+		for _, n := range h.Notes {
+			st.Notes = append(st.Notes, events.CookieNote{Cookie: n.Cookie, Message: n.Message})
 		}
 		for k := range h.Form {
 			st.Fields = append(st.Fields, k) // names only: values include the ID token

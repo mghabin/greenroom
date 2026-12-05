@@ -11,6 +11,7 @@ import (
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/jws"
 	"github.com/mghabin/greenroom/internal/core/scenario"
+	"github.com/mghabin/greenroom/internal/inspector"
 )
 
 const claimPrefix = "https://purl.imsglobal.org/spec/lti/claim/"
@@ -30,36 +31,17 @@ type pendingLaunch struct {
 	created    time.Time
 }
 
-// rule is one check Greenroom applied (LCH-02).
-type rule struct {
-	Param string `json:"param"`
-	Rule  string `json:"rule"`
-	OK    bool   `json:"ok"`
-	Got   string `json:"got,omitempty"`
-	Want  string `json:"want,omitempty"`
-	Fix   string `json:"fix,omitempty"`
-}
-
-// errPage is the page shown when Greenroom stops a launch.
-type errPage struct {
-	Heading string
-	rule
-}
-
-// field is one hidden input in an auto-submitting form.
-type field struct{ Name, Value string }
-
-func check(param, desc, got, want string, ok bool, fix string) rule {
-	r := rule{Param: param, Rule: desc, OK: ok, Got: got, Want: want}
+func check(param, desc, got, want string, ok bool, fix string) events.Check {
+	c := events.Check{Param: param, Rule: desc, OK: ok, Got: got, Want: want}
 	if !ok {
-		r.Fix = fix
+		c.Fix = fix
 	}
-	return r
+	return c
 }
 
 // resolve picks the tool, context, user, link and deployment for a launch from
 // the query string. Anything left out defaults to the first match in the scenario.
-func (s *Server) resolve(q url.Values) (*pendingLaunch, *rule) {
+func (s *Server) resolve(q url.Values) (*pendingLaunch, *events.Check) {
 	sc := s.sc
 	pl := &pendingLaunch{}
 
@@ -69,13 +51,13 @@ func (s *Server) resolve(q url.Values) (*pendingLaunch, *rule) {
 	} else if t, ok := sc.Tool(tool); ok {
 		pl.tool = t
 	} else {
-		return nil, &rule{Param: "tool", Rule: "the tool is defined in the scenario", Got: tool, Fix: "Use a tool name from the scenario."}
+		return nil, &events.Check{Param: "tool", Rule: "the tool is defined in the scenario", Got: tool, Fix: "Use a tool name from the scenario."}
 	}
 
 	ctxID, userID := q.Get("context"), q.Get("user")
 	if userID != "" {
 		if _, ok := sc.User(userID); !ok {
-			return nil, &rule{Param: "user", Rule: "the user is defined in the scenario", Got: userID, Fix: "Use a user id from the scenario."}
+			return nil, &events.Check{Param: "user", Rule: "the user is defined in the scenario", Got: userID, Fix: "Use a user id from the scenario."}
 		}
 	}
 	if ctxID == "" {
@@ -88,7 +70,7 @@ func (s *Server) resolve(q url.Values) (*pendingLaunch, *rule) {
 	}
 	c, ok := sc.Context(ctxID)
 	if !ok {
-		return nil, &rule{Param: "context", Rule: "the context is defined in the scenario", Got: ctxID, Fix: "Use a context id from the scenario."}
+		return nil, &events.Check{Param: "context", Rule: "the context is defined in the scenario", Got: ctxID, Fix: "Use a context id from the scenario."}
 	}
 	pl.context = c
 	if userID == "" {
@@ -98,12 +80,12 @@ func (s *Server) resolve(q url.Values) (*pendingLaunch, *rule) {
 	}
 	u, ok := sc.User(userID)
 	if !ok {
-		return nil, &rule{Param: "user", Rule: "the user is defined in the scenario", Got: userID, Fix: "Use a user id from the scenario."}
+		return nil, &events.Check{Param: "user", Rule: "the user is defined in the scenario", Got: userID, Fix: "Use a user id from the scenario."}
 	}
 	pl.user = u
 	m, ok := sc.Membership(c.ID, u.ID)
 	if !ok {
-		return nil, &rule{
+		return nil, &events.Check{
 			Param: "user", Rule: "the user is a member of the context", Got: u.ID, Want: "a member of " + c.ID,
 			Fix: "Add a membership for this user and context to the scenario, or pick a member of the context.",
 		}
@@ -116,14 +98,14 @@ func (s *Server) resolve(q url.Values) (*pendingLaunch, *rule) {
 	} else if l, ok := c.Link(link); ok {
 		pl.link = l
 	} else {
-		return nil, &rule{Param: "link", Rule: "the link is in the context", Got: link, Fix: "Use a link id from the context."}
+		return nil, &events.Check{Param: "link", Rule: "the link is in the context", Got: link, Fix: "Use a link id from the context."}
 	}
 
 	pl.deployment = q.Get("deployment")
 	if pl.deployment == "" {
 		pl.deployment = pl.tool.Deployments[0]
 	} else if !slices.Contains(pl.tool.Deployments, pl.deployment) {
-		return nil, &rule{Param: "deployment", Rule: "the deployment belongs to the tool", Got: pl.deployment,
+		return nil, &events.Check{Param: "deployment", Rule: "the deployment belongs to the tool", Got: pl.deployment,
 			Want: strings.Join(pl.tool.Deployments, " or "), Fix: "Use one of the tool's deployments."}
 	}
 	return pl, nil
@@ -134,14 +116,17 @@ func (s *Server) handleLaunch(w http.ResponseWriter, r *http.Request) {
 	now := s.cfg.Now()
 	pl, bad := s.resolve(r.URL.Query())
 	if bad != nil {
-		s.render(w, http.StatusBadRequest, "autherror.html", errPage{Heading: "Greenroom could not start this launch", rule: *bad})
+		s.render(w, r, http.StatusBadRequest, inspector.LaunchError("Greenroom could not start this launch", *bad))
 		return
 	}
 	t := pl.tool
 	pl.exchangeID = s.cfg.IDs.New("ex")
 	pl.created = now
 	hint := s.cfg.IDs.New("mh")
-	s.log.Start(pl.exchangeID, "LtiResourceLinkRequest", now)
+	s.log.Start(events.Exchange{
+		ID: pl.exchangeID, Kind: "LtiResourceLinkRequest", Tool: t.Name, Started: now,
+		Title: fmt.Sprintf("%s in %s (%s)", pl.user.Name, contextName(pl.context), t.Name),
+	})
 	w.Header().Set(exchangeHeader, pl.exchangeID)
 
 	s.mu.Lock()
@@ -164,10 +149,11 @@ func (s *Server) handleLaunch(w http.ResponseWriter, r *http.Request) {
 	if t.LoginMethod == "post" {
 		s.log.Add(pl.exchangeID, events.Step{
 			At: now, Name: "Login initiation", OK: true,
-			Detail: "Posted the login initiation to the tool's login URL.",
-			Data:   map[string]any{"url": t.LoginURL, "method": http.MethodPost, "params": flat(q), "launch": who},
+			Detail:  "Posted the login initiation to the tool's login URL.",
+			Request: &events.Message{Method: http.MethodPost, URL: t.LoginURL, Params: q},
+			Data:    map[string]any{"launch": who},
 		})
-		s.autopost(w, t.LoginURL, q)
+		s.autopost(w, r, t.LoginURL, q)
 		return
 	}
 	target, err := withQuery(t.LoginURL, q)
@@ -177,26 +163,23 @@ func (s *Server) handleLaunch(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Add(pl.exchangeID, events.Step{
 		At: now, Name: "Login initiation", OK: true,
-		Detail: "Sent the browser to the tool's login URL.",
-		Data:   map[string]any{"url": target, "method": http.MethodGet, "params": flat(q), "launch": who},
+		Detail:  "Sent the browser to the tool's login URL.",
+		Request: &events.Message{Method: http.MethodGet, URL: target, Params: q},
+		Data:    map[string]any{"launch": who},
 	})
 	http.Redirect(w, r, target, http.StatusFound)
 }
 
 // autopost renders a form that submits itself, allowed by a per-response CSP nonce.
-func (s *Server) autopost(w http.ResponseWriter, action string, values url.Values) {
-	fields := make([]field, 0, len(values))
+func (s *Server) autopost(w http.ResponseWriter, r *http.Request, action string, values url.Values) {
+	fields := make([]inspector.Field, 0, len(values))
 	for _, k := range sortedKeys(values) {
-		fields = append(fields, field{Name: k, Value: values.Get(k)})
+		fields = append(fields, inspector.Field{Name: k, Value: values.Get(k)})
 	}
 	nonce := cspNonce()
 	w.Header().Set("Content-Security-Policy",
 		"default-src 'none'; script-src 'nonce-"+nonce+"'; base-uri 'none'; frame-ancestors 'none'")
-	s.render(w, http.StatusOK, "autopost.html", struct {
-		Action string
-		Fields []field
-		Nonce  string
-	}{action, fields, nonce})
+	s.render(w, r, http.StatusOK, inspector.AutoPost(action, fields, nonce))
 }
 
 // handleAuth is the OIDC authorization endpoint. It checks the tool's
@@ -205,10 +188,10 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	const heading = "The launch stopped at the authentication request"
 	now := s.cfg.Now()
 	if err := r.ParseForm(); err != nil {
-		s.render(w, http.StatusBadRequest, "autherror.html", errPage{heading, rule{
+		s.render(w, r, http.StatusBadRequest, inspector.LaunchError(heading, events.Check{
 			Param: "request", Rule: "the request can be parsed", Got: err.Error(),
 			Fix: "Send the parameters as a query string or a form body.",
-		}})
+		}))
 		return
 	}
 	p := r.Form
@@ -220,39 +203,41 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 
 	if !found {
-		s.render(w, http.StatusBadRequest, "autherror.html", errPage{heading, rule{
+		s.render(w, r, http.StatusBadRequest, inspector.LaunchError(heading, events.Check{
 			Param: "lti_message_hint", Rule: "lti_message_hint is one Greenroom issued and has not been used",
 			Got: hint, Want: "the value from the login initiation",
 			Fix: "Pass lti_message_hint back unchanged, and start a new launch for every attempt: each hint works once.",
-		}})
+		}))
 		return
 	}
 	if age := now.Sub(pl.created); age > pendingTTL {
-		f := rule{
+		f := events.Check{
 			Param: "lti_message_hint", Rule: "the login completes within 5 minutes",
 			Got: age.Round(time.Second).String(), Want: pendingTTL.String(),
 			Fix: "Start a new launch.",
 		}
-		s.log.Add(pl.exchangeID, events.Step{At: now, Name: "Authentication request", OK: false, Detail: f.Rule})
-		s.render(w, http.StatusBadRequest, "autherror.html", errPage{heading, f})
+		s.log.Add(pl.exchangeID, events.Step{
+			At: now, Name: "Authentication request", OK: false, Detail: "Failed: " + f.Rule + ".",
+			Request: authRequest(r), Checks: []events.Check{f},
+		})
+		s.render(w, r, http.StatusBadRequest, inspector.LaunchError(heading, f))
 		return
 	}
 
 	rules := authRules(p, pl)
-	data := map[string]any{"params": flat(p), "rules": rules}
 	for _, rl := range rules {
 		if !rl.OK {
 			s.log.Add(pl.exchangeID, events.Step{
 				At: now, Name: "Authentication request", OK: false,
-				Detail: "Failed: " + rl.Rule + ".", Data: data,
+				Detail: "Failed: " + rl.Rule + ".", Request: authRequest(r), Checks: rules,
 			})
-			s.render(w, http.StatusBadRequest, "autherror.html", errPage{heading, rl})
+			s.render(w, r, http.StatusBadRequest, inspector.LaunchError(heading, rl))
 			return
 		}
 	}
 	s.log.Add(pl.exchangeID, events.Step{
 		At: now, Name: "Authentication request", OK: true,
-		Detail: fmt.Sprintf("All %d checks passed.", len(rules)), Data: data,
+		Detail: fmt.Sprintf("All %d checks passed.", len(rules)), Request: authRequest(r), Checks: rules,
 	})
 
 	claims := s.launchClaims(now, p.Get("nonce"), pl)
@@ -263,26 +248,63 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect := p.Get("redirect_uri")
-	s.log.Add(pl.exchangeID, events.Step{
-		At: now, Name: "ID token", OK: true,
-		Detail: "Signed with RS256 and posted to the tool's redirect URI.",
-		Data: map[string]any{
-			"kid": s.key.ID, "redirect_uri": redirect,
-			"id_token": jws.Short(token), "claims": claims,
-		},
-	})
 	out := url.Values{"id_token": {token}}
 	if st := p.Get("state"); st != "" {
 		out.Set("state", st)
 	}
-	s.autopost(w, redirect, out)
+	step := events.Step{
+		At: now, Name: "ID token", OK: true,
+		Detail:   "Signed with RS256 and posted to the tool's redirect URI.",
+		Response: &events.Message{Method: http.MethodPost, URL: redirect, Params: shortenToken(out)},
+	}
+	if h, c, err := jws.Decode(token); err == nil {
+		step.Token = &events.Token{Compact: token, Header: h, Claims: c}
+	}
+	s.log.Add(pl.exchangeID, step)
+	s.autopost(w, r, redirect, out)
 }
 
-func authRules(p url.Values, pl pendingLaunch) []rule {
+// authRequest records the tool's authentication request as received.
+func authRequest(r *http.Request) *events.Message {
+	return &events.Message{Method: r.Method, URL: requestURL(r), Params: r.Form}
+}
+
+// requestURL is the URL a request was sent to, without its query.
+func requestURL(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host + r.URL.Path
+}
+
+// shortenToken copies form values with the ID token shortened, since the
+// step shows the token in full and decoded already.
+func shortenToken(v url.Values) map[string][]string {
+	out := make(map[string][]string, len(v))
+	for k, vs := range v {
+		if k == "id_token" {
+			out[k] = []string{jws.Short(vs[0])}
+			continue
+		}
+		out[k] = vs
+	}
+	return out
+}
+
+// contextName is the short name of a context for titles.
+func contextName(c *scenario.Context) string {
+	if c.Label != "" {
+		return c.Label
+	}
+	return c.Title
+}
+
+func authRules(p url.Values, pl pendingLaunch) []events.Check {
 	t := pl.tool
 	scope, rt, rm, prompt := p.Get("scope"), p.Get("response_type"), p.Get("response_mode"), p.Get("prompt")
 	cid, ru, lh := p.Get("client_id"), p.Get("redirect_uri"), p.Get("login_hint")
-	return []rule{
+	return []events.Check{
 		check("scope", "scope includes openid", scope, "openid",
 			slices.Contains(strings.Fields(scope), "openid"), "Send scope=openid."),
 		check("response_type", "response_type is id_token", rt, "id_token",
@@ -364,18 +386,6 @@ func withQuery(raw string, q url.Values) (string, error) {
 	}
 	u.RawQuery = merged.Encode()
 	return u.String(), nil
-}
-
-func flat(v url.Values) map[string]any {
-	out := make(map[string]any, len(v))
-	for k, vs := range v {
-		if len(vs) == 1 {
-			out[k] = vs[0]
-		} else {
-			out[k] = vs
-		}
-	}
-	return out
 }
 
 func sortedKeys(v url.Values) []string {
