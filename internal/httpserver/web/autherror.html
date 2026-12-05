@@ -9,12 +9,12 @@
 <body>
 <main class="narrow">
 <p class="brand">Greenroom</p>
-<h1>The launch stopped at the authentication request</h1>
-<p class="lead">Greenroom checked the request your tool sent and one rule failed.</p>
+<h1>{{.Heading}}</h1>
+<p class="lead">One rule failed.</p>
 <dl class="facts">
 <dt>Parameter</dt><dd><code>{{.Param}}</code></dd>
 <dt>Rule</dt><dd>{{.Rule}}</dd>
-<dt>Your tool sent</dt><dd>{{if .Got}}<code>{{.Got}}</code>{{else}}<em>nothing</em>{{end}}</dd>
+<dt>Received</dt><dd>{{if .Got}}<code>{{.Got}}</code>{{else}}<em>nothing</em>{{end}}</dd>
 {{- if .Want}}
 <dt>Expected</dt><dd><code>{{.Want}}</code></dd>
 {{- end}}

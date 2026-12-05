@@ -4,35 +4,83 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mghabin/greenroom/internal/core/scenario"
 )
 
-func TestVersionAndUsage(t *testing.T) {
+func runCmd(args ...string) (code int, stdout, stderr string) {
 	var out, errb bytes.Buffer
-	if code := run(context.Background(), []string{"version"}, &out, &errb); code != 0 || !strings.HasPrefix(out.String(), "greenroom ") {
-		t.Fatalf("version: code %d, out %q", code, out.String())
+	code = run(context.Background(), args, &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+func TestVersionAndUsage(t *testing.T) {
+	if code, out, _ := runCmd("version"); code != 0 || !strings.HasPrefix(out, "greenroom ") {
+		t.Fatalf("version: code %d, out %q", code, out)
 	}
-	out.Reset()
-	if code := run(context.Background(), []string{"nope"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "unknown command") {
-		t.Fatalf("unknown command: code %d, stderr %q", code, errb.String())
+	if code, _, errb := runCmd("nope"); code != exitUsage || !strings.Contains(errb, "unknown command") {
+		t.Fatalf("unknown command: code %d, stderr %q", code, errb)
 	}
-	errb.Reset()
-	if code := run(context.Background(), []string{"up"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "required") {
-		t.Fatalf("up without URLs: code %d, stderr %q", code, errb.String())
+	if code, _, errb := runCmd("up", "extra"); code != exitUsage || !strings.Contains(errb, "unexpected argument") {
+		t.Fatalf("stray argument: code %d, stderr %q", code, errb)
 	}
 }
 
-func TestUpServesAndStops(t *testing.T) {
+func TestUpRejectsInvalidScenario(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bad.yaml")
+	if err := os.WriteFile(path, []byte("tools:\n  - name: t\n    login_url: nope\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errb := runCmd("up", "--scenario", path)
+	if code != exitUsage || !strings.Contains(errb, path+":3:") || !strings.Contains(errb, "fix:") {
+		t.Fatalf("code %d, stderr:\n%s", code, errb)
+	}
+	code, _, errb = runCmd("up", "--tool-login-url", "not-a-url")
+	if code != exitUsage || !strings.Contains(errb, "tools[0].login_url") {
+		t.Fatalf("bad override: code %d, stderr:\n%s", code, errb)
+	}
+}
+
+func TestInit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "greenroom.yaml")
+	args := []string{"init", "--out", path, "--login-url", "http://localhost:5000/login", "--launch-url", "http://localhost:5000/launch"}
+	if code, out, errb := runCmd(args...); code != 0 || !strings.Contains(out, "greenroom up --scenario") {
+		t.Fatalf("init: code %d, out %q, stderr %q", code, out, errb)
+	}
+	s, err := scenario.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Tools[0].LoginURL != "http://localhost:5000/login" {
+		t.Fatalf("unexpected tool: %+v", s.Tools[0])
+	}
+	if code, _, errb := runCmd(args...); code != exitUsage || !strings.Contains(errb, "already exists") {
+		t.Fatalf("second init: code %d, stderr %q", code, errb)
+	}
+	if code, _, _ := runCmd(append(args, "--force")...); code != 0 {
+		t.Fatalf("init --force: code %d", code)
+	}
+	if code, _, errb := runCmd("init"); code != exitUsage || !strings.Contains(errb, "required") {
+		t.Fatalf("init without URLs: code %d, stderr %q", code, errb)
+	}
+	if code, out, _ := runCmd("init", "--out", "-", "--login-url", "http://a/login", "--launch-url", "http://a/launch"); code != 0 || !strings.Contains(out, "tools:") {
+		t.Fatalf("init to stdout: code %d, out %q", code, out)
+	}
+}
+
+func TestUpServesDemoAndStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var out, errb syncBuffer
 	done := make(chan int, 1)
 	go func() {
-		done <- run(ctx, []string{"up", "--addr", "127.0.0.1:0",
-			"--tool-login-url", "http://localhost:9/login",
-			"--tool-launch-url", "http://localhost:9/launch"}, &out, &errb)
+		done <- run(ctx, []string{"up", "--addr", "127.0.0.1:0"}, &out, &errb)
 	}()
 
 	// The banner prints the issuer, which carries the chosen port.
@@ -49,6 +97,9 @@ func TestUpServesAndStops(t *testing.T) {
 	}
 	if base == "" {
 		t.Fatalf("no banner; stderr: %s", errb.String())
+	}
+	if !strings.Contains(out.String(), "Greenroom Academy") {
+		t.Fatalf("banner does not name the demo:\n%s", out.String())
 	}
 	resp, err := http.Get(base + "/healthz")
 	if err != nil {

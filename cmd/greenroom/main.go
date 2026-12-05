@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mghabin/greenroom/internal/core/keys"
+	"github.com/mghabin/greenroom/internal/core/scenario"
 	"github.com/mghabin/greenroom/internal/httpserver"
 )
 
@@ -32,29 +33,41 @@ func main() {
 const usage = `Greenroom: a mock LMS for testing LTI 1.3 tools.
 
 Usage:
-  greenroom up --tool-login-url URL --tool-launch-url URL [flags]
+  greenroom up [--scenario FILE] [flags]   start the platform and the inspector
+  greenroom init --login-url URL --launch-url URL [flags]
+                                           write a starter scenario for your tool
   greenroom version
 
-Run "greenroom up -h" to see every flag.
+With no scenario, "greenroom up" starts the built-in demo, Greenroom Academy.
+Run "greenroom <command> -h" to see every flag.
 `
+
+// Exit codes.
+const (
+	exitOK     = 0
+	exitFailed = 1
+	exitUsage  = 2 // bad flags or an invalid scenario (CFG-01)
+)
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
-		return 2
+		return exitUsage
 	}
 	switch args[0] {
 	case "up":
 		return up(ctx, args[1:], stdout, stderr)
+	case "init":
+		return initCmd(args[1:], stdout, stderr)
 	case "version", "--version":
 		fmt.Fprintln(stdout, "greenroom", version)
-		return 0
+		return exitOK
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
-		return 0
+		return exitOK
 	default:
 		fmt.Fprintf(stderr, "greenroom: unknown command %q\n\n%s", args[0], usage)
-		return 2
+		return exitUsage
 	}
 }
 
@@ -63,34 +76,70 @@ type listFlag []string
 func (l *listFlag) String() string     { return strings.Join(*l, ",") }
 func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
 
+func parse(fs *flag.FlagSet, args []string) (done bool, code int) {
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return true, exitOK
+		}
+		return true, exitUsage
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(fs.Output(), "%s: unexpected argument %q\n", fs.Name(), fs.Arg(0))
+		return true, exitUsage
+	}
+	return false, 0
+}
+
 func up(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("greenroom up", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	file := fs.String("scenario", "", "scenario file (default: the built-in Greenroom Academy demo)")
 	addr := fs.String("addr", "127.0.0.1:7357", "address to listen on (loopback by default)")
-	issuer := fs.String("issuer", "", "issuer and base URL (default http://localhost:<port>)")
-	login := fs.String("tool-login-url", "", "the tool's OIDC login initiation URL (required)")
-	launch := fs.String("tool-launch-url", "", "the tool's launch URL, sent as target_link_uri (required)")
-	clientID := fs.String("client-id", "greenroom-tool", "client ID registered for the tool")
-	deployment := fs.String("deployment-id", "1", "deployment ID registered for the tool")
-	var redirects, hosts listFlag
-	fs.Var(&redirects, "redirect-uri", "a redirect URI the tool may use; repeat for more (default: the launch URL)")
+	issuer := fs.String("issuer", "", "issuer and base URL (default: the scenario's, else http://localhost:<port>)")
+	login := fs.String("tool-login-url", "", "override the first tool's login URL")
+	launch := fs.String("tool-launch-url", "", "override the first tool's launch URL (target_link_uri)")
+	var hosts listFlag
 	fs.Var(&hosts, "allow-host", "an extra Host header value to accept; repeat for more")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
+	if done, code := parse(fs, args); done {
+		return code
 	}
-	if *login == "" || *launch == "" {
-		fmt.Fprintln(stderr, "greenroom up: --tool-login-url and --tool-launch-url are required.")
-		fmt.Fprintln(stderr, "Example: greenroom up --tool-login-url http://localhost:3000/login --tool-launch-url http://localhost:3000/launch")
-		return 2
+
+	var sc *scenario.Scenario
+	name := scenario.DemoName
+	if *file == "" {
+		sc = scenario.Demo()
+	} else {
+		var err error
+		if sc, err = scenario.Load(*file); err != nil {
+			fmt.Fprintln(stderr, err)
+			return exitUsage
+		}
+		name = *file
+	}
+	if *login != "" || *launch != "" {
+		t := &sc.Tools[0]
+		if *login != "" {
+			t.LoginURL = *login
+		}
+		if *launch != "" {
+			if len(t.RedirectURIs) == 1 && t.RedirectURIs[0] == t.TargetLinkURI {
+				t.RedirectURIs = nil // re-derived from the new launch URL
+			}
+			t.TargetLinkURI = *launch
+		}
+		if err := sc.Validate("command-line flags"); err != nil {
+			fmt.Fprintln(stderr, err)
+			return exitUsage
+		}
 	}
 
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		fmt.Fprintf(stderr, "greenroom up: cannot listen on %s: %v\n", *addr, err)
-		return 1
+		return exitFailed
+	}
+	if *issuer == "" {
+		*issuer = sc.Platform.Issuer
 	}
 	if *issuer == "" {
 		*issuer = fmt.Sprintf("http://localhost:%d", ln.Addr().(*net.TCPAddr).Port)
@@ -101,25 +150,20 @@ func up(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	key, err := keys.Generate()
 	if err != nil {
+		ln.Close()
 		fmt.Fprintln(stderr, "greenroom up:", err)
-		return 1
+		return exitFailed
 	}
 	srv, err := httpserver.New(httpserver.Config{
-		Issuer: *issuer,
-		Tool: httpserver.Tool{
-			ClientID:      *clientID,
-			DeploymentID:  *deployment,
-			LoginURL:      *login,
-			TargetLinkURI: *launch,
-			RedirectURIs:  redirects,
-		},
+		Issuer:       *issuer,
+		Scenario:     sc,
 		AllowedHosts: hosts,
 		Version:      version,
 	}, key)
 	if err != nil {
 		ln.Close()
 		fmt.Fprintln(stderr, "greenroom up:", err)
-		return 2
+		return exitUsage
 	}
 
 	hs := &http.Server{
@@ -136,25 +180,79 @@ func up(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_ = hs.Shutdown(shutdown)
 	}()
 
-	r := srv.Registration()
-	fmt.Fprintf(stdout, `Greenroom %s is running at %s
-
-  Inspector        %s/
-  Start a launch   %s
-
-Register Greenroom in your tool with:
-  Issuer           %s
-  Client ID        %s
-  Deployment ID    %s
-  Auth URL         %s
-  Key set URL      %s
-
-Press Ctrl+C to stop.
-`, version, r.Issuer, r.Issuer, r.StartURL, r.Issuer, r.ClientID, r.DeploymentID, r.AuthURL, r.JWKSURL)
+	regs := srv.Registrations()
+	fmt.Fprintf(stdout, "Greenroom %s is running at %s\n\n", version, *issuer)
+	fmt.Fprintf(stdout, "  Scenario         %s\n                   %s\n", name, sc)
+	fmt.Fprintf(stdout, "  Inspector        %s/\n\n", *issuer)
+	for _, r := range regs {
+		fmt.Fprintf(stdout, "Register Greenroom in %s with:\n", r.Tool)
+		fmt.Fprintf(stdout, "  Issuer           %s\n", r.Issuer)
+		fmt.Fprintf(stdout, "  Client ID        %s\n", r.ClientID)
+		fmt.Fprintf(stdout, "  Deployment ID    %s\n", strings.Join(r.DeploymentIDs, ", "))
+		fmt.Fprintf(stdout, "  Auth URL         %s\n", r.AuthURL)
+		fmt.Fprintf(stdout, "  Key set URL      %s\n", r.JWKSURL)
+		fmt.Fprintf(stdout, "  Start a launch   %s\n\n", r.StartURL)
+	}
+	fmt.Fprintln(stdout, "Press Ctrl+C to stop.")
 
 	if err := hs.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintln(stderr, "greenroom up:", err)
-		return 1
+		return exitFailed
 	}
-	return 0
+	return exitOK
+}
+
+func initCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("greenroom init", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var o scenario.StarterOptions
+	fs.StringVar(&o.ToolName, "name", "my-tool", "tool name, also the default client ID")
+	fs.StringVar(&o.LoginURL, "login-url", "", "your tool's OIDC login initiation URL (required)")
+	fs.StringVar(&o.LaunchURL, "launch-url", "", "your tool's launch URL (required)")
+	fs.StringVar(&o.DeepLinkingURL, "deep-linking-url", "", "your tool's deep linking URL")
+	fs.StringVar(&o.JWKSURL, "jwks-url", "", "your tool's public key set URL")
+	fs.StringVar(&o.AcceptedText, "accepted-text", "", "text your tool shows only after a successful launch")
+	out := fs.String("out", "greenroom.yaml", "file to write, or - for standard output")
+	force := fs.Bool("force", false, "overwrite the file if it exists")
+	if done, code := parse(fs, args); done {
+		return code
+	}
+	if o.LoginURL == "" || o.LaunchURL == "" {
+		fmt.Fprintln(stderr, "greenroom init: --login-url and --launch-url are required.")
+		fmt.Fprintln(stderr, "Example: greenroom init --login-url http://localhost:3000/login --launch-url http://localhost:3000/launch")
+		return exitUsage
+	}
+	data, err := scenario.Starter(o)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return exitUsage
+	}
+	if *out == "-" {
+		_, _ = stdout.Write(data)
+		return exitOK
+	}
+	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
+	if *force {
+		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	}
+	f, err := os.OpenFile(*out, flags, 0o644)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			fmt.Fprintf(stderr, "greenroom init: %s already exists. Use --force to overwrite it, or --out to pick another file.\n", *out)
+			return exitUsage
+		}
+		fmt.Fprintln(stderr, "greenroom init:", err)
+		return exitFailed
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		fmt.Fprintln(stderr, "greenroom init:", err)
+		return exitFailed
+	}
+	if err := f.Close(); err != nil {
+		fmt.Fprintln(stderr, "greenroom init:", err)
+		return exitFailed
+	}
+	fmt.Fprintf(stdout, "Wrote %s. Start Greenroom with:\n\n  greenroom up --scenario %s\n", *out, *out)
+	return exitOK
 }

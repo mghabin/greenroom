@@ -1,0 +1,41 @@
+# Greenroom Academy: the built-in demo scenario (CFG-02).
+# Every person here is made up. Greenroom only ever uses synthetic data.
+platform:
+  name: Greenroom Academy
+
+tools:
+  - name: my-tool
+    login_url: http://localhost:3000/login
+    target_link_uri: http://localhost:3000/launch
+    deployments: [dep-1]
+
+contexts:
+  - id: bio-101
+    label: BIO 101
+    title: Introduction to Biology
+    links:
+      - { id: bio-101-cells, title: "Week 1: Cells" }
+      - { id: bio-101-quiz-1, title: "Quiz 1: Cell structure" }
+  - id: hist-210
+    label: HIST 210
+    title: Modern World History
+    links:
+      - { id: hist-210-essay, title: "Essay: The industrial revolution" }
+
+users:
+  - { id: rivera, name: Dana Rivera, roles: [Faculty] }
+  - { id: okafor, name: Sam Okafor, roles: [Student] }
+  - { id: noor, name: Noor Haddad, roles: [Student] }
+  - { id: chen, name: Lee Chen, roles: [Student] }
+  - { id: souza, name: Ana Souza, roles: [Student] }
+  - { id: morgan, name: Alex Morgan, roles: [Administrator, "system:Administrator"] }
+
+memberships:
+  - { context: bio-101, user: rivera, roles: [Instructor] }
+  - { context: bio-101, user: okafor, roles: [TeachingAssistant] }
+  - { context: bio-101, user: noor, roles: [Learner] }
+  - { context: bio-101, user: chen, roles: [Learner] }
+  - { context: bio-101, user: morgan, roles: [Administrator] }
+  - { context: hist-210, user: rivera, roles: [Instructor] }
+  - { context: hist-210, user: chen, roles: [Learner] }
+  - { context: hist-210, user: souza, roles: [Learner] }

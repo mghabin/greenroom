@@ -1,0 +1,203 @@
+// Package scenario describes the LMS that Greenroom pretends to be: the
+// platform, the tools registered with it, and the courses, users and
+// memberships it launches with (CFG-04).
+//
+// Scenarios hold synthetic data only (CFG-07): there is no way to connect to a
+// real LMS, and email addresses must use reserved example domains.
+package scenario
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Scenario is one loaded and validated scenario file.
+type Scenario struct {
+	Platform    Platform     `yaml:"platform" json:"platform"`
+	Tools       []Tool       `yaml:"tools" json:"tools"`
+	Contexts    []Context    `yaml:"contexts" json:"contexts"`
+	Users       []User       `yaml:"users" json:"users"`
+	Memberships []Membership `yaml:"memberships" json:"memberships"`
+}
+
+// Platform describes the LMS itself.
+type Platform struct {
+	// Issuer is the platform's issuer URL. Empty means http://localhost:<port>.
+	Issuer string `yaml:"issuer,omitempty" json:"issuer,omitempty"`
+	Name   string `yaml:"name,omitempty" json:"name,omitempty"`
+}
+
+// Tool is one LTI tool registered with the platform.
+type Tool struct {
+	Name     string `yaml:"name" json:"name"`
+	ClientID string `yaml:"client_id,omitempty" json:"client_id"`
+	LoginURL string `yaml:"login_url" json:"login_url"`
+	// LoginMethod is how login initiation reaches the tool: "get" (a redirect) or "post" (an auto-submitting form).
+	LoginMethod    string            `yaml:"login_method,omitempty" json:"login_method"`
+	TargetLinkURI  string            `yaml:"target_link_uri" json:"target_link_uri"`
+	RedirectURIs   []string          `yaml:"redirect_uris,omitempty" json:"redirect_uris"`
+	DeepLinkingURL string            `yaml:"deep_linking_url,omitempty" json:"deep_linking_url,omitempty"`
+	JWKSURL        string            `yaml:"jwks_url,omitempty" json:"jwks_url,omitempty"`
+	Deployments    []string          `yaml:"deployments,omitempty" json:"deployments"`
+	Scopes         []string          `yaml:"scopes,omitempty" json:"scopes,omitempty"`
+	Custom         map[string]string `yaml:"custom,omitempty" json:"custom,omitempty"`
+	Markers        *Markers          `yaml:"markers,omitempty" json:"markers,omitempty"`
+}
+
+// Markers tell Greenroom how to recognise the tool's response to a launch (LCH-07).
+type Markers struct {
+	Accepted *Marker `yaml:"accepted,omitempty" json:"accepted,omitempty"`
+	Rejected *Marker `yaml:"rejected,omitempty" json:"rejected,omitempty"`
+}
+
+// Marker is a set of conditions on an HTTP response. Every condition that is set must hold.
+type Marker struct {
+	Status       int    `yaml:"status,omitempty" json:"status,omitempty"`
+	BodyContains string `yaml:"body_contains,omitempty" json:"body_contains,omitempty"`
+	BodyRegex    string `yaml:"body_regex,omitempty" json:"body_regex,omitempty"`
+	// Header is "Name: value"; the value is matched as a substring.
+	Header     string `yaml:"header,omitempty" json:"header,omitempty"`
+	RedirectTo string `yaml:"redirect_to,omitempty" json:"redirect_to,omitempty"`
+}
+
+// Context is a course or other group that tools are launched from.
+type Context struct {
+	ID    string `yaml:"id" json:"id"`
+	Label string `yaml:"label,omitempty" json:"label,omitempty"`
+	Title string `yaml:"title" json:"title"`
+	Links []Link `yaml:"links,omitempty" json:"links"`
+}
+
+// Link is a resource link: a placement of a tool inside a context.
+type Link struct {
+	ID    string `yaml:"id" json:"id"`
+	Title string `yaml:"title" json:"title"`
+}
+
+// User is a synthetic person.
+type User struct {
+	ID         string `yaml:"id" json:"id"`
+	Name       string `yaml:"name" json:"name"`
+	GivenName  string `yaml:"given_name,omitempty" json:"given_name,omitempty"`
+	FamilyName string `yaml:"family_name,omitempty" json:"family_name,omitempty"`
+	Email      string `yaml:"email,omitempty" json:"email,omitempty"`
+	// Roles are institution roles (Student, Faculty, ...) or system roles written as "system:Administrator".
+	Roles []string `yaml:"roles,omitempty" json:"roles,omitempty"`
+}
+
+// Membership puts a user in a context with context roles (Learner, Instructor, ...).
+type Membership struct {
+	Context string   `yaml:"context" json:"context"`
+	User    string   `yaml:"user" json:"user"`
+	Roles   []string `yaml:"roles" json:"roles"`
+}
+
+// Tool returns the tool with the given name.
+func (s *Scenario) Tool(name string) (*Tool, bool) {
+	for i := range s.Tools {
+		if s.Tools[i].Name == name {
+			return &s.Tools[i], true
+		}
+	}
+	return nil, false
+}
+
+// Context returns the context with the given ID.
+func (s *Scenario) Context(id string) (*Context, bool) {
+	for i := range s.Contexts {
+		if s.Contexts[i].ID == id {
+			return &s.Contexts[i], true
+		}
+	}
+	return nil, false
+}
+
+// User returns the user with the given ID.
+func (s *Scenario) User(id string) (*User, bool) {
+	for i := range s.Users {
+		if s.Users[i].ID == id {
+			return &s.Users[i], true
+		}
+	}
+	return nil, false
+}
+
+// Membership returns the user's membership in the context.
+func (s *Scenario) Membership(contextID, userID string) (*Membership, bool) {
+	for i := range s.Memberships {
+		m := &s.Memberships[i]
+		if m.Context == contextID && m.User == userID {
+			return m, true
+		}
+	}
+	return nil, false
+}
+
+// MembersOf returns the memberships of one context, in file order.
+func (s *Scenario) MembersOf(contextID string) []Membership {
+	var out []Membership
+	for _, m := range s.Memberships {
+		if m.Context == contextID {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// Link returns the resource link with the given ID.
+func (c *Context) Link(id string) (*Link, bool) {
+	for i := range c.Links {
+		if c.Links[i].ID == id {
+			return &c.Links[i], true
+		}
+	}
+	return nil, false
+}
+
+// normalize fills in defaults. It runs before validation and never fails.
+func (s *Scenario) normalize() {
+	if s.Platform.Name == "" {
+		s.Platform.Name = "Greenroom"
+	}
+	s.Platform.Issuer = strings.TrimRight(s.Platform.Issuer, "/")
+	for i := range s.Tools {
+		t := &s.Tools[i]
+		if t.ClientID == "" {
+			t.ClientID = t.Name
+		}
+		t.LoginMethod = strings.ToLower(t.LoginMethod)
+		if t.LoginMethod == "" {
+			t.LoginMethod = "get"
+		}
+		if len(t.RedirectURIs) == 0 && t.TargetLinkURI != "" {
+			t.RedirectURIs = []string{t.TargetLinkURI}
+		}
+		if len(t.Deployments) == 0 {
+			t.Deployments = []string{"1"}
+		}
+	}
+	for i := range s.Contexts {
+		c := &s.Contexts[i]
+		if len(c.Links) == 0 && c.ID != "" {
+			c.Links = []Link{{ID: c.ID + "-link-1", Title: "Week 1: Getting started"}}
+		}
+	}
+	for i := range s.Users {
+		u := &s.Users[i]
+		if u.GivenName == "" && u.FamilyName == "" {
+			if given, family, ok := strings.Cut(strings.TrimSpace(u.Name), " "); ok {
+				u.GivenName, u.FamilyName = given, strings.TrimSpace(family)
+			} else {
+				u.GivenName = u.Name
+			}
+		}
+		if u.Email == "" && u.ID != "" {
+			u.Email = u.ID + "@example.invalid"
+		}
+	}
+}
+
+// String gives a one-line summary, for start-up banners.
+func (s *Scenario) String() string {
+	return fmt.Sprintf("%s: %d tool(s), %d context(s), %d user(s)", s.Platform.Name, len(s.Tools), len(s.Contexts), len(s.Users))
+}

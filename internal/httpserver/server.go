@@ -20,6 +20,7 @@ import (
 
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/keys"
+	"github.com/mghabin/greenroom/internal/core/scenario"
 )
 
 //go:embed web
@@ -34,20 +35,12 @@ const (
 	maxExchanges = 200
 )
 
-// Tool is one tool's registration with the platform.
-type Tool struct {
-	ClientID      string
-	DeploymentID  string
-	LoginURL      string
-	TargetLinkURI string
-	RedirectURIs  []string
-}
-
 // Config configures a Server.
 type Config struct {
 	// Issuer is the platform's issuer and the base URL of its endpoints.
 	Issuer string
-	Tool   Tool
+	// Scenario is the platform, tools, contexts and people to launch with.
+	Scenario *scenario.Scenario
 	// AllowedHosts are extra Host header values to accept besides loopback names.
 	AllowedHosts []string
 	Version      string
@@ -56,13 +49,15 @@ type Config struct {
 
 // Registration is what a tool needs to know about the platform, and what the platform knows about the tool.
 type Registration struct {
+	Tool          string   `json:"tool"`
 	Issuer        string   `json:"issuer"`
 	ClientID      string   `json:"client_id"`
-	DeploymentID  string   `json:"deployment_id"`
+	DeploymentIDs []string `json:"deployment_ids"`
 	AuthURL       string   `json:"auth_url"`
 	JWKSURL       string   `json:"jwks_url"`
 	StartURL      string   `json:"start_launch_url"`
 	ToolLoginURL  string   `json:"tool_login_url"`
+	LoginMethod   string   `json:"tool_login_method"`
 	ToolLaunchURL string   `json:"tool_launch_url"`
 	RedirectURIs  []string `json:"redirect_uris"`
 }
@@ -71,6 +66,7 @@ type Registration struct {
 // requests with signed ID tokens, publishes its keys and records every exchange.
 type Server struct {
 	cfg   Config
+	sc    *scenario.Scenario
 	key   *keys.Key
 	log   *events.Log
 	pages *template.Template
@@ -80,42 +76,21 @@ type Server struct {
 	pending map[string]pendingLaunch
 }
 
-type pendingLaunch struct {
-	exchangeID string
-	loginHint  string
-	created    time.Time
-}
-
 // New checks the configuration and builds a Server.
 func New(cfg Config, key *keys.Key) (*Server, error) {
 	if key == nil {
 		return nil, errors.New("a signing key is required")
 	}
+	if cfg.Scenario == nil {
+		return nil, errors.New("a scenario is required")
+	}
+	if err := cfg.Scenario.Validate("scenario"); err != nil {
+		return nil, err
+	}
 	if err := absURL("issuer", cfg.Issuer); err != nil {
 		return nil, err
 	}
 	cfg.Issuer = strings.TrimRight(cfg.Issuer, "/")
-	t := &cfg.Tool
-	if err := absURL("tool login URL", t.LoginURL); err != nil {
-		return nil, err
-	}
-	if err := absURL("tool launch URL", t.TargetLinkURI); err != nil {
-		return nil, err
-	}
-	if t.ClientID == "" {
-		t.ClientID = "greenroom-tool"
-	}
-	if t.DeploymentID == "" {
-		t.DeploymentID = "1"
-	}
-	if len(t.RedirectURIs) == 0 {
-		t.RedirectURIs = []string{t.TargetLinkURI}
-	}
-	for _, u := range t.RedirectURIs {
-		if err := absURL("redirect URI", u); err != nil {
-			return nil, err
-		}
-	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
@@ -125,12 +100,14 @@ func New(cfg Config, key *keys.Key) (*Server, error) {
 	pages, err := template.New("").Funcs(template.FuncMap{
 		"json":  prettyJSON,
 		"clock": func(t time.Time) string { return t.Format("15:04:05.000") },
+		"join":  strings.Join,
 	}).ParseFS(webFS, "web/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
 	}
 	s := &Server{
 		cfg:     cfg,
+		sc:      cfg.Scenario,
 		key:     key,
 		log:     events.NewLog(maxExchanges),
 		pages:   pages,
@@ -145,20 +122,25 @@ func (s *Server) Handler() http.Handler {
 	return s.hostGuard(securityHeaders(s.mux))
 }
 
-// Registration returns the values a tool needs to register with this platform.
-func (s *Server) Registration() Registration {
-	t := s.cfg.Tool
-	return Registration{
-		Issuer:        s.cfg.Issuer,
-		ClientID:      t.ClientID,
-		DeploymentID:  t.DeploymentID,
-		AuthURL:       s.cfg.Issuer + "/auth",
-		JWKSURL:       s.cfg.Issuer + "/.well-known/jwks.json",
-		StartURL:      s.cfg.Issuer + "/launch",
-		ToolLoginURL:  t.LoginURL,
-		ToolLaunchURL: t.TargetLinkURI,
-		RedirectURIs:  append([]string(nil), t.RedirectURIs...),
+// Registrations returns, for each tool, the values it needs to register with this platform.
+func (s *Server) Registrations() []Registration {
+	out := make([]Registration, 0, len(s.sc.Tools))
+	for _, t := range s.sc.Tools {
+		out = append(out, Registration{
+			Tool:          t.Name,
+			Issuer:        s.cfg.Issuer,
+			ClientID:      t.ClientID,
+			DeploymentIDs: append([]string(nil), t.Deployments...),
+			AuthURL:       s.cfg.Issuer + "/auth",
+			JWKSURL:       s.cfg.Issuer + "/.well-known/jwks.json",
+			StartURL:      s.cfg.Issuer + "/launch?tool=" + url.QueryEscape(t.Name),
+			ToolLoginURL:  t.LoginURL,
+			LoginMethod:   t.LoginMethod,
+			ToolLaunchURL: t.TargetLinkURI,
+			RedirectURIs:  append([]string(nil), t.RedirectURIs...),
+		})
 	}
+	return out
 }
 
 // Exchanges returns the recorded exchanges, newest first.
@@ -193,7 +175,7 @@ func (s *Server) handleJWKS(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleRegistration(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.Registration())
+	writeJSON(w, http.StatusOK, s.Registrations())
 }
 
 func (s *Server) handleExchanges(w http.ResponseWriter, _ *http.Request) {
@@ -209,12 +191,36 @@ func (s *Server) handleExchange(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, e)
 }
 
+// launchButton is one "launch as this person" entry in the inspector.
+type launchButton struct {
+	Name  string
+	Roles []string
+	URL   string
+}
+
+type launchGroup struct {
+	Context scenario.Context
+	Members []launchButton
+}
+
 func (s *Server) handleInspector(w http.ResponseWriter, _ *http.Request) {
+	var groups []launchGroup
+	for _, c := range s.sc.Contexts {
+		g := launchGroup{Context: c}
+		for _, m := range s.sc.MembersOf(c.ID) {
+			u, _ := s.sc.User(m.User)
+			q := url.Values{"context": {c.ID}, "user": {u.ID}}
+			g.Members = append(g.Members, launchButton{Name: u.Name, Roles: m.Roles, URL: "/launch?" + q.Encode()})
+		}
+		groups = append(groups, g)
+	}
 	s.render(w, http.StatusOK, "inspector.html", struct {
 		Version   string
-		Reg       Registration
+		Platform  string
+		Regs      []Registration
+		Launches  []launchGroup
 		Exchanges []events.Exchange
-	}{s.cfg.Version, s.Registration(), s.log.List()})
+	}{s.cfg.Version, s.sc.Platform.Name, s.Registrations(), groups, s.log.List()})
 }
 
 func (s *Server) render(w http.ResponseWriter, status int, name string, data any) {

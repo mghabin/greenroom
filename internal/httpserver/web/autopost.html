@@ -2,15 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Greenroom: returning to the tool</title>
+<title>Greenroom: continuing the launch</title>
 </head>
 <body>
 <form method="post" action="{{.Action}}">
-<input type="hidden" name="id_token" value="{{.IDToken}}">
-{{- if .State}}
-<input type="hidden" name="state" value="{{.State}}">
+{{- range .Fields}}
+<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{- end}}
-<noscript><p>JavaScript is off. Select Continue to finish the launch.</p><button type="submit">Continue</button></noscript>
+<noscript><p>JavaScript is off. Select Continue to go on with the launch.</p><button type="submit">Continue</button></noscript>
 </form>
 <script nonce="{{.Nonce}}">document.forms[0].submit();</script>
 </body>
