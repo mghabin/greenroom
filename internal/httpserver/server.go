@@ -79,11 +79,11 @@ type Registration struct {
 // Server is the platform: it starts launches, answers the tool's authentication
 // requests with signed ID tokens, publishes its keys and records every exchange.
 type Server struct {
-	cfg   Config
-	sc    *scenario.Scenario
-	key   *keys.Key
-	log   *events.Log
-	mux   *http.ServeMux
+	cfg Config
+	sc  *scenario.Scenario
+	key *keys.Key
+	log *events.Log
+	mux *http.ServeMux
 
 	// origins are the only places headless launches may send requests (SAFE-03).
 	origins map[string]bool

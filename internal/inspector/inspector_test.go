@@ -34,7 +34,7 @@ func sampleExchange() events.Exchange {
 		Steps: []events.Step{
 			{At: at, Name: "Authentication request", OK: false, Detail: "Failed: nonce is present.",
 				Request: &events.Message{Method: "GET", URL: "http://localhost:7357/auth", Params: map[string][]string{"nonce": {""}, "state": {"<s>"}}},
-				Checks: []events.Check{{Param: "nonce", Rule: "nonce is present", Want: "a fresh random value", Fix: "Generate a random nonce."}}},
+				Checks:  []events.Check{{Param: "nonce", Rule: "nonce is present", Want: "a fresh random value", Fix: "Generate a random nonce."}}},
 			{At: at, Name: "ID token", OK: true,
 				Token: &events.Token{Compact: "aaa.bbb.ccc", Header: map[string]any{"alg": "RS256", "kid": "k1"},
 					Claims: map[string]any{"exp": float64(1796115600), lti.ClaimPrefix + "roles": []any{"http://purl.imsglobal.org/vocab/lis/v2/membership#Learner"}}}},
