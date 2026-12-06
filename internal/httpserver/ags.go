@@ -27,6 +27,7 @@ func (s *Server) agsRoutes(m *http.ServeMux) {
 	m.HandleFunc("DELETE "+item, s.agsHandler(""))
 	m.HandleFunc("POST "+item+"/scores", s.agsHandler("scores"))
 	m.HandleFunc("GET "+item+"/results", s.agsHandler("results"))
+	m.HandleFunc(agsPath+"/", s.unknownService(kindAGS))
 }
 
 // agsEndpoint is the launch's grade passback claim for a tool, or nil when
@@ -45,14 +46,15 @@ func (s *Server) agsEndpoint(t *scenario.Tool, c *scenario.Context, link *scenar
 		return nil
 	}
 	claim := map[string]any{"scope": scopes}
+	query := s.serviceQuery(t.Name)
 	if slices.Contains(scopes, services.ScopeLineItem) || slices.Contains(scopes, services.ScopeLineItemReadOnly) {
-		claim["lineitems"] = s.grades.LineItemsURL(c.ID)
+		claim["lineitems"] = services.WithQuery(s.grades.LineItemsURL(c.ID), query)
 	}
 	if link == nil {
 		return claim
 	}
 	if u := s.grades.LinkLineItem(t.Name, c.ID, link.ID); u != "" {
-		claim["lineitem"] = u
+		claim["lineitem"] = services.WithQuery(u, query)
 	}
 	return claim
 }
@@ -81,8 +83,11 @@ func (s *Server) agsHandler(op string) http.HandlerFunc {
 		if refused != nil {
 			reply = *refused
 		} else {
-			call.Tool = who.tool
+			call.Tool, call.URLQuery = who.tool, s.serviceQuery(who.tool)
 			reply = s.grades.Serve(call, now)
+		}
+		if c, ok := s.keepsQuery(who.tool, r); ok {
+			reply.Checks = append(reply.Checks, c)
 		}
 		s.finishCall(w, r, kindAGS, call.Body, withAuth(reply, auth, who.tool), who, now)
 	}

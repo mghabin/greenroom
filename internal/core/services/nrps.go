@@ -41,6 +41,12 @@ type RosterCall struct {
 	Accept  string
 	// URL is the URL called, without its query, for paging links.
 	URL string
+	// PageSize is the most members a page holds, whatever limit asks for;
+	// zero means 100 (SVC-05).
+	PageSize int
+	// URLQuery, when set, is a query added to every service URL the reply
+	// gives the tool (SVC-06).
+	URLQuery string
 }
 
 type membershipContainer struct {
@@ -71,7 +77,8 @@ type rosterMember struct {
 func (r *Roster) Serve(call RosterCall) Reply {
 	ctx, ok := r.sc.Context(call.Context)
 	if !ok {
-		return Reply{Status: http.StatusNotFound, Title: "GET the roster of an unknown context", Body: problem("There is no context " + call.Context + ".")}
+		return Reply{Status: http.StatusNotFound, Title: "GET the roster of an unknown context", Body: problem("There is no context " + call.Context + "."),
+			Checks: []events.Check{unknownContext(call.Context)}}
 	}
 	checks := []events.Check{accepts(call.Accept, MediaMembershipContainer)}
 	role := call.Query.Get("role")
@@ -102,7 +109,7 @@ func (r *Roster) Serve(call RosterCall) Reply {
 		}
 		members = append(members, rm)
 	}
-	page, next, more := paginate(members, call.Query, call.URL)
+	page, next, more := paginate(members, call.Query, call.URL, call.PageSize)
 	detail := fmt.Sprintf("Answered %d of %d members.", len(page), len(members))
 	if private > 0 {
 		detail += fmt.Sprintf(" %d private: their name and email were left out.", private)
@@ -110,7 +117,7 @@ func (r *Roster) Serve(call RosterCall) Reply {
 	return Reply{
 		Status: http.StatusOK, ContentType: MediaMembershipContainer, Next: next, Applied: true,
 		Body: membershipContainer{
-			ID: r.MembershipsURL(ctx.ID), Context: rosterContext{ID: ctx.ID, Label: ctx.Label, Title: ctx.Title}, Members: page,
+			ID: WithQuery(r.MembershipsURL(ctx.ID), call.URLQuery), Context: rosterContext{ID: ctx.ID, Label: ctx.Label, Title: ctx.Title}, Members: page,
 		},
 		Title: "GET the roster of " + ctx.ID, Detail: detail, Checks: append(checks, more...),
 	}

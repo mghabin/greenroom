@@ -225,6 +225,9 @@ type AGSCall struct {
 	Body        []byte
 	// URL is the URL called, without its query, for paging links.
 	URL string
+	// URLQuery, when set, is a query added to every service URL the reply
+	// gives the tool, such as greenroom=4f2a (SVC-06).
+	URLQuery string
 }
 
 // Reply is what a service call led to: the response, a title and summary
@@ -264,7 +267,8 @@ func (c AGSCall) Scopes() []string {
 func (g *Gradebook) Serve(call AGSCall, now time.Time) Reply {
 	ctx, ok := g.sc.Context(call.Context)
 	if !ok {
-		return Reply{Status: http.StatusNotFound, Title: "Grade passback in an unknown context", Body: problem("There is no context " + call.Context + ".")}
+		return Reply{Status: http.StatusNotFound, Title: "Grade passback in an unknown context", Body: problem("There is no context " + call.Context + "."),
+			Checks: []events.Check{unknownContext(call.Context)}}
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -296,7 +300,7 @@ func (g *Gradebook) Serve(call AGSCall, now time.Time) Reply {
 	case call.Item == "" && call.Method == http.MethodPost:
 		return g.writeItem(call, ctx, nil)
 	case call.Method == http.MethodGet:
-		r := Reply{Status: http.StatusOK, ContentType: MediaLineItem, Body: g.render(li), Applied: true,
+		r := Reply{Status: http.StatusOK, ContentType: MediaLineItem, Body: g.render(li, call.URLQuery), Applied: true,
 			Title: "GET line item " + li.Label, Detail: "Answered the line item."}
 		r.Checks = append(r.Checks, accepts(call.Accept, MediaLineItem))
 		return r
@@ -315,10 +319,30 @@ func methodNotAllowed(call AGSCall) Reply {
 
 func problem(msg string) map[string]string { return map[string]string{"error": msg} }
 
-func (g *Gradebook) render(li *LineItem) lineItemJSON {
+// unknownContext is the rule a call to a context Greenroom does not have breaks.
+func unknownContext(context string) events.Check {
+	return rule("context", "is a context Greenroom has", context, "the context of a launch", false,
+		"Use the service URLs from the launch's claims as they are, instead of building them.")
+}
+
+// WithQuery adds a query to a URL, after any query it has.
+func WithQuery(u, query string) string {
+	switch {
+	case query == "":
+		return u
+	case strings.Contains(u, "?"):
+		return u + "&" + query
+	default:
+		return u + "?" + query
+	}
+}
+
+// render is a line item as the tool sees it, its id with the query a call
+// adds to service URLs.
+func (g *Gradebook) render(li *LineItem, query string) lineItemJSON {
 	maximum := li.ScoreMaximum
 	return lineItemJSON{
-		ID: li.URL, ScoreMaximum: &maximum, Label: li.Label, ResourceLinkID: li.ResourceLinkID,
+		ID: WithQuery(li.URL, query), ScoreMaximum: &maximum, Label: li.Label, ResourceLinkID: li.ResourceLinkID,
 		ResourceID: li.ResourceID, Tag: li.Tag, StartDateTime: li.StartDateTime, EndDateTime: li.EndDateTime, GradesReleased: li.GradesReleased,
 	}
 }
@@ -335,9 +359,9 @@ func (g *Gradebook) listItems(call AGSCall, ctx *scenario.Context) Reply {
 			(q.Get("tag") != "" && li.Tag != q.Get("tag")) {
 			continue
 		}
-		matched = append(matched, g.render(li))
+		matched = append(matched, g.render(li, call.URLQuery))
 	}
-	page, next, checks := paginate(matched, call.Query, call.URL)
+	page, next, checks := paginate(matched, call.Query, call.URL, 0)
 	r := Reply{
 		Status: http.StatusOK, ContentType: MediaLineItemContainer, Body: page, Next: next, Applied: true,
 		Title:  "GET line items in " + ctx.ID,
@@ -349,15 +373,19 @@ func (g *Gradebook) listItems(call AGSCall, ctx *scenario.Context) Reply {
 
 // paginate cuts items to the limit and page in a call's query, and returns
 // the URL of the next page: base with the call's query, filters included,
-// and the next page number.
-func paginate[T any](items []T, query url.Values, base string) (page []T, next string, checks []events.Check) {
-	limit := maxPage
+// and the next page number. A page holds at most most items, whatever limit
+// asks for; zero means 100.
+func paginate[T any](items []T, query url.Values, base string, most int) (page []T, next string, checks []events.Check) {
+	if most <= 0 || most > maxPage {
+		most = maxPage
+	}
+	limit := most
 	if raw := query.Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n <= 0 {
 			checks = append(checks, rule("limit", "is a positive whole number", raw, "such as 10", false, "Send limit as a whole number above 0, or leave it out."))
 		} else {
-			limit = min(n, maxPage)
+			limit = min(n, most)
 		}
 	}
 	p := 1
@@ -415,7 +443,7 @@ func (g *Gradebook) writeItem(call AGSCall, ctx *scenario.Context, li *LineItem)
 		}
 	}
 	if li != nil {
-		add(rule("id", "is left out or is the line item's URL", in.ID, li.URL, in.ID == "" || in.ID == li.URL,
+		add(rule("id", "is left out or is the line item's URL", in.ID, li.URL, in.ID == "" || in.ID == li.URL || in.ID == WithQuery(li.URL, call.URLQuery),
 			"Leave id out of a PUT, or send the URL you PUT to."))
 		add(rule("resourceLinkId", "does not change", in.ResourceLinkID, li.ResourceLinkID, in.ResourceLinkID == "" || in.ResourceLinkID == li.ResourceLinkID,
 			"Send the resourceLinkId the line item has, or leave it out: a tool must not move a line item to another link."))
@@ -435,7 +463,7 @@ func (g *Gradebook) writeItem(call AGSCall, ctx *scenario.Context, li *LineItem)
 	if in.ResourceLinkID != "" {
 		li.ResourceLinkID = in.ResourceLinkID
 	}
-	r.Status, r.ContentType, r.Body, r.Applied = http.StatusOK, MediaLineItem, g.render(li), true
+	r.Status, r.ContentType, r.Body, r.Applied = http.StatusOK, MediaLineItem, g.render(li, call.URLQuery), true
 	r.Detail = "Replaced the line item " + li.Label + "."
 	if created {
 		r.Status, r.Detail = http.StatusCreated, "Created the line item "+li.Label+" as "+li.URL+"."
@@ -550,11 +578,11 @@ func (g *Gradebook) getResults(call AGSCall, li *LineItem) Reply {
 			continue // AGS 3.3.5: users with an empty result may be left out
 		}
 		results = append(results, resultJSON{
-			ID: li.URL + "/results/" + url.PathEscape(u), ScoreOf: li.URL, UserID: u,
+			ID: WithQuery(li.URL+"/results/"+url.PathEscape(u), call.URLQuery), ScoreOf: WithQuery(li.URL, call.URLQuery), UserID: u,
 			ResultScore: &v, ResultMaximum: li.ScoreMaximum, Comment: sc.Comment,
 		})
 	}
-	page, next, checks := paginate(results, call.Query, call.URL)
+	page, next, checks := paginate(results, call.Query, call.URL, 0)
 	r := Reply{
 		Status: http.StatusOK, ContentType: MediaResultContainer, Body: page, Next: next, Applied: true,
 		Title:  "GET results of " + li.Label,
