@@ -203,7 +203,7 @@ func (s *Server) handleRunFromInspector(w http.ResponseWriter, r *http.Request) 
 	}
 	req := LaunchRequest{
 		Tool: r.PostForm.Get("tool"), Context: r.PostForm.Get("context"), User: r.PostForm.Get("user"),
-		Link: r.PostForm.Get("link"), Deployment: r.PostForm.Get("deployment"),
+		Link: r.PostForm.Get("link"), Deployment: r.PostForm.Get("deployment"), MessageType: r.PostForm.Get("message_type"),
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), headlessBudget)
 	defer cancel()

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/keys"
@@ -67,6 +68,22 @@ func start(t *testing.T, loginMethod string) *env {
 // startWith is start with a change to the test scenario.
 func startWith(t *testing.T, loginMethod string, change func(*scenario.Scenario)) *env {
 	t.Helper()
+	return startEnv(t, envOpts{loginMethod: loginMethod, scenario: change})
+}
+
+// envOpts change the test environment.
+type envOpts struct {
+	loginMethod string
+	// scenario changes the test scenario; tool changes the test tool's configuration.
+	scenario func(*scenario.Scenario)
+	tool     func(*testtool.Config)
+	// now is Greenroom's clock; nil is the real one.
+	now func() time.Time
+}
+
+// startEnv runs Greenroom and the test tool as the options say.
+func startEnv(t *testing.T, o envOpts) *env {
+	t.Helper()
 	pts := httptest.NewUnstartedServer(nil)
 	tts := httptest.NewUnstartedServer(nil)
 	pURL := "http://" + pts.Listener.Addr().String()
@@ -76,26 +93,31 @@ func startWith(t *testing.T, loginMethod string, change func(*scenario.Scenario)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc := testScenario(tURL, loginMethod)
-	if change != nil {
-		change(sc)
+	sc := testScenario(tURL, o.loginMethod)
+	if o.scenario != nil {
+		o.scenario(sc)
 	}
 	srv, err := httpserver.New(httpserver.Config{
 		Issuer:   pURL,
 		Scenario: sc,
 		Version:  "test",
+		Now:      o.now,
 	}, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tool := testtool.New(testtool.Config{
+	cfg := testtool.Config{
 		Issuer:       pURL,
 		ClientID:     "client-1",
 		DeploymentID: "dep-1",
 		AuthURL:      pURL + "/auth",
 		JWKSURL:      pURL + "/.well-known/jwks.json",
 		LaunchURL:    tURL + "/launch",
-	})
+	}
+	if o.tool != nil {
+		o.tool(&cfg)
+	}
+	tool := testtool.New(cfg)
 	pts.Config.Handler = srv.Handler()
 	tts.Config.Handler = tool.Handler()
 	pts.Start()
