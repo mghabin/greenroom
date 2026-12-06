@@ -1,6 +1,6 @@
 package checks
 
-//go:generate go run ../../tools/checkdocs -out ../../../docs/reference/checks.md
+//go:generate go run ../../tools/refdocs -page checks -out ../../../docs/reference/checks.md
 
 import (
 	"maps"
