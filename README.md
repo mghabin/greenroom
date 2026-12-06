@@ -180,7 +180,13 @@ go test -race ./...
 go run ./cmd/greenroom up
 ```
 
-`internal/testtool` is a small, strict tool that the end-to-end tests launch into. See [CONTRIBUTING.md](CONTRIBUTING.md).
+`internal/testtool` is a small, strict tool that the end-to-end tests launch into; [samples/broken-tool](samples/broken-tool) runs it with four security bugs switched on. The container tests run Greenroom and the broken tool on a Docker network with no internet access:
+
+```sh
+go test -tags e2e ./tests/e2e
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Principles
 

@@ -1,0 +1,50 @@
+name: nightly
+
+# REL-01: no flaky checks. Every check runs 50 times against the strict test
+# tool, with and without each flaw, and must give the same result each time;
+# the container end-to-end test runs 10 times.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  repeat:
+    name: Every check, 50 times
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+      - name: Checks against the strict test tool, 50 times
+        run: go test -count=50 -timeout 80m -run 'TestChecksPassAgainstStrictTool|TestEachFlawFailsExactlyItsCheck' ./internal/httpserver/
+
+  e2e:
+    name: E2E in Docker, 10 times
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+      - name: E2E, 10 times
+        run: go test -tags e2e -count=10 -timeout 50m ./tests/e2e/
