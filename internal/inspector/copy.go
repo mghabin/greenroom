@@ -1,0 +1,86 @@
+package inspector
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/mghabin/greenroom/internal/core/events"
+	"github.com/mghabin/greenroom/internal/core/jws"
+)
+
+// curlHeadersLeftOut are headers curl sets itself, or that describe the
+// connection rather than the request.
+var curlHeadersLeftOut = map[string]bool{
+	"Host": true, "Content-Length": true, "Connection": true, "Accept-Encoding": true,
+}
+
+// curlCommand is a request as a curl command for a POSIX shell, to share in
+// a bug report or send again (UI-07). The event log keeps tokens shortened
+// (SAFE-09), and so does the command, except a parameter holding the step's
+// own token, which the step shows in full anyway: that one is sent whole,
+// so a launch's form post can be replayed against the tool. It returns ""
+// for a message that is not a request.
+func curlCommand(m events.Message, token *events.Token) string {
+	if m.Method == "" || m.URL == "" {
+		return ""
+	}
+	full := func(v string) string {
+		if token != nil && token.Compact != "" && v != token.Compact && v == jws.Short(token.Compact) {
+			return token.Compact
+		}
+		return v
+	}
+	target := m.URL
+	var form []string
+	for _, k := range sortedKeys(m.Params) {
+		for _, v := range m.Params[k] {
+			form = append(form, k+"="+full(v))
+		}
+	}
+	if m.Method == http.MethodGet && len(form) > 0 {
+		q := url.Values{}
+		for _, k := range sortedKeys(m.Params) {
+			for _, v := range m.Params[k] {
+				q.Add(k, full(v))
+			}
+		}
+		sep := "?"
+		if strings.Contains(target, "?") {
+			sep = "&"
+		}
+		target += sep + q.Encode()
+		form = nil
+	}
+	hasData := len(form) > 0 || m.Body != ""
+
+	parts := []string{"curl"}
+	switch {
+	case m.Method == http.MethodGet && !hasData, m.Method == http.MethodPost && hasData:
+		// curl's default for the request
+	default:
+		parts = append(parts, "-X "+m.Method)
+	}
+	parts = append(parts, shellQuote(target))
+	for _, k := range sortedKeys(m.Header) {
+		if curlHeadersLeftOut[http.CanonicalHeaderKey(k)] {
+			continue
+		}
+		for _, v := range m.Header[k] {
+			parts = append(parts, "-H "+shellQuote(k+": "+v))
+		}
+	}
+	for _, f := range form {
+		parts = append(parts, "--data-urlencode "+shellQuote(f))
+	}
+	if m.Body != "" {
+		parts = append(parts, "--data-raw "+shellQuote(m.Body))
+	}
+	return strings.Join(parts, " \\\n  ")
+}
+
+// shellQuote quotes s for a POSIX shell: in single quotes, each single quote
+// written as '\''.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}

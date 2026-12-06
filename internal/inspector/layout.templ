@@ -45,6 +45,7 @@ templ Page(s Shell, content templ.Component) {
 			</div>
 			@shortcutsDialog(s.Nav)
 			@paletteDialog()
+			<p class="sr-only" id="announce" role="status"></p>
 			@templ.JSONScript("palette-data", s.Palette)
 		</body>
 	</html>

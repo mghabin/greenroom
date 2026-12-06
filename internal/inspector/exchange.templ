@@ -17,12 +17,18 @@ templ ExchangeView(e events.Exchange) {
 			<code class="muted">{ e.ID }</code>
 			· <a href={ safeURL("/api/exchanges/" + e.ID) } download={ e.ID + ".json" }>Download as JSON</a>
 		</p>
-		<ol class="steps">
-			for _, s := range e.Steps {
-				@stepView(s)
-			}
-		</ol>
+		@exchangeSteps(e)
 	</article>
+}
+
+// exchangeSteps is an exchange's steps, as the detail pane and the HTML
+// report show them.
+templ exchangeSteps(e events.Exchange) {
+	<ol class="steps">
+		for _, s := range e.Steps {
+			@stepView(s)
+		}
+	</ol>
 }
 
 templ stepView(s events.Step) {
@@ -42,10 +48,10 @@ templ stepView(s events.Step) {
 			@checksView(s.Checks)
 		}
 		if s.Request != nil {
-			@messageView("Request", *s.Request)
+			@messageView("Request", *s.Request, s.Token)
 		}
 		if s.Response != nil {
-			@messageView("Response", *s.Response)
+			@messageView("Response", *s.Response, s.Token)
 		}
 		if s.Token != nil {
 			@tokenView(*s.Token)
@@ -103,9 +109,17 @@ templ checksView(checks []events.Check) {
 	</table>
 }
 
-templ messageView(title string, m events.Message) {
+// messageView is an HTTP message. A request gets a button that copies it as
+// a curl command (UI-07); token is the step's token, which the command may
+// carry whole.
+templ messageView(title string, m events.Message, token *events.Token) {
 	<h3>{ title }</h3>
-	<p><code>{ messageLine(m) }</code></p>
+	<p>
+		<code>{ messageLine(m) }</code>
+		if curlCommand(m, token) != "" {
+			<button type="button" class="secondary quiet copy" data-copy={ curlCommand(m, token) }>Copy as curl</button>
+		}
+	</p>
 	if len(m.Params) > 0 {
 		<table aria-label={ title + " parameters" }>
 			<thead>
@@ -170,6 +184,7 @@ templ tokenView(t events.Token) {
 		<summary>Encoded token</summary>
 		<pre>{ t.Compact }</pre>
 	</details>
+	<p><button type="button" class="secondary quiet copy" data-copy={ t.Compact }>Copy the encoded token</button></p>
 }
 
 templ claimRowView(r claimRow) {

@@ -17,6 +17,12 @@ templ TestsView(t Tests) {
 		@toolChoices(t.Tools, "Tools")
 		<p class="muted">Greenroom's checks against <strong>{ t.Tool }</strong>: valid launches it must accept, broken and forged ones it must reject, and what it sends to the platform's services. Each check's launches appear in the timeline as they happen.</p>
 		@runStatus(t)
+		if t.Run != nil && t.Run.Done {
+			<p>
+				<a href={ safeURL(reportURL(t.Run.Tool)) } download>Download the report</a>
+				<span class="muted small">One HTML file for a bug report: every result, and every message of each check that did not pass.</span>
+			</p>
+		}
 		@runForm(t.Tool, "", "", t.Running(), "Run every check", "")
 		for _, s := range t.Suites {
 			<section aria-labelledby={ "suite-" + s.ID }>

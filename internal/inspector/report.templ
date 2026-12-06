@@ -1,0 +1,103 @@
+package inspector
+
+// Report is a run of the checks as one self-contained HTML page, to attach
+// to a bug report (UI-07): every result, and every message of each check
+// that did not pass. Its style is inline and it has no script. Its policy
+// lets it load nothing, even when opened from disk (UI-11).
+templ Report(r RunReport) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ "Greenroom report: " + r.Tool }</title>
+			@templ.Raw(reportCSS())
+		</head>
+		<body>
+			<main class="page report">
+				<p class="brand">Greenroom</p>
+				<h1>Checks against { r.Tool }</h1>
+				<p class="lead">
+					if r.OK {
+						<span class="badge ok">✓ Passed</span>
+					} else {
+						<span class="badge fail">✗ Did not pass</span>
+					}
+					{ r.Summary }
+				</p>
+				<dl class="facts card">
+					<dt>Started</dt>
+					<dd>{ r.Started.UTC().Format("2006-01-02 15:04:05 MST") }</dd>
+					<dt>Greenroom</dt>
+					<dd>{ r.Version }</dd>
+					<dt>Scenario</dt>
+					<dd><code>{ r.Scenario }</code></dd>
+					<dt>Tool</dt>
+					<dd>{ r.Tool } <code class="muted">{ r.ToolURL }</code></dd>
+					for _, f := range r.Registration {
+						<dt>{ f.Label }</dt>
+						<dd><code>{ f.Value }</code></dd>
+					}
+				</dl>
+				<h2>Results</h2>
+				<table>
+					<thead>
+						<tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">What happened</th></tr>
+					</thead>
+					<tbody>
+						for _, res := range r.Results {
+							<tr class={ rowClass(res.Check) }>
+								<td>
+									if res.Details {
+										<a href={ safeURL("#" + res.Check.ID) }><span class="mono">{ res.Check.ID }</span> { res.Check.Title }</a>
+									} else {
+										<span class="mono">{ res.Check.ID }</span> { res.Check.Title }
+									}
+								</td>
+								<td>
+									@StatusBadge(res.Check)
+								</td>
+								<td>
+									{ res.Check.Reason }
+									if res.Check.Baseline != "" {
+										<div class="small">{ res.Check.Baseline }</div>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+				for _, res := range r.Results {
+					if res.Details {
+						<section class="card" id={ res.Check.ID } aria-labelledby={ res.Check.ID + "-title" }>
+							<h2 id={ res.Check.ID + "-title" }><span class="mono">{ res.Check.ID }</span> { res.Check.Title }</h2>
+							<p>
+								@StatusBadge(res.Check)
+								{ res.Check.Reason }
+							</p>
+							if res.Check.Baseline != "" {
+								<p>{ res.Check.Baseline }</p>
+							}
+							<dl class="facts">
+								if res.Why != "" {
+									<dt>Why it matters</dt>
+									<dd>{ res.Why }</dd>
+								}
+								if res.Fix != "" {
+									<dt>How to fix it</dt>
+									<dd>{ res.Fix }</dd>
+								}
+							</dl>
+							for _, e := range res.Exchanges {
+								<h3>{ exchangeTitle(e) } <code class="muted small">{ e.ID }</code></h3>
+								@exchangeSteps(e)
+							}
+						</section>
+					}
+				}
+				<p class="muted small">Made by Greenroom { r.Version }, a mock LMS for testing LTI® 1.3 tools. Every person, course and key in it is made up.</p>
+			</main>
+		</body>
+	</html>
+}

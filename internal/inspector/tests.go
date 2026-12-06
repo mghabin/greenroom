@@ -18,6 +18,11 @@ func testsFragmentURL(tool string) string {
 	return "/fragments/tests?tool=" + url.QueryEscape(tool)
 }
 
+// reportURL is the HTML report of the tool's last run (UI-07).
+func reportURL(tool string) string {
+	return "/tests/report?tool=" + url.QueryEscape(tool)
+}
+
 // checkURL is one check's page.
 func checkURL(id, tool string) string {
 	u := "/tests/" + url.PathEscape(id)
