@@ -11,6 +11,7 @@ package checks
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/mghabin/greenroom/internal/core/launch"
 	"github.com/mghabin/greenroom/internal/core/mutate"
@@ -28,6 +29,27 @@ const (
 
 // Suites lists every suite in run order.
 var Suites = []Suite{Core, Security, Services}
+
+// Intro says in a few words what a suite asks of a tool.
+func (s Suite) Intro() string {
+	switch s {
+	case Core:
+		return "valid launches your tool must accept"
+	case Security:
+		return "broken and forged launches your tool must reject"
+	case Services:
+		return "grades, rosters and deep linking"
+	}
+	return ""
+}
+
+// Name is the suite's name with a capital, for headings.
+func (s Suite) Name() string {
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(string(s[:1])) + string(s[1:])
+}
 
 // Severity says whether a failed check fails the run.
 type Severity string

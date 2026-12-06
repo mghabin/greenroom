@@ -128,7 +128,7 @@ checks tell you whether your tool rejects forged and broken launches.`,
 	root.SetFlagErrorFunc(flagError)
 	root.PersistentFlags().BoolVar(&a.json, "json", false, "print machine-readable JSON on standard output")
 	root.PersistentFlags().BoolVar(&a.noColor, "no-color", false, "turn colour off (setting NO_COLOR does too)")
-	root.AddCommand(newUpCmd(a), newTestCmd(a), newInitCmd(a), newExplainCmd(a), newVersionCmd(a))
+	root.AddCommand(newUpCmd(a), newTestCmd(a), newInitCmd(a), newExplainCmd(a), newDoctorCmd(a), newVersionCmd(a))
 	return root
 }
 

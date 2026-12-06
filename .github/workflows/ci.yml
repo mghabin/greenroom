@@ -36,13 +36,14 @@ jobs:
           go-version: stable
           check-latest: true
 
-      - name: Normalize (vendored assets, templ generate, gofmt, go mod tidy)
+      - name: Normalize (vendored assets, generated code and docs, gofmt, go mod tidy)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           bash scripts/vendor-assets.sh
           go mod tidy
           go tool templ generate
+          go generate ./...
           gofmt -w .
           go mod tidy
           if [ -z "$(git status --porcelain)" ]; then
@@ -61,7 +62,7 @@ jobs:
             gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
             echo "::notice title=Normalize::Pushed a generate/vendor/gofmt/tidy commit to $GITHUB_REF_NAME and started a run for it."
           else
-            echo "::error title=Normalize::Run scripts/vendor-assets.sh, go tool templ generate, gofmt -w . and go mod tidy. Changed: $(git status --porcelain | awk '{print $2}' | tr '\n' ' ')"
+            echo "::error title=Normalize::Run scripts/vendor-assets.sh, go tool templ generate, go generate ./..., gofmt -w . and go mod tidy. Changed: $(git status --porcelain | awk '{print $2}' | tr '\n' ' ')"
             exit 1
           fi
 

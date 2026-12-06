@@ -39,7 +39,8 @@ greenroom/
 │   ├── mcpserver/        MCP tools, resources and prompts
 │   ├── report/           pretty, JUnit, JSON and GitHub reporters
 │   ├── console/          terminal detection: colour, width, Windows escape sequences
-│   └── suggest/          "did you mean" for commands, flags and check IDs
+│   ├── suggest/          "did you mean" for commands, flags and check IDs
+│   └── tools/            generators run by go generate, such as the check reference
 ├── schema/greenroom.schema.json
 ├── samples/
 │   ├── dotnet-tool/      built on LtiAdvantage
@@ -57,7 +58,7 @@ greenroom/
 └── go.mod
 ```
 
-`internal/core` is split into small packages: `scenario`, `keys`, `jws` (signer and the writer primitives for broken tokens), `mutate` (one change to one launch: header, claims, signature or flow), `launch` (user agent, launch engine, outcome classifier), `services` (token service, AGS, NRPS, deep linking), `checks` (catalogue, runner, results), `events` (event log) and `clock` (time and randomness). Everything sits under `internal/`, so no public Go API is promised until v1.0.
+`internal/core` is split into small packages: `scenario`, `keys`, `jws` (signer and the writer primitives for broken tokens), `mutate` (one change to one launch: header, claims, signature or flow), `launch` (user agent, launch engine, outcome classifier), `services` (token service, AGS, NRPS, deep linking), `checks` (catalogue, runner, results), `doctor` (judging the setup between Greenroom and a tool), `events` (event log) and `clock` (time and randomness). Everything sits under `internal/`, so no public Go API is promised until v1.0.
 
 ## 3. Launch engine
 
@@ -204,6 +205,8 @@ Stable URLs [UI-06]:
 
 - **Commands.** `up` and `test` share one set of platform flags (`--scenario`, `--addr`, `--issuer`, `--tool-login-url`, `--tool-launch-url`, `--allow-host`, `--key`, `--clock`, `--seed`, `--verbose`) and one start-up path, so a scenario that works in the inspector works in CI. Cobra's shell completion works but is hidden from the command list (CLI-01, CLI-07).
 - **`test`.** Selection errors are found before anything starts. Then the platform starts on its real port, because the tool fetches Greenroom's keys over HTTP; the runner plays the plan through the platform's `Launcher`; and the platform shuts down before the reports are written. The pretty report is the runner's `Observer`, so each check shows as it finishes.
+- **`doctor`.** `internal/core/doctor` judges; the platform observes. `Server.Diagnose` makes one valid launch and reads the tool's clock from the `Date` header of its answer, and fetches the tool's key set through the headless agent, so every request stays within SAFE-03. Each finding says what to do, and a part after a problem is skipped, so one cause is reported once.
+- **Check reference** (CHK-05). `docs/reference/checks.md` is generated from the catalogue by `go generate` (`internal/tools/checkdocs`). CI's normalize step regenerates it on branches and fails on `main` if it differs, and a test fails locally until it is regenerated.
 - **Reports** (`internal/report`). Pretty, JSON, JUnit XML and GitHub (annotations and a job summary). All of them count results the same way: a failed warning outside `--strict` is a warning, never a failure, so every report agrees with the exit code. Checks that made no launch for one reason, such as the security checks after a failed control, are explained once, as a group. The JSON report carries `format` and `version`; the version changes only when a field is removed or changes meaning.
 - **Terminal** (`internal/console`). Colour and the live line for the running check appear only on a terminal, never with `NO_COLOR`, `--no-color` or `TERM=dumb` (CLI-04). On Windows, Greenroom turns on the console's escape sequences and falls back to plain text if it cannot. Styling is four ANSI colours, written directly.
 - **Output.** stdout carries results; stderr carries messages and logs. `--json` is a global flag; with it, stdout holds only JSON. `up --json` prints one line once it serves, for scripts that start Greenroom in the background. GitHub annotations go to stderr when stdout holds JSON.

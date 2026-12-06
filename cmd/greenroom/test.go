@@ -78,7 +78,7 @@ func runChecks(ctx context.Context, a *app, f *testFlags) error {
 	if err != nil {
 		return err
 	}
-	tool, err := pickTool(sc, f.tool)
+	tool, err := pickTool("greenroom test", sc, f.tool)
 	if err != nil {
 		return err
 	}
@@ -149,8 +149,9 @@ func runChecks(ctx context.Context, a *app, f *testFlags) error {
 	return nil
 }
 
-// pickTool finds the tool to test: the one named, or the scenario's only tool.
-func pickTool(sc *scenario.Scenario, name string) (*scenario.Tool, error) {
+// pickTool finds the tool a command works with: the one named, or the
+// scenario's only tool. cmd names the command in messages.
+func pickTool(cmd string, sc *scenario.Scenario, name string) (*scenario.Tool, error) {
 	names := make([]string, len(sc.Tools))
 	for i, t := range sc.Tools {
 		names[i] = t.Name
@@ -159,7 +160,7 @@ func pickTool(sc *scenario.Scenario, name string) (*scenario.Tool, error) {
 		if len(sc.Tools) == 1 {
 			return &sc.Tools[0], nil
 		}
-		return nil, usage(fmt.Sprintf("greenroom test: the scenario has %d tools: %s. Choose one with --tool.", len(names), strings.Join(names, ", ")))
+		return nil, usage(fmt.Sprintf("%s: the scenario has %d tools: %s. Choose one with --tool.", cmd, len(names), strings.Join(names, ", ")))
 	}
 	if t, ok := sc.Tool(name); ok {
 		return t, nil
@@ -168,7 +169,7 @@ func pickTool(sc *scenario.Scenario, name string) (*scenario.Tool, error) {
 	if s, ok := suggest.Closest(name, names); ok {
 		hint = fmt.Sprintf(" Did you mean %q?", s)
 	}
-	return nil, usage(fmt.Sprintf("greenroom test: the scenario has no tool %q.%s Its tools: %s.", name, hint, strings.Join(names, ", ")))
+	return nil, usage(fmt.Sprintf("%s: the scenario has no tool %q.%s Its tools: %s.", cmd, name, hint, strings.Join(names, ", ")))
 }
 
 // writeReport writes a report file, making its directory if needed. With
