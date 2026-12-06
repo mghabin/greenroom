@@ -92,12 +92,17 @@ type Server struct {
 	tokens *services.TokenService
 	grades *services.Gradebook
 	roster *services.Roster
+	// added holds what tools added to contexts through deep linking (DL-03).
+	added *services.AddedLinks
 
 	// origins are the only places headless launches may send requests (SAFE-03).
 	origins map[string]bool
 
 	mu      sync.Mutex
 	pending map[string]pendingLaunch
+	// awaiting holds the deep linking requests whose return URLs wait for
+	// the tool's response, by return ID (DL-02).
+	awaiting map[string]awaitedResponse
 }
 
 // New checks the configuration and builds a Server.
@@ -131,11 +136,13 @@ func New(cfg Config, key *keys.Key) (*Server, error) {
 		cfg.ScenarioSource = "(set in code)"
 	}
 	s := &Server{
-		cfg:     cfg,
-		sc:      cfg.Scenario,
-		key:     key,
-		log:     events.NewLog(maxExchanges),
-		pending: make(map[string]pendingLaunch),
+		cfg:      cfg,
+		sc:       cfg.Scenario,
+		key:      key,
+		log:      events.NewLog(maxExchanges),
+		pending:  make(map[string]pendingLaunch),
+		awaiting: make(map[string]awaitedResponse),
+		added:    services.NewAddedLinks(),
 	}
 	s.origins = s.outboundOrigins()
 	tokens, err := s.newTokenService()
@@ -143,7 +150,7 @@ func New(cfg Config, key *keys.Key) (*Server, error) {
 		return nil, err
 	}
 	s.tokens = tokens
-	s.grades = services.NewGradebook(s.sc, s.cfg.Issuer+agsPath)
+	s.grades = services.NewGradebook(s.sc, s.cfg.Issuer+agsPath, s.added)
 	s.roster = services.NewRoster(s.sc, s.cfg.Issuer+nrpsPath)
 	s.routes()
 	return s, nil
@@ -200,6 +207,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /auth", s.handleAuth)
 	m.HandleFunc("POST /auth", s.handleAuth) // the tool's form post: cross-site by design
 	m.HandleFunc("POST "+tokenPath, s.handleToken)
+	m.HandleFunc("POST "+deepLinkingPath+"/{id}", s.handleDeepLinkingResponse) // the tool's form post: cross-site by design
 	s.agsRoutes(m)
 	m.HandleFunc("GET "+nrpsPath+"/{context}/memberships", s.handleMemberships)
 	// JSON API.

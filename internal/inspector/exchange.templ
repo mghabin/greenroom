@@ -35,6 +35,9 @@ templ stepView(s events.Step) {
 		if s.Detail != "" {
 			<p>{ s.Detail }</p>
 		}
+		if len(s.Facts) > 0 {
+			@factsView(s.Facts)
+		}
 		if len(s.Checks) > 0 {
 			@checksView(s.Checks)
 		}
@@ -57,6 +60,21 @@ templ stepView(s events.Step) {
 			</details>
 		}
 	</li>
+}
+
+// factsView lists a step's labelled values, such as a tool's deep linking
+// messages (DL-04). Values that report a problem stand out.
+templ factsView(facts []events.Fact) {
+	<dl class="facts">
+		for _, f := range facts {
+			<dt>{ f.Label }</dt>
+			if f.Problem {
+				<dd class="problem">{ f.Value }</dd>
+			} else {
+				<dd>{ f.Value }</dd>
+			}
+		}
+	</dl>
 }
 
 templ checksView(checks []events.Check) {
