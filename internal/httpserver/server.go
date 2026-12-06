@@ -167,6 +167,9 @@ func (s *Server) Registrations() []Registration {
 // Exchanges returns the recorded exchanges, newest first.
 func (s *Server) Exchanges() []events.Exchange { return s.log.List() }
 
+// Exchange returns one recorded exchange by its ID.
+func (s *Server) Exchange(id string) (events.Exchange, bool) { return s.log.Get(id) }
+
 func (s *Server) routes() {
 	m := http.NewServeMux()
 	// Platform endpoints.

@@ -197,7 +197,11 @@ Stable URLs [UI-06]:
 }
 ```
 
-- In stdio mode, stdout carries only protocol messages and logs go to stderr [CLI-04]. The HTTP transport binds to loopback and checks the `Host` header [MCP-06].
+- `next` holds the calls an agent may want to make: after a failed check, `explain_check` and `get_exchange` for it; after an accepted launch, `run_checks`.
+- `internal/mcpserver` holds the tools; `greenroom mcp` starts the platform and the inspector, then serves MCP, so a person can watch what the agent does. Launches and check runs go through the platform, which sends requests only to Greenroom and the scenario's tools [SAFE-03, MCP-06].
+- `launch` and `run_checks` are annotated non-destructive and closed-world, the other tools read-only [MCP-03]. `view_gradebook` joins when grade passback (AGS) does.
+- In stdio mode, stdout carries only protocol messages and logs go to stderr [CLI-04]. The HTTP transport is stateless, refuses to bind to anything but a loopback address, and answers only requests whose `Host` is a loopback name, against DNS rebinding [MCP-06].
+- Protocol tests drive the server with the SDK's own client, over in-memory transports and over HTTP [MCP-07].
 
 ## 10. Command line
 
