@@ -2,6 +2,7 @@ package scenario
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -58,6 +59,47 @@ func (c *checker) id(path, v, what string) {
 	case !validID.MatchString(v):
 		c.add(path, "Use letters, digits, dots, dashes, underscores and colons, starting with a letter or digit.",
 			"%q is not a valid %s ID", v, what)
+	}
+}
+
+// actions checks a tool's actions. Each one goes to the tool's own site, so
+// its path is a path, never a URL (SAFE-03).
+func (c *checker) actions(p string, actions []Action) {
+	names := map[string]bool{}
+	for j, a := range actions {
+		ap := fmt.Sprintf("%s[%d]", p, j)
+		switch {
+		case strings.TrimSpace(a.Name) == "":
+			c.add(ap+".name", "Name the action, such as post a grade: reports and the inspector show it.", "is required")
+		case names[a.Name]:
+			c.add(ap+".name", "Give each action a different name.", "action %q is defined twice", a.Name)
+		}
+		names[a.Name] = true
+		r := a.Request
+		switch r.Method {
+		case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		default:
+			c.add(ap+".request.method", "Use GET, POST, PUT, PATCH or DELETE.", "%q is not a method an action can send", r.Method)
+		}
+		if u, err := url.Parse(r.Path); err != nil || !strings.HasPrefix(r.Path, "/") || strings.HasPrefix(r.Path, "//") || u.Fragment != "" {
+			c.add(ap+".request.path", "Write a path on the tool's own site, starting with /, such as /api/grade: actions go only to the tool.",
+				"%q is not a path on the tool's site", r.Path)
+		}
+		if r.JSON != nil && len(r.Form) > 0 {
+			c.add(ap+".request", "Send the body as json or as form, not both.", "json and form are both set")
+		}
+		if r.Method == http.MethodGet && (r.JSON != nil || len(r.Form) > 0) {
+			c.add(ap+".request", "Use POST, PUT or PATCH to send a body, or put the values in the path's query.", "a GET action has a body")
+		}
+		for _, h := range keys(r.Headers) {
+			switch strings.ToLower(h) {
+			case "cookie", "host", "content-length", "content-type":
+				c.add(ap+".request.headers", "Leave "+h+" out: Greenroom sets it, and the launch's cookies come with every action.", "header %q cannot be set", h)
+			}
+		}
+		if e := a.Expect; e != nil && (e.Status < 100 || e.Status > 599) {
+			c.add(ap+".expect.status", "Use an HTTP status code such as 200.", "%d is not an HTTP status code", e.Status)
+		}
 	}
 }
 
@@ -124,6 +166,7 @@ func (s *Scenario) problems() []Problem {
 			c.marker(p+".markers.accepted", t.Markers.Accepted)
 			c.marker(p+".markers.rejected", t.Markers.Rejected)
 		}
+		c.actions(p+".actions.after_launch", t.AfterLaunch())
 	}
 
 	if len(s.Contexts) == 0 {

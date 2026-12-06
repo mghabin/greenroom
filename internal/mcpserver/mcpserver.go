@@ -162,6 +162,7 @@ type launchInput struct {
 	Link        string `json:"link,omitempty" jsonschema:"the resource link's ID in the context, or the ID of one a tool added through deep linking"`
 	Deployment  string `json:"deployment,omitempty" jsonschema:"the deployment ID; default: the tool's first"`
 	MessageType string `json:"message_type,omitempty" jsonschema:"LtiDeepLinkingRequest to ask the tool for content to add to the course; default: a resource link launch"`
+	Actions     bool   `json:"actions,omitempty" jsonschema:"also run the tool's after_launch actions from the scenario once it accepts the launch, to make it call grade passback or the roster"`
 }
 
 type stepSummary struct {
@@ -179,6 +180,8 @@ type launchOutput struct {
 	Steps       []stepSummary `json:"steps"`
 	// DeepLinking is what came back from a deep linking request.
 	DeepLinking *httpserver.DeepLinkingOutcome `json:"deep_linking,omitempty"`
+	// Actions are what the tool's after_launch actions got.
+	Actions []httpserver.ActionResult `json:"actions,omitempty"`
 }
 
 func (h handlers) launch(ctx context.Context, _ *mcp.CallToolRequest, in launchInput) (*mcp.CallToolResult, any, error) {
@@ -188,7 +191,7 @@ func (h handlers) launch(ctx context.Context, _ *mcp.CallToolRequest, in launchI
 	}
 	res, err := h.srv.RunLaunch(ctx, httpserver.LaunchRequest{
 		Tool: tool, User: in.User, Context: in.Context, Role: in.Role, Link: in.Link, Deployment: in.Deployment,
-		MessageType: in.MessageType,
+		MessageType: in.MessageType, Actions: in.Actions,
 	})
 	var bad *httpserver.BadLaunchError
 	if errors.As(err, &bad) || res == nil {
@@ -196,7 +199,7 @@ func (h handlers) launch(ctx context.Context, _ *mcp.CallToolRequest, in launchI
 	}
 	out := launchOutput{
 		Verdict: string(res.Verdict), Reason: res.Reason, Warning: res.Warning,
-		ReachedTool: res.ReachedTool, Exchange: res.Exchange, Steps: []stepSummary{}, DeepLinking: res.DeepLinking,
+		ReachedTool: res.ReachedTool, Exchange: res.Exchange, Steps: []stepSummary{}, DeepLinking: res.DeepLinking, Actions: res.Actions,
 	}
 	if err != nil {
 		out.Verdict, out.Reason = "error", "The launch could not finish: "+err.Error()+". This is an environment problem, not a verdict on the tool."

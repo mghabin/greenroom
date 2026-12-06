@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -93,7 +94,8 @@ func (a *Agent) Jar() *Jar { return a.jar }
 type Hop struct {
 	Method string `json:"method"`
 	URL    string `json:"url"`
-	// Via is how the agent got here: "start", "redirect" or "form".
+	// Via is how the agent got here: "start", "redirect" or "form" in a
+	// navigation, or "fetch" for a request from inside a page.
 	Via       string        `json:"via"`
 	CrossSite bool          `json:"cross_site"`
 	Form      url.Values    `json:"form,omitempty"`
@@ -231,10 +233,72 @@ func (a *Agent) do(ctx context.Context, method string, u *url.URL, form url.Valu
 	if body != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
-	req.Header.Set("User-Agent", "Greenroom (headless LTI launch; https://github.com/mghabin/greenroom)")
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
-	cookies, notes := a.jar.For(Request{URL: u, Method: method, CrossSite: crossSite, TopLevel: true})
-	hop := &Hop{Method: method, URL: u.String(), Via: via, CrossSite: crossSite, Form: form, Notes: notes}
+	hop := &Hop{Method: method, URL: u.String(), Via: via, CrossSite: crossSite, Form: form}
+	return a.send(req, u, hop, Request{URL: u, Method: method, CrossSite: crossSite, TopLevel: true})
+}
+
+// FetchRequest is a request a page sends from inside it, such as a tool's
+// own script calling its API: one request, not a navigation.
+type FetchRequest struct {
+	Method string
+	URL    string
+	// Header holds extra request headers.
+	Header http.Header
+	// Body, with its ContentType, is sent when it is not nil.
+	Body        []byte
+	ContentType string
+}
+
+// Fetch sends one same-site request from a page of the request's own site,
+// with the browser's cookies, and returns the response as a hop with Via
+// "fetch". It follows no redirect and submits no form. A URL the agent may
+// not visit is an error, and an error that is an *UnreachableError means
+// the request got no response.
+func (a *Agent) Fetch(ctx context.Context, f FetchRequest) (*Hop, error) {
+	u, err := url.Parse(f.URL)
+	if err != nil {
+		return nil, fmt.Errorf("parse %q: %w", f.URL, err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil, fmt.Errorf("only http and https URLs can be fetched, not %s", u.Redacted())
+	}
+	if a.opts.Allow != nil {
+		if err := a.opts.Allow(u); err != nil {
+			return nil, err
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, a.opts.Timeout)
+	defer cancel()
+	var body io.Reader
+	if f.Body != nil {
+		body = bytes.NewReader(f.Body)
+	}
+	req, err := http.NewRequestWithContext(ctx, f.Method, u.String(), body)
+	if err != nil {
+		return nil, err
+	}
+	for k, vs := range f.Header {
+		for _, v := range vs {
+			req.Header.Add(k, v)
+		}
+	}
+	if f.Body != nil && f.ContentType != "" {
+		req.Header.Set("Content-Type", f.ContentType)
+	}
+	if req.Header.Get("Accept") == "" {
+		req.Header.Set("Accept", "*/*")
+	}
+	hop := &Hop{Method: f.Method, URL: u.String(), Via: "fetch"}
+	return a.send(req, u, hop, Request{URL: u, Method: f.Method})
+}
+
+// send sends a request with the cookies the jar has for it, and records the
+// response in hop, storing the cookies it sets.
+func (a *Agent) send(req *http.Request, u *url.URL, hop *Hop, r Request) (*Hop, error) {
+	req.Header.Set("User-Agent", "Greenroom (headless LTI launch; https://github.com/mghabin/greenroom)")
+	cookies, notes := a.jar.For(r)
+	hop.Notes = append(hop.Notes, notes...)
 	for _, c := range cookies {
 		req.AddCookie(c)
 		hop.Sent = append(hop.Sent, c.Name)
@@ -247,12 +311,12 @@ func (a *Agent) do(ctx context.Context, method string, u *url.URL, form url.Valu
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return nil, &UnreachableError{Method: method, URL: u.Redacted(), Err: err}
+		return nil, &UnreachableError{Method: req.Method, URL: u.Redacted(), Err: err}
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, a.opts.BodyLimit+1))
 	if err != nil {
-		return nil, &UnreachableError{Method: method, URL: u.Redacted(), Err: fmt.Errorf("reading the response: %w", err)}
+		return nil, &UnreachableError{Method: req.Method, URL: u.Redacted(), Err: fmt.Errorf("reading the response: %w", err)}
 	}
 	hop.Duration = time.Since(start)
 	if int64(len(b)) > a.opts.BodyLimit {

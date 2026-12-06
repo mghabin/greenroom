@@ -199,6 +199,95 @@
                 }
               }
             }
+          },
+          "actions": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Requests Greenroom sends to the tool after a launch, in the launch's browser session, to make it call the platform's services.",
+            "properties": {
+              "after_launch": {
+                "type": "array",
+                "description": "Run in order after a launch the tool accepted, with the launch's cookies, as the user's next clicks would.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "request"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "What the action does, such as post a grade. Reports and the inspector show it."
+                    },
+                    "request": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "path"
+                      ],
+                      "properties": {
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "GET",
+                            "POST",
+                            "PUT",
+                            "PATCH",
+                            "DELETE",
+                            "get",
+                            "post",
+                            "put",
+                            "patch",
+                            "delete"
+                          ],
+                          "description": "GET when left out."
+                        },
+                        "path": {
+                          "type": "string",
+                          "pattern": "^/([^/].*)?$",
+                          "description": "A path on the tool's own site, such as /api/grade: the scheme, host and port of its target_link_uri. It may have a query."
+                        },
+                        "json": {
+                          "description": "A body sent as application/json."
+                        },
+                        "form": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "A body sent as application/x-www-form-urlencoded."
+                        },
+                        "headers": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "Extra request headers. Greenroom sets Cookie, Host, Content-Type and Content-Length itself."
+                        }
+                      }
+                    },
+                    "expect": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "status"
+                      ],
+                      "description": "The response the action needs; without it, any 2xx will do.",
+                      "properties": {
+                        "status": {
+                          "type": "integer",
+                          "minimum": 100,
+                          "maximum": 599,
+                          "description": "The HTTP status the response must have."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

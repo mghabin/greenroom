@@ -129,6 +129,20 @@ The tool can list its line items (with the `resource_link_id`, `resource_id`, `t
 
 **Deep linking.** Give the tool a `deep_linking_url` and a key (`jwks_url` or `public_key`), then start a deep linking request: open `/launch?message_type=LtiDeepLinkingRequest&context=bio-101&user=rivera`, or send `"message_type": "LtiDeepLinkingRequest"` to `POST /api/launches` or the MCP tool `launch`. Greenroom gives each request its own return URL and `data` to send back. When the tool posts its response JWT there, Greenroom checks the signature, `iss`, `aud`, `nonce`, deployment, message type, version, `data` and every content item, shows each rule in the inspector with the tool's `msg`, `log`, `errormsg` and `errorlog`, and adds what passed to the course. New resource links launch with their own URL and custom parameters, and a declared `lineItem` becomes a line item in the gradebook. A headless request reports what came back in `deep_linking`, with the new links' IDs; a tool that waits for someone to pick content needs a browser tab.
 
+**Actions.** A tool calls the platform's services when someone does something in it, such as submitting an answer. Scenario actions stand in for those clicks: requests Greenroom sends to the tool after it accepts a launch, in order, with the launch's cookies.
+
+```yaml
+tools:
+  - name: my-tool
+    actions:
+      after_launch:
+        - name: post a grade
+          request: { method: POST, path: /api/grade, json: { score: 9 } }
+          expect: { status: 200 }
+```
+
+Ask for them with `"actions": true` in `POST /api/launches` or the MCP tool `launch`. Each one becomes a step of the launch's exchange, next to the service calls it causes, and they stop at the first that fails. Paths are on the tool's own site: actions go nowhere else.
+
 ## Run the checks
 
 `greenroom test` runs Greenroom's checks against your tool: valid launches it must accept, and broken or forged ones it must reject, such as a token signed by an unknown key, `alg: none`, the wrong audience or a replayed nonce. Each check changes one thing in an otherwise valid launch, so a failure points at one rule. When your tool has a `deep_linking_url`, CORE-05 also checks its answer to a deep linking request, and CORE-06 that it signs with a key published at its `jwks_url`. A tool that answers with a content picker skips them, as Greenroom's browser does not pick content.
