@@ -454,13 +454,13 @@ func (s *Server) launchClaims(now time.Time, nonce string, pl pendingLaunch) map
 	// The roles claim is required and is an array even when empty, never null.
 	roles := append(append([]string{}, pl.membership.RoleURIs()...), u.RoleURIs()...)
 	claims := map[string]any{
-		"iss":         s.cfg.Issuer,
-		"aud":         t.ClientID,
-		"azp":         t.ClientID,
-		"sub":         u.ID,
-		"iat":         now.Unix(),
-		"exp":         now.Add(5 * time.Minute).Unix(),
-		"nonce":       nonce,
+		"iss":   s.cfg.Issuer,
+		"aud":   t.ClientID,
+		"azp":   t.ClientID,
+		"sub":   u.ID,
+		"iat":   now.Unix(),
+		"exp":   now.Add(5 * time.Minute).Unix(),
+		"nonce": nonce,
 
 		claimPrefix + "message_type":    "LtiResourceLinkRequest",
 		claimPrefix + "version":         "1.3.0",

@@ -13,7 +13,7 @@ import (
 
 // The roster scope and media type (Names and Role Provisioning Services 2.0).
 const (
-	ScopeMemberships        = "https://purl.imsglobal.org/spec/lti-nrps/scope/contextmembership.readonly"
+	ScopeMemberships         = "https://purl.imsglobal.org/spec/lti-nrps/scope/contextmembership.readonly"
 	MediaMembershipContainer = "application/vnd.ims.lti-nrps.v2.membershipcontainer+json"
 )
 
