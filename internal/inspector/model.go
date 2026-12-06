@@ -19,10 +19,10 @@ import (
 // Section is one of the inspector's sections (UI-02).
 type Section string
 
-// The sections that exist so far. Services joins the navigation when it is
-// built.
+// The sections, in the order the navigation lists them.
 const (
 	SectionLaunches  Section = "launches"
+	SectionServices  Section = "services"
 	SectionTests     Section = "tests"
 	SectionRoster    Section = "roster"
 	SectionGradebook Section = "gradebook"
@@ -66,6 +66,65 @@ type Home struct {
 	// DeepLinkingHint says how to turn deep linking on; empty when the tool
 	// takes deep linking requests.
 	DeepLinkingHint string
+}
+
+// Services is the Services section for one tool: how it gets an access
+// token, the scopes it may ask for, where each course's services are, and
+// the tokens and calls in the event log (UI-02).
+type Services struct {
+	// Tools, when the scenario has several, picks the tool to show.
+	Tools []Choice
+	Tool  string
+	// TokenURL is the token endpoint; the client assertion's aud names it.
+	TokenURL      string
+	AssertionType string
+	// ClientID is the client assertion's iss and sub.
+	ClientID string
+	// Key says which key verifies the tool's client assertions; empty when
+	// the scenario gives none, and every token request fails.
+	Key      string
+	Lifetime time.Duration
+	Scopes   []ServiceScope
+	Courses  []ServiceCourse
+	// Tokens are the latest access tokens issued to the tool, the latest
+	// first; MoreTokens counts the older ones left out.
+	Tokens     []ServiceToken
+	MoreTokens int
+	// Calls are the latest token requests and service calls from the tool,
+	// or from callers Greenroom could not tell, the latest first.
+	Calls []events.Exchange
+}
+
+// ServiceScope is a scope the tool is registered for.
+type ServiceScope struct {
+	URI string
+	// Alias is the scope's short name in the scenario; empty when the
+	// scenario gives the full URI.
+	Alias string
+	// Allows says what the scope lets the tool do.
+	Allows string
+}
+
+// ServiceCourse is where one course's services are for the tool. A URL is
+// empty when the tool's scopes leave it out of launches.
+type ServiceCourse struct {
+	Title       string
+	LineItems   string
+	Memberships string
+}
+
+// ServiceToken is an access token Greenroom issued to the tool.
+type ServiceToken struct {
+	Issued  time.Time
+	Expires time.Time
+	Expired bool
+	Scopes  []string
+	// Calls counts the service calls made with the token that the event log
+	// still holds.
+	Calls int
+	// Request is the exchange of the token request that issued the token;
+	// empty once the event log no longer holds it.
+	Request string
 }
 
 // Tests is the Tests section: the check catalogue by suite, the latest
