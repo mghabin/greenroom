@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -83,8 +84,11 @@ func authCheck(grant *services.Grant, denied *services.AuthError, scopes []strin
 	return c
 }
 
-// stepServiceCall names the step that records a service call's request and rules.
-const stepServiceCall = "Service call"
+// The steps of a service call's exchange: the request with every rule, and the response.
+const (
+	stepServiceCall     = "Service call"
+	stepServiceResponse = "Service response"
+)
 
 // finishCall records a service call in the event log and writes its response.
 func (s *Server) finishCall(w http.ResponseWriter, r *http.Request, kind string, body []byte, reply services.Reply, who caller, now time.Time) {
@@ -140,5 +144,61 @@ func (s *Server) recordCall(r *http.Request, kind string, body []byte, reply ser
 	if reply.Next != "" {
 		resp.Header["Link"] = []string{"<" + reply.Next + `>; rel="next"`}
 	}
-	s.log.Add(id, events.Step{At: now, Name: "Service response", OK: ok, Response: resp})
+	s.log.Add(id, events.Step{At: now, Name: stepServiceResponse, OK: ok, Response: resp})
+}
+
+// unknownService answers a call under a service's path that no endpoint
+// serves, such as a POST to a line item URL, or /scores added after the URL's
+// query: 405 with Allow when the path takes other methods, else 404. The call
+// is recorded with the rule it broke, so the inspector shows it and SVC-06
+// judges it.
+func (s *Server) unknownService(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		now := s.cfg.Now()
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+		if err != nil {
+			body = nil // the call is refused anyway; keep what it says about the URL
+		}
+		var who caller
+		if grant, _ := s.tokens.Authorize(r.Header.Get("Authorization")); grant != nil {
+			who = caller{tool: grant.Client.Tool, tokenRequest: grant.Request}
+		}
+		allowed := s.allowedMethods(r)
+		reply := services.Reply{
+			Status: http.StatusNotFound, Title: r.Method + " " + r.URL.Path + " (no such endpoint)",
+			Body:   map[string]string{"error": "Greenroom has no endpoint at " + r.URL.Path + "."},
+			Detail: "Refused: Greenroom has no endpoint at " + r.URL.Path + ".",
+		}
+		if len(allowed) > 0 {
+			reply.Status = http.StatusMethodNotAllowed
+			reply.Body = map[string]string{"error": r.URL.Path + " does not take " + r.Method + "."}
+			reply.Detail = "Refused: " + r.URL.Path + " takes " + strings.Join(allowed, ", ") + ", not " + r.Method + "."
+			w.Header().Set("Allow", strings.Join(allowed, ", "))
+		}
+		reply.Checks = []events.Check{{
+			Param: "URL", Rule: "is an endpoint Greenroom serves", Got: r.Method + " " + r.URL.RequestURI(),
+			Want: "a URL from the launch's claims or the platform's answers, with /scores or /results added to a line item's path",
+			Fix:  "Use the service URLs the platform gives you as they are. Add /scores or /results to the path of a line item URL, before its query, and call each with the method its service takes.",
+		}}
+		if c, ok := s.keepsQuery(who.tool, r); ok {
+			reply.Checks = append(reply.Checks, c)
+		}
+		if who.tool != "" {
+			reply.Title += " (" + who.tool + ")"
+		}
+		s.finishCall(w, r, kind, body, reply, who, now)
+	}
+}
+
+// allowedMethods returns the methods an endpoint at the request's path
+// takes, if one does.
+func (s *Server) allowedMethods(r *http.Request) []string {
+	var out []string
+	for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete} {
+		probe := &http.Request{Method: m, URL: r.URL, Host: r.Host, Header: http.Header{}}
+		if _, pattern := s.mux.Handler(probe); strings.HasPrefix(pattern, m+" ") {
+			out = append(out, m)
+		}
+	}
+	return out
 }

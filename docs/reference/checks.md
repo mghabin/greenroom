@@ -2,7 +2,7 @@
 
 # Check reference
 
-Greenroom has 27 checks. Each one changes a single thing in an otherwise valid launch, so a failure points at one rule. A check's ID never changes ([ADR-008](../adr/008-permanent-check-ids.md)). Run one with `greenroom test --check ID`, or read it in the terminal with `greenroom explain ID`.
+Greenroom has 29 checks. Each one changes a single thing in an otherwise valid launch, so a failure points at one rule. A check's ID never changes ([ADR-008](../adr/008-permanent-check-ids.md)). Run one with `greenroom test --check ID`, or read it in the terminal with `greenroom explain ID`.
 
 A security check counts only if the positive control, CORE-01, passed in the same run: until a valid launch is accepted, a rejection proves nothing.
 
@@ -35,6 +35,8 @@ A security check counts only if the positive control, CORE-01, passed in the sam
 | [SVC-02](#svc-02) | asks only for scopes it was granted | services | warning |
 | [SVC-03](#svc-03) | sends the right media types in Accept and Content-Type | services | warning |
 | [SVC-04](#svc-04) | posts well-formed scores | services | error |
+| [SVC-05](#svc-05) | follows Link: rel="next" when it reads a roster that spans pages | services | warning |
+| [SVC-06](#svc-06) | calls only the service URLs the platform advertised | services | warning |
 
 ## Core: valid launches your tool must accept
 
@@ -342,3 +344,25 @@ A security check counts only if the positive control, CORE-01, passed in the sam
 - **Launches:**
   1. As Instructor: a valid launch, then the scenario's actions; the scores it posts must be well-formed.
 - **Based on:** [LTI Assignment and Grade Services 2.0](https://www.imsglobal.org/spec/lti-ags/v2p0/)
+
+### SVC-05
+
+**Follows Link: rel="next" when it reads a roster that spans pages.** Severity: warning. The tool must accept every launch this check makes.
+
+- **What it does:** Runs the scenario's actions after a launch while Greenroom answers the roster one member per page, whatever limit the tool asks for, then checks that the tool requested every page a Link: rel="next" header pointed to.
+- **Why it matters:** Platforms page large rosters at a size they choose. A tool that reads only the first page sees part of the class: the rest cannot be graded, invited or synced.
+- **How to fix it:** After each roster page, request the URL in its Link header with rel="next", as given, until a page has none. The check is skipped when the scenario gives the tool no actions, its actions read no roster, or the roster has one member, so it fits on one page.
+- **Launches:**
+  1. As Instructor: a valid launch, then the scenario's actions with the roster one member per page; it must read every page of the roster it starts.
+- **Based on:** [LTI Names and Role Provisioning Services 2.0](https://www.imsglobal.org/spec/lti-nrps/v2p0/)
+
+### SVC-06
+
+**Calls only the service URLs the platform advertised.** Severity: warning. The tool must accept every launch this check makes.
+
+- **What it does:** Runs the scenario's actions after a launch while every service URL Greenroom gives the tool has a query, as Moodle's line item URLs do: the launch's claims, line item IDs and next page links. Then checks that every grade and roster call kept that query, reached an endpoint Greenroom serves, and named a context and line item Greenroom gave the tool.
+- **Why it matters:** Each platform has its own URLs. A tool that builds them from a pattern, drops their query, or adds /scores after the query instead of to the path, works on one LMS and fails on the next.
+- **How to fix it:** Use the URLs from the launch's claims and the platform's answers as they are. For scores and results, add /scores or /results to the line item URL's path and keep its query, as AGS requires. The check is skipped when the scenario gives the tool no actions, or its actions made no grade or roster call.
+- **Launches:**
+  1. As Instructor: a valid launch, then the scenario's actions with a query in every service URL; it must call the service URLs as given, query and all.
+- **Based on:** [LTI Assignment and Grade Services 2.0](https://www.imsglobal.org/spec/lti-ags/v2p0/), [LTI Names and Role Provisioning Services 2.0](https://www.imsglobal.org/spec/lti-nrps/v2p0/)

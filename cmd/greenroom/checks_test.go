@@ -125,7 +125,7 @@ func TestTestPasses(t *testing.T) {
 		"  ✓ CORE-01  accepts an instructor resource-link launch  ",
 		"  ✓ SEC-17   ",
 		// The starter scenario has no actions, so the services suite is skipped.
-		fmt.Sprintf("%d checks · %d passed · 0 failed · 0 inconclusive · 4 skipped · ", total, total-4),
+		fmt.Sprintf("%d checks · %d passed · 0 failed · 0 inconclusive · 6 skipped · ", total, total-6),
 		"  - SVC-01   requests tokens with a valid client assertion  ",
 	} {
 		if !strings.Contains(out, want) {

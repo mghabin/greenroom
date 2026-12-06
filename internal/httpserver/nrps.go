@@ -23,7 +23,10 @@ func (s *Server) nrpsEndpoint(t *scenario.Tool, c *scenario.Context) map[string]
 	if !slices.Contains(t.ScopeURIs(), services.ScopeMemberships) {
 		return nil
 	}
-	return map[string]any{"context_memberships_url": s.roster.MembershipsURL(c.ID), "service_versions": []string{"2.0"}}
+	return map[string]any{
+		"context_memberships_url": services.WithQuery(s.roster.MembershipsURL(c.ID), s.serviceQuery(t.Name)),
+		"service_versions":        []string{"2.0"},
+	}
 }
 
 // handleMemberships is GET /nrps/{context}/memberships: the course's roster
@@ -38,7 +41,11 @@ func (s *Server) handleMemberships(w http.ResponseWriter, r *http.Request) {
 	} else {
 		reply = s.roster.Serve(services.RosterCall{
 			Context: r.PathValue("context"), Query: r.URL.Query(), Accept: r.Header.Get("Accept"), URL: requestURL(r),
+			PageSize: s.rosterPageSize(who.tool), URLQuery: s.serviceQuery(who.tool),
 		})
+	}
+	if c, ok := s.keepsQuery(who.tool, r); ok {
+		reply.Checks = append(reply.Checks, c)
 	}
 	s.finishCall(w, r, kindNRPS, nil, withAuth(reply, auth, who.tool), who, now)
 }

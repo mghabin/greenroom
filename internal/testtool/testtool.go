@@ -155,6 +155,11 @@ const (
 	// WholeSecondTimestamps sends score timestamps without fractions of a
 	// second (fails SVC-04).
 	WholeSecondTimestamps Flaw = "whole-second-timestamps"
+	// FirstPageOnly reads the first page of a roster and stops (fails SVC-05).
+	FirstPageOnly Flaw = "first-page-only"
+	// AppendToURL makes a line item's scores URL by adding /scores to the end
+	// of the URL, after any query, instead of to its path (fails SVC-06).
+	AppendToURL Flaw = "append-to-url"
 )
 
 // knownClaims is the closed list RejectUnknownClaims allows.

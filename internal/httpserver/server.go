@@ -104,9 +104,9 @@ type Server struct {
 	// the tool's response, by return ID (DL-02).
 	awaiting map[string]awaitedResponse
 	// checking holds the check whose launch runs against each tool, by tool
-	// name, so that the service calls the tool makes meanwhile carry the
-	// check's ID in their titles.
-	checking map[string]string
+	// name: the service calls the tool makes meanwhile carry the check's ID
+	// in their titles, and are answered under its condition.
+	checking map[string]running
 }
 
 // New checks the configuration and builds a Server.
@@ -146,7 +146,7 @@ func New(cfg Config, key *keys.Key) (*Server, error) {
 		log:      events.NewLog(maxExchanges),
 		pending:  make(map[string]pendingLaunch),
 		awaiting: make(map[string]awaitedResponse),
-		checking: make(map[string]string),
+		checking: make(map[string]running),
 		added:    services.NewAddedLinks(),
 	}
 	s.origins = s.outboundOrigins()
@@ -215,6 +215,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST "+deepLinkingPath+"/{id}", s.handleDeepLinkingResponse) // the tool's form post: cross-site by design
 	s.agsRoutes(m)
 	m.HandleFunc("GET "+nrpsPath+"/{context}/memberships", s.handleMemberships)
+	m.HandleFunc(nrpsPath+"/", s.unknownService(kindNRPS))
 	// JSON API.
 	m.HandleFunc("GET /api/registration", s.handleRegistration)
 	m.HandleFunc("GET /api/exchanges", s.handleExchanges)

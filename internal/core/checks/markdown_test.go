@@ -28,6 +28,7 @@ func TestMarkdown(t *testing.T) {
 		"- **Based on:** [1EdTech Security Framework 1.0](https://www.imsglobal.org/spec/security/v1p0/)\n",
 		"## Services: the calls your tool makes to the platform's services\n",
 		"  1. As Instructor: a valid launch, then the scenario's actions; the scores it posts must be well-formed.\n",
+		"  1. As Instructor: a valid launch, then the scenario's actions with the roster one member per page; it must read every page of the roster it starts.\n",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page does not contain %q", want)

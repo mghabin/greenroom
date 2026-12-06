@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -167,6 +168,43 @@ func TestLineItems(t *testing.T) {
 
 // failedRules joins the rules a reply failed.
 func failedRules(r Reply) string { return strings.Join(failed(r.Checks), "; ") }
+
+// The URLs a reply gives the tool carry the call's URL query (SVC-06), and a
+// PUT may send the id back as it was given.
+func TestLineItemURLsWithQuery(t *testing.T) {
+	g := gradebook(t)
+	get := call("t1", http.MethodGet, "1", "", "", nil)
+	get.URLQuery = "greenroom=q1"
+	r := g.Serve(get, start)
+	if item := decode(t, r.Body).(map[string]any); r.Status != http.StatusOK || item["id"] != agsBase+"/bio/lineitems/1?greenroom=q1" {
+		t.Fatalf("GET: %+v", r)
+	}
+	put := call("t1", http.MethodPut, "1", "", `{"id":"`+agsBase+`/bio/lineitems/1?greenroom=q1","label":"Quiz 1","scoreMaximum":10,"resourceLinkId":"quiz"}`, nil)
+	put.URLQuery = "greenroom=q1"
+	if r := g.Serve(put, start); r.Status != http.StatusOK || failedRules(r) != "" {
+		t.Errorf("PUT with the id as given: %d %s", r.Status, failedRules(r))
+	}
+	results := call("t1", http.MethodGet, "1", "results", "", nil)
+	results.URLQuery = "greenroom=q1"
+	if r := g.Serve(results, start); r.Status != http.StatusOK || r.Next != "" {
+		t.Errorf("GET results: %+v", r)
+	}
+	if r := g.Serve(call("t1", http.MethodGet, "", "", "", nil), start); r.Status != http.StatusOK || strings.Contains(fmt.Sprint(r.Body), "greenroom") {
+		t.Errorf("without a query: %+v", r.Body)
+	}
+	if r := g.Serve(AGSCall{Tool: "t1", Context: "nope", Method: http.MethodGet}, start); r.Status != http.StatusNotFound || failedRules(r) != "context is a context Greenroom has" {
+		t.Errorf("an unknown context: %+v", r)
+	}
+	for _, c := range []struct{ in, query, want string }{
+		{"http://p/ags/c/lineitems", "", "http://p/ags/c/lineitems"},
+		{"http://p/ags/c/lineitems", "greenroom=1", "http://p/ags/c/lineitems?greenroom=1"},
+		{"http://p/ags/c/lineitems?type_id=2", "greenroom=1", "http://p/ags/c/lineitems?type_id=2&greenroom=1"},
+	} {
+		if got := WithQuery(c.in, c.query); got != c.want {
+			t.Errorf("WithQuery(%q, %q) = %q, want %q", c.in, c.query, got, c.want)
+		}
+	}
+}
 
 func TestScoresAndResults(t *testing.T) {
 	g := gradebook(t)

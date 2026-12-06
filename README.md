@@ -2,7 +2,7 @@
 
 **A mock LMS for testing LTI® 1.3 tools.** Run it on your machine, point your tool at it, and launch. Greenroom shows every step of the exchange and tells you exactly which rule failed and how to fix it.
 
-> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end, with the services suite under way. The MCP server works for launches and checks, and tools can get service tokens, pass grades back, read the roster and add content through deep linking. Installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
+> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core, security and services check suites work end to end. The MCP server works for launches and checks, and tools can get service tokens, pass grades back, read the roster and add content through deep linking. Installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
 
 ## Why
 
@@ -127,6 +127,8 @@ The tool can list its line items (with the `resource_link_id`, `resource_id`, `t
 
 **The roster (NRPS).** A tool with the `nrps.membership.readonly` scope finds the roster's URL in every launch, and reads each member's status, user ID and context roles, filtered by `role` and paged with `limit`. A user marked `private: true` in the scenario keeps their name and email from tools, in the roster and in launches, as an LMS privacy setting does.
 
+A call to a service URL that no endpoint serves, such as `/scores` added after a line item URL's query, is recorded too, answered 404, or 405 with `Allow` when the path takes other methods, so a misbuilt URL shows in the inspector like any other call.
+
 **Deep linking.** Give the tool a `deep_linking_url` and a key (`jwks_url` or `public_key`), then start a deep linking request: open `/launch?message_type=LtiDeepLinkingRequest&context=bio-101&user=rivera`, or send `"message_type": "LtiDeepLinkingRequest"` to `POST /api/launches` or the MCP tool `launch`. Greenroom gives each request its own return URL and `data` to send back. When the tool posts its response JWT there, Greenroom checks the signature, `iss`, `aud`, `nonce`, deployment, message type, version, `data` and every content item, shows each rule in the inspector with the tool's `msg`, `log`, `errormsg` and `errorlog`, and adds what passed to the course. New resource links launch with their own URL and custom parameters, and a declared `lineItem` becomes a line item in the gradebook. A headless request reports what came back in `deep_linking`, with the new links' IDs; a tool that waits for someone to pick content needs a browser tab.
 
 **Actions.** A tool calls the platform's services when someone does something in it, such as submitting an answer. Scenario actions stand in for those clicks: requests Greenroom sends to the tool after it accepts a launch, in order, with the launch's cookies.
@@ -145,7 +147,7 @@ Ask for them with `"actions": true` in `POST /api/launches` or the MCP tool `lau
 
 ## Run the checks
 
-`greenroom test` runs Greenroom's checks against your tool: valid launches it must accept, and broken or forged ones it must reject, such as a token signed by an unknown key, `alg: none`, the wrong audience or a replayed nonce. Each check changes one thing in an otherwise valid launch, so a failure points at one rule. When your tool has a `deep_linking_url`, CORE-05 also checks its answer to a deep linking request, and CORE-06 that it signs with a key published at its `jwks_url`. A tool that answers with a content picker skips them, as Greenroom's browser does not pick content. With [actions](#call-the-services) in the scenario, the services suite judges the calls your tool makes: the client assertions of its token requests (SVC-01), the scopes it asks for (SVC-02), the media types of its grade and roster calls (SVC-03) and the scores it posts (SVC-04). Without actions, it is skipped.
+`greenroom test` runs Greenroom's checks against your tool: valid launches it must accept, and broken or forged ones it must reject, such as a token signed by an unknown key, `alg: none`, the wrong audience or a replayed nonce. Each check changes one thing in an otherwise valid launch, so a failure points at one rule. When your tool has a `deep_linking_url`, CORE-05 also checks its answer to a deep linking request, and CORE-06 that it signs with a key published at its `jwks_url`. A tool that answers with a content picker skips them, as Greenroom's browser does not pick content. With [actions](#call-the-services) in the scenario, the services suite judges the calls your tool makes: the client assertions of its token requests (SVC-01), the scopes it asks for (SVC-02), the media types of its grade and roster calls (SVC-03) and the scores it posts (SVC-04). Two checks make Greenroom answer as some platforms do: SVC-05 pages the roster one member at a time, and the tool must follow `Link: rel="next"` to the end; SVC-06 gives every service URL a query, as Moodle's line item URLs have one, and the tool must call them as given, adding `/scores` to the path, not after the query. Without actions, the suite is skipped.
 
 ```sh
 greenroom test --scenario greenroom.yaml                    # every check

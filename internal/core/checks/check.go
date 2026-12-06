@@ -102,14 +102,43 @@ const (
 	JudgeMediaTypes Judge = "media-types"
 	// JudgeScores judges the scores the tool posts (SVC-04).
 	JudgeScores Judge = "scores"
+	// JudgePaging judges whether the tool reads every roster page it starts,
+	// following Link: rel="next" (SVC-05).
+	JudgePaging Judge = "paging"
+	// JudgeServiceURLs judges whether the tool calls only the service URLs
+	// the platform gave it, as given (SVC-06).
+	JudgeServiceURLs Judge = "service-urls"
 )
+
+// Condition is how the platform answers the tool's service calls during an
+// attempt, where it differs from the default: the services counterpart of a
+// mutation. Each is something real platforms do.
+type Condition string
+
+// The conditions.
+const (
+	// PagedRoster answers the roster one member per page, whatever limit
+	// the tool asks for, as a platform may (SVC-05).
+	PagedRoster Condition = "paged-roster"
+	// QueryInServiceURLs gives every service URL the platform hands the tool
+	// a query, as Moodle's line item URLs have one (SVC-06).
+	QueryInServiceURLs Condition = "query-in-service-urls"
+)
+
+// under says what a condition changes, for people.
+var under = map[Condition]string{
+	PagedRoster:        "with the roster one member per page",
+	QueryInServiceURLs: "with a query in every service URL",
+}
 
 // judged says what a judge requires of what the tool sends, for people.
 var judged = map[Judge]string{
-	JudgeAssertions: "every token request behind its service calls must have a valid client assertion",
-	JudgeScopes:     "those token requests must ask only for the tool's scopes",
-	JudgeMediaTypes: "its grade and roster calls must send the right media types",
-	JudgeScores:     "the scores it posts must be well-formed",
+	JudgeAssertions:  "every token request behind its service calls must have a valid client assertion",
+	JudgeScopes:      "those token requests must ask only for the tool's scopes",
+	JudgeMediaTypes:  "its grade and roster calls must send the right media types",
+	JudgeScores:      "the scores it posts must be well-formed",
+	JudgePaging:      "it must read every page of the roster it starts",
+	JudgeServiceURLs: "it must call the service URLs as given, query and all",
 }
 
 // Attempt is one launch a check makes.
@@ -124,6 +153,9 @@ type Attempt struct {
 	// Actions runs the scenario's after_launch actions once the tool accepts
 	// the launch, so that it calls the platform's services (CFG-08).
 	Actions bool `json:"actions,omitempty"`
+	// Condition, with Actions, changes how the platform answers the tool's
+	// service calls meanwhile.
+	Condition Condition `json:"condition,omitempty"`
 	// Judge, when set, also judges what the tool sends: its deep linking
 	// response, or the service calls its actions make. The attempt fails when
 	// that breaks a rule, even though the tool accepted the launch.
@@ -137,10 +169,15 @@ func (a Attempt) Describe() string {
 	switch {
 	case a.Mutation != nil:
 		return a.Mutation.Change
-	case a.Actions && judged[a.Judge] != "":
-		return "a valid launch, then the scenario's actions; " + judged[a.Judge]
 	case a.Actions:
-		return "a valid launch, then the scenario's actions"
+		s := "a valid launch, then the scenario's actions"
+		if c := under[a.Condition]; c != "" {
+			s += " " + c
+		}
+		if j := judged[a.Judge]; j != "" {
+			s += "; " + j
+		}
+		return s
 	case a.Judge == JudgeKeySet:
 		return "a deep linking request; the key that signed the response must be in the tool's key set"
 	case a.Message == lti.MessageDeepLinkingRequest:

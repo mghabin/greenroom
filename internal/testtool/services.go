@@ -72,6 +72,9 @@ func (t *Tool) postGrade(w http.ResponseWriter, r *http.Request) {
 		relay(w, nil, err)
 		return
 	}
+	if t.flaws[AppendToURL] {
+		target = lineItem + "/scores"
+	}
 	now := time.Now().UTC()
 	stamp := now.Format("2006-01-02T15:04:05.000Z07:00")
 	if t.flaws[WholeSecondTimestamps] {
@@ -127,6 +130,9 @@ func (t *Tool) readRoster(w http.ResponseWriter, r *http.Request) {
 		}
 		members, pages = members+len(page.Members), pages+1
 		next = nextLink(res.header.Values("Link"))
+		if t.flaws[FirstPageOnly] {
+			break
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]int{"members": members, "pages": pages})

@@ -63,8 +63,18 @@ func TestRoster(t *testing.T) {
 	if next, _ := url.Parse(reply.Next); next == nil || next.Query().Get("page") != "2" || !strings.HasPrefix(reply.Next, u+"?") {
 		t.Errorf("paging: %q", reply.Next)
 	}
-	if reply := r.Serve(RosterCall{Context: "nope", Query: url.Values{}}); reply.Status != http.StatusNotFound {
+	if reply := r.Serve(RosterCall{Context: "nope", Query: url.Values{}}); reply.Status != http.StatusNotFound || failedRules(reply) != "context is a context Greenroom has" {
 		t.Errorf("an unknown context: %+v", reply)
+	}
+
+	// A platform may page at a size of its own, whatever limit asks for
+	// (SVC-05), and give its URLs a query (SVC-06).
+	reply = r.Serve(RosterCall{Context: "bio", Query: url.Values{"limit": {"50"}, "greenroom": {"q1"}}, Accept: MediaMembershipContainer, URL: u,
+		PageSize: 1, URLQuery: "greenroom=q1"})
+	c = decode(t, reply.Body).(map[string]any)
+	if next, _ := url.Parse(reply.Next); len(c["members"].([]any)) != 1 || next == nil || next.Query().Get("limit") != "1" ||
+		next.Query().Get("greenroom") != "q1" || c["id"] != u+"?greenroom=q1" {
+		t.Errorf("one member a page, with a query: next %q, id %v", reply.Next, c["id"])
 	}
 	if reply := r.Serve(RosterCall{Context: "bio", Query: url.Values{}, Accept: "application/json"}); failedRules(reply) != "Accept asks for "+MediaMembershipContainer {
 		t.Errorf("a plain JSON Accept: %q", failedRules(reply))

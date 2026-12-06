@@ -46,7 +46,7 @@ func (l checkLauncher) Launch(ctx context.Context, req checks.LaunchRequest) (ch
 		}
 	}
 	if t != nil {
-		defer l.s.startCheck(t.Name, req.Check)()
+		defer l.s.startCheck(t.Name, req.Check, req.Condition)()
 	}
 	since := l.s.log.Seq()
 	res, err := l.s.runLaunch(ctx,
@@ -136,39 +136,97 @@ func (l checkLauncher) judgeKeySet(ctx context.Context, check string, t *scenari
 	return append(problems, failed...)
 }
 
+// running is a check whose launch runs against a tool.
+type running struct {
+	check     string
+	condition checks.Condition
+	// query is what Greenroom adds to the service URLs it gives the tool
+	// under QueryInServiceURLs, such as greenroom=4f2a9c1e (SVC-06).
+	query string
+}
+
+// queryParam is the query parameter Greenroom adds to service URLs under
+// QueryInServiceURLs: its own name, so a tool's logs show where it came from.
+const queryParam = "greenroom"
+
 // startCheck records that a check's launch runs against a tool, until the
 // returned function is called. Meanwhile the tool's service calls carry the
-// check's ID in their titles.
-func (s *Server) startCheck(tool, check string) (done func()) {
+// check's ID in their titles and are answered under the condition.
+func (s *Server) startCheck(tool, check string, condition checks.Condition) (done func()) {
+	r := running{check: check, condition: condition}
+	if condition == checks.QueryInServiceURLs {
+		r.query = queryParam + "=" + s.cfg.IDs.New("q")
+	}
 	s.mu.Lock()
-	s.checking[tool] = check
+	s.checking[tool] = r
 	s.mu.Unlock()
 	return func() {
 		s.mu.Lock()
-		if s.checking[tool] == check {
+		if s.checking[tool] == r {
 			delete(s.checking, tool)
 		}
 		s.mu.Unlock()
 	}
 }
 
-// duringCheck prefixes a service call's title with the check whose launch
-// runs against the tool, as in "SVC-01: Token request from my-tool". A call
+// runningFor returns the check whose launch runs against the tool. A call
 // whose token names no tool counts as the tool's under test when only one
 // tool is being checked: no other tool is launched meanwhile.
-func (s *Server) duringCheck(tool, title string) string {
+func (s *Server) runningFor(tool string) (running, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	check, ok := s.checking[tool]
+	r, ok := s.checking[tool]
 	if !ok && tool == "" && len(s.checking) == 1 {
-		for _, c := range s.checking {
-			check, ok = c, true
+		for _, only := range s.checking {
+			r, ok = only, true
 		}
 	}
-	if !ok {
-		return title
+	return r, ok
+}
+
+// duringCheck prefixes a service call's title with the check whose launch
+// runs against the tool, as in "SVC-01: Token request from my-tool".
+func (s *Server) duringCheck(tool, title string) string {
+	if r, ok := s.runningFor(tool); ok {
+		return r.check + ": " + title
 	}
-	return check + ": " + title
+	return title
+}
+
+// serviceQuery is the query Greenroom adds to the service URLs it gives the
+// tool now: empty, unless a check runs under QueryInServiceURLs (SVC-06).
+func (s *Server) serviceQuery(tool string) string {
+	r, _ := s.runningFor(tool)
+	return r.query
+}
+
+// rosterPageSize is the most members a roster page holds for the tool now:
+// one while a check runs under PagedRoster (SVC-05), else the default.
+func (s *Server) rosterPageSize(tool string) int {
+	if r, _ := s.runningFor(tool); r.condition == checks.PagedRoster {
+		return 1
+	}
+	return 0
+}
+
+// keepsQuery is the rule that a service call kept the query Greenroom gave
+// the tool's service URLs, recorded while a check runs under
+// QueryInServiceURLs (SVC-06). It does not refuse the call.
+func (s *Server) keepsQuery(tool string, r *http.Request) (events.Check, bool) {
+	q := s.serviceQuery(tool)
+	if q == "" {
+		return events.Check{}, false
+	}
+	_, want, _ := strings.Cut(q, "=")
+	got := r.URL.Query()[queryParam]
+	ok := len(got) == 1 && got[0] == want
+	c := events.Check{
+		Param: "URL", Rule: "keeps the query the platform gave it", OK: ok, Got: r.URL.RawQuery, Want: "a query with " + q,
+	}
+	if !ok {
+		c.Fix = "Call the URL the platform gave you as it is, query and all. To add /scores or /results, add them to the path, before the query; to add limit or role, add them to the query."
+	}
+	return c, true
 }
 
 // serviceCalls returns the token requests and service calls recorded since
@@ -226,6 +284,14 @@ func (l checkLauncher) judgeCalls(j checks.Judge, tool string, since uint64, act
 	if j == checks.JudgeAssertions || j == checks.JudgeScopes {
 		calls = l.s.tokenRequests(calls)
 	}
+	if judge.custom != nil {
+		problems, skip := judge.custom(calls)
+		if skip != "" {
+			return obs, &checks.UnavailableError{Reason: skip + actionsGot(actions)}
+		}
+		obs.Problems = problems
+		return obs, nil
+	}
 	var problems []string
 	judged := 0
 	for _, ex := range calls {
@@ -255,10 +321,13 @@ func (l checkLauncher) judgeCalls(j checks.Judge, tool string, since uint64, act
 }
 
 // serviceJudge is what a services check judges: the rules of one step of
-// some kinds of exchange.
+// some kinds of exchange, or what custom finds in the calls.
 type serviceJudge struct {
-	kinds []string
-	step  string
+	// custom judges calls by more than their rules. It returns the problems,
+	// or why there was nothing to judge.
+	custom func(calls []events.Exchange) (problems []string, skip string)
+	kinds  []string
+	step   string
 	// covers picks the rules the check judges.
 	covers func(step events.Step, c events.Check) bool
 	// label names the call in a problem.
@@ -267,8 +336,11 @@ type serviceJudge struct {
 	nothing string
 }
 
-// noToken is why a check of token requests is skipped.
-const noToken = "the tool asked for no token, and used none, while its launch and actions ran."
+// Why a services check is skipped.
+const (
+	noToken = "the tool asked for no token, and used none, while its launch and actions ran."
+	noCall  = "the tool made no grade or roster call while its launch and actions ran."
+)
 
 // scoreParams are the parts of a score that SVC-04 judges.
 var scoreParams = []string{"body", "userId", "timestamp", "activityProgress", "gradingProgress", "scoreGiven", "scoreMaximum"}
@@ -290,7 +362,7 @@ var serviceJudges = map[checks.Judge]serviceJudge{
 		kinds: []string{kindAGS, kindNRPS}, step: stepServiceCall,
 		covers:  func(_ events.Step, c events.Check) bool { return c.Param == "Accept" || c.Param == "Content-Type" },
 		label:   callName,
-		nothing: "the tool made no grade or roster call while its launch and actions ran.",
+		nothing: noCall,
 	},
 	checks.JudgeScores: {
 		kinds: []string{kindAGS}, step: stepServiceCall,
@@ -300,6 +372,82 @@ var serviceJudges = map[checks.Judge]serviceJudge{
 		label:   callName,
 		nothing: "the tool posted no score while its launch and actions ran.",
 	},
+	checks.JudgePaging: {custom: judgePaging},
+	checks.JudgeServiceURLs: {
+		kinds: []string{kindAGS, kindNRPS}, step: stepServiceCall,
+		covers: func(_ events.Step, c events.Check) bool {
+			return c.Param == "URL" || c.Param == "context" || c.Param == "line item"
+		},
+		label:   callName,
+		nothing: noCall,
+	},
+}
+
+// judgePaging judges whether the tool requested every roster page that a
+// Link: rel="next" header pointed it to (SVC-05).
+func judgePaging(calls []events.Exchange) (problems []string, skip string) {
+	type pointer struct{ from, to string }
+	var nexts []pointer
+	requested := map[string]bool{}
+	read := false
+	for _, ex := range calls {
+		call, ok := firstStep(ex, stepServiceCall)
+		if ex.Kind != kindNRPS || !ok || call.Request == nil {
+			continue
+		}
+		read = true
+		requested[samePage(call.Request.URL)] = true
+		if resp, ok := firstStep(ex, stepServiceResponse); ok && resp.Response != nil {
+			for _, link := range resp.Response.Header["Link"] {
+				if to := linkNext(link); to != "" {
+					nexts = append(nexts, pointer{callName(call), to})
+				}
+			}
+		}
+	}
+	switch {
+	case !read:
+		return nil, "the tool read no roster while its launch and actions ran."
+	case len(nexts) == 0:
+		return nil, "every roster page the tool read was the last, even at one member a page. Give the launch's context more members to check paging."
+	}
+	for _, p := range nexts {
+		if !requested[samePage(p.to)] {
+			problems = append(problems, fmt.Sprintf(`%s: Link rel="next" pointed to %s, which the tool never requested`, p.from, pathAndQuery(p.to)))
+		}
+	}
+	return problems, ""
+}
+
+// samePage is a URL's path and query, the query in a fixed order, so that
+// two URLs for the same page compare equal.
+func samePage(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	return u.Path + "?" + u.Query().Encode()
+}
+
+// pathAndQuery is a URL without its scheme and host, for people.
+func pathAndQuery(raw string) string {
+	if u, err := url.Parse(raw); err == nil {
+		return u.RequestURI()
+	}
+	return raw
+}
+
+// linkNext returns the URL a Link header value marks rel="next", if any.
+func linkNext(value string) string {
+	for _, part := range strings.Split(value, ",") {
+		target, params, ok := strings.Cut(strings.TrimSpace(part), ";")
+		target = strings.TrimSpace(target)
+		if ok && strings.HasPrefix(target, "<") && strings.HasSuffix(target, ">") &&
+			strings.Contains(strings.ReplaceAll(params, " ", ""), `rel="next"`) {
+			return target[1 : len(target)-1]
+		}
+	}
+	return ""
 }
 
 // isScorePost reports whether a service call posts a score (AGS 2.0, section 3.4).

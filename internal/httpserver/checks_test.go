@@ -83,6 +83,8 @@ var flaws = map[string][]testtool.Flaw{
 	"SVC-02":  {testtool.ExtraScope},
 	"SVC-03":  {testtool.PlainJSON},
 	"SVC-04":  {testtool.WholeSecondTimestamps},
+	"SVC-05":  {testtool.FirstPageOnly},
+	"SVC-06":  {testtool.AppendToURL},
 }
 
 // Each flaw makes exactly its own check fail, and every other check pass:
