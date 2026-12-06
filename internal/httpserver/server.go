@@ -107,6 +107,12 @@ type Server struct {
 	// name: the service calls the tool makes meanwhile carry the check's ID
 	// in their titles, and are answered under its condition.
 	checking map[string]running
+	// tests is what the inspector's Tests section runs and shows (UI-02).
+	tests testState
+
+	// ctx ends with Close, and with it any run of the checks started from the inspector.
+	ctx    context.Context
+	cancel context.CancelFunc
 }
 
 // New checks the configuration and builds a Server.
@@ -149,6 +155,7 @@ func New(cfg Config, key *keys.Key) (*Server, error) {
 		checking: make(map[string]running),
 		added:    services.NewAddedLinks(),
 	}
+	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.origins = s.outboundOrigins()
 	tokens, err := s.newTokenService()
 	if err != nil {
@@ -168,7 +175,10 @@ func (s *Server) Handler() http.Handler {
 
 // Close ends the live event streams so an HTTP server shutdown can finish (REL-04).
 // Register it with http.Server.RegisterOnShutdown.
-func (s *Server) Close() { s.log.Close() }
+func (s *Server) Close() {
+	s.cancel()
+	s.log.Close()
+}
 
 // Registrations returns, for each tool, the values it needs to register with this platform.
 func (s *Server) Registrations() []Registration {
@@ -234,6 +244,10 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /fragments/timeline", s.handleTimeline)
 	// State-changing inspector actions accept only same-origin requests.
 	m.Handle("POST /launches/run", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleRunFromInspector)))
+	m.HandleFunc("GET /tests", s.handleTests)
+	m.HandleFunc("GET /tests/{id}", s.handleTestCheck)
+	m.HandleFunc("GET /fragments/tests", s.handleTestsFragment)
+	m.Handle("POST /tests/run", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleRunTests)))
 	m.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(inspector.Assets())))
 	s.mux = m
 }

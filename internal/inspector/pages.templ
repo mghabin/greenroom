@@ -31,6 +31,21 @@ templ HomeView(h Home) {
 			</p>
 		</section>
 	}
+	if h.LastRun != nil {
+		<section class="card" aria-labelledby="run-title">
+			<h2 id="run-title">Last test run</h2>
+			<p>
+				if !h.LastRun.Done {
+					<span class="badge">… Running</span> { itoa(h.LastRun.Finished) } of { itoa(h.LastRun.Total) } checks done.
+				} else if h.LastRun.OK {
+					<span class="badge ok">✓ Passed</span> { h.LastRun.Summary }
+				} else {
+					<span class="badge fail">✗ Did not pass</span> { h.LastRun.Summary }
+				}
+				<a href={ safeURL(testsURL(h.LastRun.Tool)) } hx-get={ testsURL(h.LastRun.Tool) } hx-target="#detail" hx-push-url="true">See each check</a>
+			</p>
+		</section>
+	}
 	for _, c := range h.Courses {
 		<section class="card" aria-labelledby={ "course-" + c.ID }>
 			<h2 id={ "course-" + c.ID }>

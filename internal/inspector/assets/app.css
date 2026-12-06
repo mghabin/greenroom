@@ -99,6 +99,8 @@ button[disabled] { opacity: .6; cursor: progress; }
 .launches li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .launches form { display: inline; }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; margin: .25rem 0 .75rem; }
+form.run { display: inline-block; margin: .25rem .5rem .25rem 0; }
+td form.run { margin: 0; }
 .htmx-indicator { display: none; }
 .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: inline; }
 
