@@ -98,8 +98,14 @@ func TestRunnerStrictToolPasses(t *testing.T) {
 			t.Fatalf("%s: %+v", r.ID, r)
 		}
 	}
-	if res := rep.Results[len(rep.Results)-1]; res.ID != "SEC-17" || !strings.HasPrefix(res.Reason, "The tool rejected the launch.") {
-		t.Fatalf("reason: %q", res.Reason)
+	for _, res := range rep.Results {
+		want := "The tool accepted the launch."
+		if res.Check.Negative() {
+			want = "The tool rejected the launch."
+		}
+		if (len(res.Attempts) == 1) == !strings.HasPrefix(res.Reason, want) {
+			t.Errorf("%s reason: %q", res.ID, res.Reason)
+		}
 	}
 }
 

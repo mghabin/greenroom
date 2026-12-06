@@ -238,7 +238,6 @@ func TestTestUsageErrors(t *testing.T) {
 		{[]string{"--check", "SEC-99"}, `there is no check "SEC-99". Did you mean SEC-09?`},
 		{[]string{"--skip", "nope"}, `there is no check "nope"`},
 		{[]string{"--suite", "fast"}, `there is no suite "fast"`},
-		{[]string{"--suite", "services"}, "nothing to run"}, // no services checks yet
 		{[]string{"--check", "CORE-02", "--skip", "core-2"}, "nothing to run"},
 		{[]string{"--tool", "my-tol"}, `the scenario has no tool "my-tol". Did you mean "my-tool"?`},
 		{[]string{"--scenario", two}, "the scenario has 2 tools: my-tool, other-tool. Choose one with --tool."},
