@@ -58,7 +58,7 @@ func Find(id string) (*Check, error) {
 	if c, ok := Lookup(Canonical(id)); ok {
 		return c, nil
 	}
-	return nil, &SelectionError{fmt.Sprintf("there is no check %q.%s Run \"greenroom explain\" to list them.", id, suggest(Canonical(id)))}
+	return nil, &SelectionError{fmt.Sprintf("there is no check %q.%s Run \"greenroom explain\" to list them.", id, didYouMean(Canonical(id)))}
 }
 
 // Select builds a plan from a selection.
@@ -136,10 +136,10 @@ func splitList(in []string) []string {
 	return out
 }
 
-// suggest names the check ID closest to id, for "did you mean" (CLI-02):
+// didYouMean names the check ID closest to id, for "did you mean" (CLI-02):
 // the fewest edits away, and among those the nearest number in the same
 // family, so "SEC-18" suggests SEC-17.
-func suggest(id string) string {
+func didYouMean(id string) string {
 	type candidate struct {
 		id         string
 		dist, near int
