@@ -166,18 +166,20 @@ type finding struct {
 }
 
 // findings lists what a summary must explain, most serious first: checks
-// that failed, were inconclusive, could not run, or warn. Checks that made
-// no launch, such as negative checks after a failed control, are grouped by
-// reason, so that one cause is explained once.
+// that failed, were inconclusive, could not run, or warn, then checks that
+// were skipped for a reason, such as a scenario without actions; not those
+// skipped on request. Checks that made no launch, such as negative checks
+// after a failed control, are grouped by reason, so that one cause is
+// explained once.
 func findings(rep *checks.Report) []finding {
 	var out []finding
 	groups := map[string]int{}
 	for _, r := range rep.Results {
 		k := kindOf(r, rep.Strict)
-		if k == kindPassed || k == kindSkipped {
+		if k == kindPassed || (k == kindSkipped && r.Reason == checks.SkippedByChoice) {
 			continue
 		}
-		if len(r.Attempts) > 0 {
+		if len(r.Attempts) > 0 && k != kindSkipped {
 			out = append(out, finding{kind: k, result: r})
 			continue
 		}
@@ -260,7 +262,7 @@ func (f finding) details() []detail {
 	}
 	if len(f.ids) > 0 {
 		add("reason", r.Reason)
-		if len(f.ids) == 1 && r.Check != nil {
+		if len(f.ids) == 1 && r.Check != nil && f.kind != kindSkipped {
 			add("why", r.Check.Why)
 		}
 		return ds

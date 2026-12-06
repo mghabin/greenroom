@@ -1,0 +1,193 @@
+package inspector
+
+// TestsView is the Tests section: run the checks against a tool and see the
+// latest result of each (UI-02). While a run is in progress it refreshes
+// itself, so each check's result appears as it finishes.
+templ TestsView(t Tests) {
+	<div
+		id="tests"
+		if t.Running() {
+			hx-get={ testsFragmentURL(t.Tool) }
+			hx-trigger="every 700ms"
+			hx-swap="outerHTML"
+		}
+	>
+		<h1>Tests</h1>
+		@toolChoices(t.Tools, "Tools")
+		<p class="muted">Greenroom's checks against <strong>{ t.Tool }</strong>: valid launches it must accept, broken and forged ones it must reject, and what it sends to the platform's services. Each check's launches appear in the timeline as they happen.</p>
+		@runStatus(t)
+		@runForm(t.Tool, "", "", t.Running(), "Run every check", "")
+		for _, s := range t.Suites {
+			<section aria-labelledby={ "suite-" + s.ID }>
+				<h2 id={ "suite-" + s.ID }>{ s.Name } <span class="muted small">{ s.Intro }</span></h2>
+				@runForm(t.Tool, s.ID, "", t.Running(), "Run the "+s.ID+" suite", "")
+				<table>
+					<thead>
+						<tr><th scope="col">Check</th><th scope="col">Severity</th><th scope="col">Latest result</th><th scope="col"><span class="sr-only">Run</span></th></tr>
+					</thead>
+					<tbody>
+						for _, c := range s.Checks {
+							<tr class={ rowClass(c) }>
+								<td>
+									<a href={ safeURL(checkURL(c.ID, t.Tool)) } hx-get={ checkURL(c.ID, t.Tool) } hx-target="#detail" hx-push-url="true">
+										<span class="mono">{ c.ID }</span> { c.Title }
+									</a>
+								</td>
+								<td>{ c.Severity }</td>
+								<td>@checkResult(c)</td>
+								<td>@runForm(t.Tool, "", c.ID, t.Running(), "Run", c.ID)</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</section>
+		}
+		@footer()
+	</div>
+}
+
+// TestDetailView is one check's page: what it does, why it matters, how to
+// pass it, and its latest result against the tool.
+templ TestDetailView(d TestDetail) {
+	<h1><span class="mono">{ d.Check.ID }</span> { d.Check.Title }</h1>
+	@toolChoices(d.Tools, "Tools")
+	<p class="muted">{ d.Suite } suite · { d.Check.Severity } · against { d.Tool }</p>
+	<section class="card" aria-labelledby="latest-title">
+		<h2 id="latest-title">Latest result</h2>
+		@checkResult(d.Check)
+		@runForm(d.Tool, "", d.Check.ID, d.Running, "Run this check", "")
+	</section>
+	<dl class="facts">
+		<dt>What it does</dt><dd>{ d.What }</dd>
+		<dt>Why it matters</dt><dd>{ d.Why }</dd>
+		<dt>How to fix it</dt><dd>{ d.Fix }</dd>
+		<dt>Launches</dt>
+		<dd>
+			<ol class="notes">
+				for _, l := range d.Launches {
+					<li>{ l }</li>
+				}
+			</ol>
+		</dd>
+		<dt>Based on</dt>
+		<dd>
+			for i, b := range d.Basis {
+				if i > 0 {
+					{ ", " }
+				}
+				<a href={ safeURL(b.URL) } rel="noopener" target="_blank">{ b.Title }</a>
+			}
+		</dd>
+	</dl>
+	<p><a href={ safeURL(testsURL(d.Tool)) } hx-get={ testsURL(d.Tool) } hx-target="#detail" hx-push-url="true">All checks</a></p>
+}
+
+// checkResult is a check's latest result: a badge, the reason, and links to
+// the exchanges of its launches.
+templ checkResult(c TestCheck) {
+	@StatusBadge(c.Status, c.Warning)
+	if c.Status == "" {
+		<span class="muted small">Not run yet</span>
+	}
+	if c.Reason != "" {
+		<div class="small">{ c.Reason }</div>
+	}
+	if len(c.Exchanges) > 0 {
+		<div class="small">
+			for i, id := range c.Exchanges {
+				if i > 0 {
+					{ " · " }
+				}
+				<a href={ safeURL(exchangeURL(id)) } hx-get={ exchangeURL(id) } hx-target="#detail" hx-push-url="true">
+					if len(c.Exchanges) == 1 {
+						Exchange
+					} else {
+						Launch { itoa(i + 1) }
+					}
+				</a>
+			}
+		</div>
+	}
+}
+
+// StatusBadge shows a check's result as a word and a symbol, not by colour
+// alone (A11Y-02).
+templ StatusBadge(status string, warning bool) {
+	switch status {
+		case "passed":
+			<span class="badge ok">✓ Passed</span>
+		case "failed":
+			if warning {
+				<span class="badge warn">! Failed, warning</span>
+			} else {
+				<span class="badge fail">✗ Failed</span>
+			}
+		case "inconclusive":
+			<span class="badge warn">? Inconclusive</span>
+		case "skipped":
+			<span class="badge">– Skipped</span>
+		case "error":
+			<span class="badge fail">✗ Could not run</span>
+		case "running":
+			<span class="badge">… Running</span>
+		case "queued":
+			<span class="badge">Queued</span>
+	}
+}
+
+// runStatus says what the run in progress, or the last one, got.
+templ runStatus(t Tests) {
+	<p role="status">
+		if t.Busy != "" {
+			A run against { t.Busy } is in progress. A new run can start when it ends.
+		} else if t.Run == nil {
+			No run yet. Each check's latest result appears here.
+		} else if !t.Run.Done {
+			Running: { itoa(t.Run.Finished) } of { itoa(t.Run.Total) } checks done.
+		} else if t.Run.OK {
+			<span class="badge ok">✓ Passed</span> Last run at { clock(t.Run.Started) }: { t.Run.Summary }
+		} else {
+			<span class="badge fail">✗ Did not pass</span> Last run at { clock(t.Run.Started) }: { t.Run.Summary }
+		}
+	</p>
+}
+
+// runForm starts a run: every check, one suite or one check. what names the
+// check for screen readers when the button says only Run.
+templ runForm(tool, suite, check string, running bool, label, what string) {
+	<form class="run" method="post" action="/tests/run" hx-post="/tests/run" hx-target="#detail" hx-disabled-elt="find button">
+		<input type="hidden" name="tool" value={ tool }/>
+		if suite != "" {
+			<input type="hidden" name="suite" value={ suite }/>
+		}
+		if check != "" {
+			<input type="hidden" name="check" value={ check }/>
+		}
+		<button type="submit" class="secondary" disabled?={ running }>
+			{ label }
+			if what != "" {
+				<span class="sr-only">{ what }</span>
+			}
+			<span class="htmx-indicator" aria-hidden="true">…</span>
+		</button>
+	</form>
+}
+
+// toolChoices picks one of several tools.
+templ toolChoices(tools []Choice, label string) {
+	if len(tools) > 1 {
+		<nav class="choices" aria-label={ label }>
+			for _, t := range tools {
+				<a
+					href={ safeURL(t.Href) }
+					hx-get={ t.Href }
+					hx-target="#detail"
+					hx-push-url="true"
+					if t.Selected {
+						aria-current="page"
+					}
+				>{ t.Name }</a>
+			}
+		</nav>
+	}
+}

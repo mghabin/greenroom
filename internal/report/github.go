@@ -11,12 +11,16 @@ import (
 // GitHubAnnotations writes a workflow command for each check that did not
 // pass, so GitHub shows it on the workflow run's page (CLI-06). GitHub shows
 // at most ten errors and ten warnings for a step, so the most serious come
-// first, and checks that did not run for one reason share one annotation.
+// first, and checks that did not run for one reason share one annotation: a
+// notice when they were skipped.
 func GitHubAnnotations(w io.Writer, rep *checks.Report) error {
 	for _, f := range findings(rep) {
 		level := "error"
-		if f.kind == kindWarning {
+		switch f.kind {
+		case kindWarning:
 			level = "warning"
+		case kindSkipped:
+			level = "notice"
 		}
 		head := f.result.ID + " " + title(f.result)
 		if len(f.ids) > 1 {
