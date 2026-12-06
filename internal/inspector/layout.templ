@@ -23,18 +23,82 @@ templ Page(s Shell, content templ.Component) {
 					<span class="muted">{ s.Platform }</span>
 					<span class="muted small">a mock LMS for testing LTI® 1.3 tools · { s.Version }</span>
 					<span class="live muted small" id="live" role="status">Live updates need JavaScript</span>
+					<button type="button" class="secondary quiet" data-dialog="palette" aria-keyshortcuts="Control+K Meta+K" hidden>Commands <kbd data-mod>Ctrl</kbd><kbd>K</kbd></button>
+					<button type="button" class="secondary quiet" data-dialog="shortcuts" hidden>Shortcuts <kbd>?</kbd></button>
 				</header>
 				@Nav(s.Nav, s.Section, false)
 				<section class="timeline" aria-labelledby="timeline-title">
-					<h2 id="timeline-title">Exchanges</h2>
+					<div class="timeline-head">
+						<h2 id="timeline-title">Exchanges</h2>
+						<button type="button" class="secondary quiet" id="failures-only" aria-pressed="false" hidden>Failures only <kbd>f</kbd></button>
+					</div>
+					<div class="timeline-search" hidden>
+						<label class="sr-only" for="timeline-search">Search exchanges</label>
+						<input type="search" id="timeline-search" placeholder="Search exchanges  /" autocomplete="off" spellcheck="false" aria-keyshortcuts="/" aria-controls="timeline"/>
+					</div>
 					@Timeline(s.Timeline)
+					<p class="empty muted small" id="timeline-none" role="status" hidden>No exchange matches.</p>
 				</section>
 				<main class="detail" id="detail" tabindex="-1">
 					@content
 				</main>
 			</div>
+			@shortcutsDialog(s.Nav)
+			@paletteDialog()
+			@templ.JSONScript("palette-data", s.Palette)
 		</body>
 	</html>
+}
+
+// shortcutsDialog lists the keyboard shortcuts; ? opens it (UI-05).
+templ shortcutsDialog(nav []NavItem) {
+	<dialog id="shortcuts" aria-labelledby="shortcuts-title">
+		<h2 id="shortcuts-title">Keyboard shortcuts</h2>
+		<dl class="keys">
+			<dt><kbd>j</kbd> <kbd>k</kbd></dt>
+			<dd>Next or previous exchange in the timeline</dd>
+			<dt><kbd>Enter</kbd></dt>
+			<dd>Open the exchange</dd>
+			<dt><kbd>/</kbd></dt>
+			<dd>Search the timeline</dd>
+			<dt><kbd>f</kbd></dt>
+			<dd>Failures only, or every exchange again</dd>
+			for _, it := range nav {
+				<dt><kbd>g</kbd> <kbd>{ it.Key }</kbd></dt>
+				<dd>Go to { it.Label }</dd>
+			}
+			<dt><kbd data-mod>Ctrl</kbd> <kbd>K</kbd></dt>
+			<dd>Command palette: any section, course, check or exchange</dd>
+			<dt><kbd>?</kbd></dt>
+			<dd>This list</dd>
+			<dt><kbd>Esc</kbd></dt>
+			<dd>Close a dialog, or leave the search box</dd>
+		</dl>
+		<form method="dialog">
+			<button type="submit" class="secondary">Close</button>
+		</form>
+	</dialog>
+}
+
+// paletteDialog is the command palette; Ctrl+K or Cmd+K opens it, and
+// app.js lists what matches as you type (UI-05).
+templ paletteDialog() {
+	<dialog id="palette" class="palette" aria-label="Command palette">
+		<input
+			type="text"
+			id="palette-input"
+			role="combobox"
+			aria-label="Go to a section, course, check or exchange"
+			aria-autocomplete="list"
+			aria-expanded="true"
+			aria-controls="palette-list"
+			autocomplete="off"
+			spellcheck="false"
+			placeholder="Go to a section, course, check or exchange"
+		/>
+		<ul id="palette-list" role="listbox" aria-label="Matches"></ul>
+		<p class="muted small" id="palette-none" role="status" hidden>Nothing matches.</p>
+	</dialog>
 }
 
 // Fragment is the response to an htmx navigation: the new content for the
@@ -55,6 +119,7 @@ templ Nav(items []NavItem, active Section, oob bool) {
 						hx-get={ it.Href }
 						hx-target="#detail"
 						hx-push-url="true"
+						data-key={ it.Key }
 						if it.Section == active {
 							aria-current="page"
 						}
@@ -74,7 +139,7 @@ templ Timeline(list []events.Exchange) {
 		} else {
 			<ol>
 				for _, e := range list {
-					<li>
+					<li data-result={ okClass(e.OK()) }>
 						<a
 							href={ safeURL(exchangeURL(e.ID)) }
 							hx-get={ exchangeURL(e.ID) }
@@ -83,7 +148,7 @@ templ Timeline(list []events.Exchange) {
 							data-id={ e.ID }
 						>
 							@Badge(e.OK())
-							<span>{ exchangeTitle(e) }</span>
+							<span class="title">{ exchangeTitle(e) }</span>
 							<span class="when">{ clock(e.Started) } · { e.Kind }</span>
 						</a>
 					</li>

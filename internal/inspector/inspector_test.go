@@ -67,10 +67,11 @@ func shell() Shell {
 	return Shell{
 		Title: "Launches", Version: "test", Platform: "Test School", Section: SectionLaunches,
 		Nav: []NavItem{
-			{SectionLaunches, "Launches", "/"}, {SectionRoster, "Roster", "/roster/c1"},
-			{SectionKeys, "Keys", "/keys"}, {SectionScenario, "Scenario", "/scenario"},
+			{Section: SectionLaunches, Label: "Launches", Href: "/", Key: "l"}, {Section: SectionRoster, Label: "Roster", Href: "/roster/c1", Key: "r"},
+			{Section: SectionKeys, Label: "Keys", Href: "/keys", Key: "k"}, {Section: SectionScenario, Label: "Scenario", Href: "/scenario", Key: "c"},
 		},
 		Timeline: []events.Exchange{sampleExchange()},
+		Palette:  []PaletteItem{{Label: "SEC-10 rejects a replayed nonce", Group: "Check", Href: "/tests/SEC-10"}},
 	}
 }
 

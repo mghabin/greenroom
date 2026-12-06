@@ -31,6 +31,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, status int, sectio
 		s.render(w, r, status, inspector.Fragment(sh, content))
 		return
 	}
+	sh.Palette = s.palette()
 	s.render(w, r, status, inspector.Page(sh, content))
 }
 
@@ -51,13 +52,13 @@ func (s *Server) shell(section inspector.Section, title string) inspector.Shell 
 		Title: title, Version: s.cfg.Version, Platform: s.sc.Platform.Name,
 		Section: section, Timeline: list,
 		Nav: []inspector.NavItem{
-			{Section: inspector.SectionLaunches, Label: "Launches", Href: "/"},
-			{Section: inspector.SectionServices, Label: "Services", Href: "/services"},
-			{Section: inspector.SectionTests, Label: "Tests", Href: "/tests"},
-			{Section: inspector.SectionGradebook, Label: "Gradebook", Href: "/gradebook"},
-			{Section: inspector.SectionRoster, Label: "Roster", Href: "/roster"},
-			{Section: inspector.SectionKeys, Label: "Keys", Href: "/keys"},
-			{Section: inspector.SectionScenario, Label: "Scenario", Href: "/scenario"},
+			{Section: inspector.SectionLaunches, Label: "Launches", Href: "/", Key: "l"},
+			{Section: inspector.SectionServices, Label: "Services", Href: "/services", Key: "s"},
+			{Section: inspector.SectionTests, Label: "Tests", Href: "/tests", Key: "t"},
+			{Section: inspector.SectionGradebook, Label: "Gradebook", Href: "/gradebook", Key: "g"},
+			{Section: inspector.SectionRoster, Label: "Roster", Href: "/roster", Key: "r"},
+			{Section: inspector.SectionKeys, Label: "Keys", Href: "/keys", Key: "k"},
+			{Section: inspector.SectionScenario, Label: "Scenario", Href: "/scenario", Key: "c"},
 		},
 	}
 }
