@@ -121,6 +121,9 @@ var knownClaims = map[string]bool{
 	claimPrefix + "target_link_uri": true, claimPrefix + "resource_link": true, claimPrefix + "roles": true,
 	claimPrefix + "context": true, claimPrefix + "tool_platform": true, claimPrefix + "launch_presentation": true,
 	claimPrefix + "custom": true,
+	// The LTI Advantage service claims are standard too.
+	"https://purl.imsglobal.org/spec/lti-ags/claim/endpoint":          true,
+	"https://purl.imsglobal.org/spec/lti-nrps/claim/namesroleservice": true,
 }
 
 // skew is how far the tool lets the platform's clock differ from its own.
