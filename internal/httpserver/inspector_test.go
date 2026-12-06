@@ -50,6 +50,8 @@ func TestInspectorPages(t *testing.T) {
 		{"/roster/nope", http.StatusNotFound, []string{"no context nope"}},
 		{"/gradebook/c2", http.StatusOK, []string{"Gradebook: Course Two", "Quiz", "t1 · out of 10", "Kim Teacher", "Lou Other", ">none<"}},
 		{"/gradebook/c1", http.StatusOK, []string{"Gradebook: Course One", "No line items in this course yet"}},
+		{"/services", http.StatusOK, []string{"<html", "Getting a token", "<code>client-1</code>", "No token requests or service calls yet."}},
+		{"/services?tool=nope", http.StatusNotFound, []string{"no tool named nope"}},
 		{"/keys", http.StatusOK, []string{"Key ID (kid)", "RS256", "/.well-known/jwks.json"}},
 		{"/scenario", http.StatusOK, []string{"Scenario", "t1", "client-1", "Course One", "Pat Learner"}},
 		{"/fragments/timeline", http.StatusOK, []string{`id="timeline"`, ex.ID}},

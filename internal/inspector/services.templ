@@ -1,0 +1,151 @@
+package inspector
+
+// ServicesView is the Services section: how the tool gets an access token,
+// the scopes it may ask for, where each course's services are, and the
+// tokens and calls Greenroom recorded (UI-02).
+templ ServicesView(v Services) {
+	<h1>Services</h1>
+	@toolChoices(v.Tools, "Tools")
+	<p class="muted">How <strong>{ v.Tool }</strong> calls the platform's Assignment and Grade Services and Names and Role Provisioning Services: with an access token from the token endpoint, at the URLs each launch carries. Every token request and call is also in the timeline.</p>
+	<section class="card" aria-labelledby="token-title">
+		<h2 id="token-title">Getting a token</h2>
+		<dl class="facts">
+			<dt>Token URL</dt>
+			<dd><code>{ v.TokenURL }</code></dd>
+			<dt>Request</dt>
+			<dd>A form POST with <code>grant_type=client_credentials</code>, <code>client_assertion_type={ v.AssertionType }</code>, the <code>client_assertion</code>, and the <code>scope</code> you need.</dd>
+			<dt>Client assertion</dt>
+			<dd>A JWT signed with RS256: <code>iss</code> and <code>sub</code> are <code>{ v.ClientID }</code>, <code>aud</code> is the token URL, <code>jti</code> is new each time, and <code>exp</code> is a few minutes after <code>iat</code>.</dd>
+			<dt>Verified with</dt>
+			<dd>
+				if v.Key != "" {
+					{ v.Key }
+				} else {
+					<strong>No key.</strong> The scenario gives { v.Tool } no <code>jwks_url</code> or <code>public_key</code>, so every token request fails.
+				}
+			</dd>
+			<dt>Token lifetime</dt>
+			<dd>{ lifetime(v.Lifetime) }</dd>
+		</dl>
+	</section>
+	<h2>Scopes</h2>
+	if len(v.Scopes) == 0 {
+		<p class="muted">{ v.Tool } has no scopes, so the token endpoint grants it none. Give it <code>scopes</code> in the scenario, such as <code>ags.score</code> or <code>nrps.membership.readonly</code>.</p>
+	} else {
+		<p class="muted">Ask for any of these in <code>scope</code>, separated by spaces. Greenroom grants the ones registered here and leaves out the rest.</p>
+		<table>
+			<thead>
+				<tr><th scope="col">Scope</th><th scope="col">Lets the tool</th></tr>
+			</thead>
+			<tbody>
+				for _, sc := range v.Scopes {
+					<tr>
+						<td class="value">
+							{ sc.URI }
+							if sc.Alias != "" {
+								<div class="muted">{ sc.Alias } in the scenario</div>
+							}
+						</td>
+						<td>{ sc.Allows }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
+	<h2>Endpoints</h2>
+	<p class="muted">Launches into each course carry these URLs. Call the URL a launch gives you rather than building one. A launch from a graded link also carries its line item: post scores to it with <code>/scores</code> added to the path.</p>
+	<table>
+		<thead>
+			<tr><th scope="col">Course</th><th scope="col">Line items (AGS)</th><th scope="col">Roster (NRPS)</th></tr>
+		</thead>
+		<tbody>
+			for _, c := range v.Courses {
+				<tr>
+					<td>{ c.Title }</td>
+					<td class="value">
+						if c.LineItems != "" {
+							{ c.LineItems }
+						} else {
+							<span class="muted">Not sent: needs the lineitem or lineitem.readonly scope.</span>
+						}
+					</td>
+					<td class="value">
+						if c.Memberships != "" {
+							{ c.Memberships }
+						} else {
+							<span class="muted">Not sent: needs the contextmembership.readonly scope.</span>
+						}
+					</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+	@ServicesActivity(v)
+	<p>
+		<a href={ safeURL(servicesSuiteURL(v.Tool)) } hx-get={ servicesSuiteURL(v.Tool) } hx-target="#detail" hx-push-url="true">Run the services checks</a>
+		<span class="muted">to see whether { v.Tool } calls the services as the specifications say.</span>
+	</p>
+	@footer()
+}
+
+// ServicesActivity is the tokens and calls of the Services section. It
+// refetches itself when the event stream reports a change, as the timeline
+// does, so a tool's token requests and calls appear as they happen.
+templ ServicesActivity(v Services) {
+	<div id="services-activity" hx-get={ servicesActivityURL(v.Tool) } hx-trigger="gr:exchange from:body throttle:250ms" hx-swap="outerHTML">
+		<h2>Tokens</h2>
+		if len(v.Tokens) == 0 {
+			<p class="muted">Greenroom has issued { v.Tool } no tokens yet.</p>
+		} else {
+			<table>
+				<thead>
+					<tr><th scope="col">Issued</th><th scope="col">Expires</th><th scope="col">Scopes</th><th scope="col">Calls made</th><th scope="col">Token request</th></tr>
+				</thead>
+				<tbody>
+					for _, tok := range v.Tokens {
+						<tr>
+							<td class="value">{ clock(tok.Issued) }</td>
+							<td class="value">
+								{ clock(tok.Expires) }
+								if tok.Expired {
+									<span class="muted">expired</span>
+								}
+							</td>
+							<td class="value">{ scopeNames(tok.Scopes) }</td>
+							<td>{ itoa(tok.Calls) }</td>
+							<td>
+								if tok.Request != "" {
+									<a href={ safeURL(exchangeURL(tok.Request)) } hx-get={ exchangeURL(tok.Request) } hx-target="#detail" hx-push-url="true">Exchange</a>
+								} else {
+									<span class="muted">No longer in the log</span>
+								}
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+			if v.MoreTokens > 0 {
+				<p class="muted small">And { itoa(v.MoreTokens) } older.</p>
+			}
+		}
+		<h2>Latest calls</h2>
+		if len(v.Calls) == 0 {
+			<p class="muted">No token requests or service calls yet.</p>
+		} else {
+			<table>
+				<thead>
+					<tr><th scope="col">Time</th><th scope="col">Call</th><th scope="col">Result</th></tr>
+				</thead>
+				<tbody>
+					for _, ex := range v.Calls {
+						<tr>
+							<td class="value">{ clock(ex.Started) }</td>
+							<td><a href={ safeURL(exchangeURL(ex.ID)) } hx-get={ exchangeURL(ex.ID) } hx-target="#detail" hx-push-url="true">{ exchangeTitle(ex) }</a></td>
+							<td>@Badge(ex.OK())</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		}
+	</div>
+}

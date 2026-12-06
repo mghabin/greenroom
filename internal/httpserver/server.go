@@ -235,6 +235,8 @@ func (s *Server) routes() {
 	// Inspector (UI-06: every view has a stable URL).
 	m.HandleFunc("GET /{$}", s.handleHome)
 	m.HandleFunc("GET /exchanges/{id}", s.handleExchangePage)
+	m.HandleFunc("GET /services", s.handleServices)
+	m.HandleFunc("GET /fragments/services", s.handleServicesActivity)
 	m.HandleFunc("GET /roster", s.handleRosterIndex)
 	m.HandleFunc("GET /roster/{context}", s.handleRoster)
 	m.HandleFunc("GET /gradebook", s.handleGradebookIndex)

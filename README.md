@@ -31,7 +31,7 @@ Open the inspector at `http://localhost:7357/`. It shows the values to register 
 | URL | What it is |
 |---|---|
 | `/` | The inspector: launch buttons and registration values |
-| `/exchanges/{id}`, `/roster/{course}`, `/keys`, `/scenario` | Inspector views; every view has its own URL to share or bookmark |
+| `/exchanges/{id}`, `/services`, `/tests`, `/gradebook/{course}`, `/roster/{course}`, `/keys`, `/scenario` | Inspector views; every view has its own URL to share or bookmark |
 | `/launch?context=bio-101&user=rivera` | Starts a launch as one person in one course. Every parameter is optional: `tool`, `context`, `user`, `role` (the first member with a context role, such as `Learner`), `link`, `deployment`, and `message_type=LtiDeepLinkingRequest` for a deep linking request |
 | `/.well-known/jwks.json` | Greenroom's public signing keys |
 | `/api/registration`, `/api/exchanges` | The same information as JSON |
@@ -112,6 +112,8 @@ tools:
 ```
 
 Every token request appears in the inspector with each rule Greenroom applied and the assertion decoded, so a refused request says exactly why. Tokens last an hour; `--token-lifetime 30s` shortens them to test how your tool handles expiry.
+
+The inspector's **Services** section puts it together for each tool: what its token request needs, the scopes it may ask for and what each allows, every course's line items and roster URLs, and its tokens and calls as they happen, each token with the calls made with it.
 
 **Grade passback (AGS).** A tool with an `ags.*` scope finds the AGS endpoint claim in every launch: the course's line items URL, and the link's own line item when the link is graded. A link is graded when the scenario gives it a `score_maximum`, as an LMS creates a grade column with an assignment:
 

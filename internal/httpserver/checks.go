@@ -235,14 +235,21 @@ func (s *Server) keepsQuery(tool string, r *http.Request) (events.Check, bool) {
 func (s *Server) serviceCalls(tool string, since uint64) []events.Exchange {
 	var out []events.Exchange
 	for _, ex := range s.log.Since(since) {
-		switch ex.Kind {
-		case kindToken, kindAGS, kindNRPS:
-			if ex.Tool == tool || ex.Tool == "" {
-				out = append(out, ex)
-			}
+		if isServiceCall(ex, tool) {
+			out = append(out, ex)
 		}
 	}
 	return out
+}
+
+// isServiceCall reports whether an exchange is a token request or service
+// call from the tool, or from a caller Greenroom could not tell.
+func isServiceCall(ex events.Exchange, tool string) bool {
+	switch ex.Kind {
+	case kindToken, kindAGS, kindNRPS:
+		return ex.Tool == tool || ex.Tool == ""
+	}
+	return false
 }
 
 // tokenRequests returns the token requests among the calls, then those that

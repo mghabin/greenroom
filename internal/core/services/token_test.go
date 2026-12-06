@@ -280,3 +280,34 @@ func TestMakeRoom(t *testing.T) {
 		t.Errorf("below the limit, nothing goes: %v", m)
 	}
 }
+
+func TestGrants(t *testing.T) {
+	h := newHarness(t)
+	issue := func(request string) {
+		t.Helper()
+		if r := h.s.Issue(context.Background(), request, form(h.sign(t, h.claims(), h.key), scopeScore)); r.Err != nil {
+			t.Fatal(r.Err)
+		}
+	}
+	if got := h.s.Grants("my-tool"); len(got) != 0 {
+		t.Errorf("before any token request: %+v", got)
+	}
+	issue("ex-1")
+	h.advance(time.Minute)
+	issue("ex-2")
+	got := h.s.Grants("my-tool")
+	if len(got) != 2 || got[0].Request != "ex-2" || got[1].Request != "ex-1" ||
+		!got[0].Issued.Equal(start.Add(time.Minute)) || !got[0].Expires.Equal(start.Add(time.Minute+time.Hour)) {
+		t.Errorf("the latest first, with when each was issued and expires: %+v", got)
+	}
+	got[0].Scopes[0] = "changed"
+	if again := h.s.Grants("my-tool"); again[0].Scopes[0] != scopeScore {
+		t.Errorf("a caller changed a grant through its copy: %+v", again[0])
+	}
+	if other := h.s.Grants("keyless"); len(other) != 0 {
+		t.Errorf("another tool's tokens: %+v", other)
+	}
+	if h.s.Lifetime() != time.Hour {
+		t.Errorf("lifetime %v, want an hour", h.s.Lifetime())
+	}
+}

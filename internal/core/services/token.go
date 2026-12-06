@@ -1,6 +1,7 @@
 package services
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -98,11 +99,34 @@ func (s *TokenService) Client(clientID string) (*Client, bool) {
 // Endpoint returns the token endpoint's URL.
 func (s *TokenService) Endpoint() string { return s.cfg.Endpoint }
 
+// Lifetime returns how long an access token works.
+func (s *TokenService) Lifetime() time.Duration { return s.cfg.Lifetime }
+
+// Grants returns copies of the access tokens issued to a tool, the latest
+// first. An expired token stays until the service needs its room.
+func (s *TokenService) Grants(tool string) []Grant {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []Grant
+	for _, g := range s.grants {
+		if g.Client.Tool == tool {
+			c := *g
+			c.Scopes = slices.Clone(g.Scopes)
+			out = append(out, c)
+		}
+	}
+	slices.SortFunc(out, func(a, b Grant) int {
+		return cmp.Or(b.Issued.Compare(a.Issued), strings.Compare(b.Request, a.Request))
+	})
+	return out
+}
+
 // Grant is an access token and what it allows.
 type Grant struct {
 	Token   string
 	Client  *Client
 	Scopes  []string
+	Issued  time.Time
 	Expires time.Time
 	// Request names the token request that issued the grant, as the caller
 	// of Issue did, so that the calls made with the token lead back to it.
@@ -270,7 +294,7 @@ func (s *TokenService) Issue(ctx context.Context, request string, form url.Value
 		return fail(http.StatusBadRequest, "invalid_scope", "None of the requested scopes is registered for this tool.")
 	}
 
-	grant := &Grant{Token: s.cfg.NewToken(), Client: r.Client, Scopes: granted, Expires: now.Add(s.cfg.Lifetime), Request: request}
+	grant := &Grant{Token: s.cfg.NewToken(), Client: r.Client, Scopes: granted, Issued: now, Expires: now.Add(s.cfg.Lifetime), Request: request}
 	s.remember(grant, claims.Iss, claims.Jti, exp, now)
 	r.Grant = grant
 	r.Response = &TokenResponse{

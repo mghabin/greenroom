@@ -165,34 +165,11 @@ func (s *Server) lastRun() *inspector.TestRun {
 	return runView(s.tests.run)
 }
 
-// toolChoices lists the scenario's tools to pick from, when it has several.
-func (s *Server) toolChoices(selected *scenario.Tool, href func(name string) string) []inspector.Choice {
-	if len(s.sc.Tools) < 2 {
-		return nil
-	}
-	out := make([]inspector.Choice, 0, len(s.sc.Tools))
-	for _, t := range s.sc.Tools {
-		out = append(out, inspector.Choice{Name: t.Name, Href: href(t.Name), Selected: t.Name == selected.Name})
-	}
-	return out
-}
-
-// inspectorTool is the tool a Tests request names in ?tool= or its form, or
-// the scenario's first. It is nil for a name the scenario lacks.
-func (s *Server) inspectorTool(name string) *scenario.Tool {
-	if name == "" {
-		return &s.sc.Tools[0]
-	}
-	t, _ := s.sc.Tool(name)
-	return t
-}
-
 // handleTests is the Tests section: GET /tests?tool=name (UI-02).
 func (s *Server) handleTests(w http.ResponseWriter, r *http.Request) {
 	tool := s.inspectorTool(r.URL.Query().Get("tool"))
 	if tool == nil {
-		s.page(w, r, http.StatusNotFound, inspector.SectionTests, "Not found",
-			inspector.NotFound("The scenario has no tool named "+r.URL.Query().Get("tool")+"."))
+		s.noSuchTool(w, r, inspector.SectionTests)
 		return
 	}
 	s.page(w, r, http.StatusOK, inspector.SectionTests, "Tests", inspector.TestsView(s.testsView(tool)))
