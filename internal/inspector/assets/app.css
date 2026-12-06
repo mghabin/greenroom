@@ -112,7 +112,8 @@ td form.run { margin: 0; }
 .step.fail { border-left-color: var(--fail); }
 .step header { display: flex; flex-wrap: wrap; gap: .6rem; align-items: baseline; }
 .step header strong { font-size: 1rem; }
-details > summary { cursor: pointer; color: var(--muted); }
+/* A disclosure toggle is a target: at least 24 px tall (WCAG 2.2, 2.5.8). */
+details > summary { cursor: pointer; color: var(--muted); min-height: 24px; padding: .1rem 0; }
 .notes { margin: .25rem 0 0; padding-left: 1.1rem; font-size: .85rem; }
 
 /* Standalone pages: launch errors and auto-submitting forms. */
