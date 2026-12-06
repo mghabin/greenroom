@@ -60,6 +60,8 @@ var flaws = map[string][]testtool.Flaw{
 	"CORE-02": {testtool.InstructorsOnly},
 	"CORE-03": {testtool.RequireOptionalClaims},
 	"CORE-04": {testtool.RejectUnknownClaims},
+	"CORE-05": {testtool.DropDeepLinkingData},
+	"CORE-06": {testtool.UnnamedKey},
 	"SEC-01":  {testtool.TrustUnknownKeys},
 	"SEC-02":  {testtool.AllowAlgNone},
 	"SEC-03":  {testtool.AlgFromHeader},

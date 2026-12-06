@@ -1,9 +1,7 @@
 package httpserver_test
 
 import (
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,11 +21,7 @@ import (
 // manage line items, post scores and read results; t2 may only post scores.
 func startAGS(t *testing.T) (*httpserver.Server, string) {
 	t.Helper()
-	der, err := x509.MarshalPKIXPublicKey(&toolKey(t).Private.PublicKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	public := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+	public := toolPublicKey(t)
 	pts := httptest.NewUnstartedServer(nil)
 	platform := "http://" + pts.Listener.Addr().String()
 	tool := func(name string, scopes ...string) scenario.Tool {

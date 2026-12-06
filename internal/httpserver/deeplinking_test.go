@@ -13,8 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mghabin/greenroom/internal/core/checks"
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/launch"
+	"github.com/mghabin/greenroom/internal/core/lti"
 	"github.com/mghabin/greenroom/internal/core/scenario"
 	"github.com/mghabin/greenroom/internal/core/services"
 	"github.com/mghabin/greenroom/internal/httpserver"
@@ -71,7 +73,7 @@ func TestDeepLinking(t *testing.T) {
 		t.Fatalf("return page: status %d:\n%s", resp.StatusCode, page)
 	}
 	ex := e.onlyExchange(t)
-	if ex.Kind != services.MessageDeepLinkingRequest || ex.Title != "Kim Teacher adds content in Course Two (t1)" || !ex.OK() {
+	if ex.Kind != lti.MessageDeepLinkingRequest || ex.Title != "Kim Teacher adds content in Course Two (t1)" || !ex.OK() {
 		t.Errorf("exchange: %s %q, ok %v", ex.Kind, ex.Title, ex.OK())
 	}
 
@@ -217,7 +219,7 @@ func TestDeepLinkingChoices(t *testing.T) {
 		other.Name, other.ClientID = "t2", "client-2"
 		sc.Tools = append(sc.Tools, other)
 	}})
-	res, err := two.srv.RunLaunch(context.Background(), httpserver.LaunchRequest{MessageType: services.MessageDeepLinkingRequest, Context: "c2", User: "teacher"})
+	res, err := two.srv.RunLaunch(context.Background(), httpserver.LaunchRequest{MessageType: lti.MessageDeepLinkingRequest, Context: "c2", User: "teacher"})
 	if err != nil || res.DeepLinking == nil || len(res.DeepLinking.Added) != 2 {
 		t.Fatalf("deep linking in a scenario with two tools: %v %+v", err, res)
 	}
@@ -255,7 +257,7 @@ func TestDeepLinkingChoices(t *testing.T) {
 
 func TestHeadlessDeepLinking(t *testing.T) {
 	ctx := context.Background()
-	req := httpserver.LaunchRequest{MessageType: services.MessageDeepLinkingRequest, Context: "c2", User: "teacher"}
+	req := httpserver.LaunchRequest{MessageType: lti.MessageDeepLinkingRequest, Context: "c2", User: "teacher"}
 
 	e := startDeepLinking(t, nil)
 	res, err := e.srv.RunLaunch(ctx, req)
@@ -313,7 +315,7 @@ func TestInspectorDeepLinking(t *testing.T) {
 	}
 
 	// Run headless, as the inspector's button does: the exchange shows the response.
-	form := url.Values{"context": {"c2"}, "user": {"teacher"}, "message_type": {services.MessageDeepLinkingRequest}}
+	form := url.Values{"context": {"c2"}, "user": {"teacher"}, "message_type": {lti.MessageDeepLinkingRequest}}
 	req, err := http.NewRequest(http.MethodPost, e.platform+"/launches/run", strings.NewReader(form.Encode()))
 	if err != nil {
 		t.Fatal(err)
@@ -335,5 +337,60 @@ func TestInspectorDeepLinking(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("home after deep linking lacks %q", want)
 		}
+	}
+}
+
+// runOn runs checks against the test tool through a server's check launcher.
+func runOn(t *testing.T, srv *httpserver.Server, ids ...string) *checks.Report {
+	t.Helper()
+	p, err := checks.Select(checks.Selection{Checks: ids})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return (&checks.Runner{Launcher: srv.CheckLauncher(), Tool: "t1"}).Run(context.Background(), p)
+}
+
+// outcome lists each result's check and status.
+func outcome(rep *checks.Report) string {
+	var parts []string
+	for _, r := range rep.Results {
+		parts = append(parts, r.ID+" "+string(r.Status))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// CORE-05 and CORE-06 when they cannot judge, and when the tool signs with
+// a key it does not publish; TestEachFlawFailsExactlyItsCheck covers the rest.
+func TestDeepLinkingChecks(t *testing.T) {
+	// A tool that shows a content picker cannot be judged headless: skipped, which does not fail the run.
+	picker := startDeepLinking(t, func(c *testtool.Config) { c.PickManually = true })
+	if rep := runOn(t, picker.srv, "CORE-05", "CORE-06"); outcome(rep) != "CORE-05 skipped, CORE-06 skipped" ||
+		!strings.Contains(rep.Results[0].Reason, "does not pick content") || !rep.OK() {
+		t.Errorf("a tool with a picker: %s: %s", outcome(rep), rep.Results[0].Reason)
+	}
+	if rep := runOn(t, start(t, "post").srv, "CORE-05", "CORE-06"); outcome(rep) != "CORE-05 skipped, CORE-06 skipped" ||
+		!strings.Contains(rep.Results[0].Reason, "t1 has no deep_linking_url") {
+		t.Errorf("a tool without deep linking: %s: %s", outcome(rep), rep.Results[0].Reason)
+	}
+	inline := startEnv(t, envOpts{loginMethod: "post", tool: func(c *testtool.Config) { c.Key = toolKey(t) }, scenario: func(sc *scenario.Scenario) {
+		deepLinkingTool(sc)
+		sc.Tools[0].JWKSURL, sc.Tools[0].PublicKey = "", toolPublicKey(t)
+	}})
+	if rep := runOn(t, inline.srv, "CORE-05", "CORE-06"); outcome(rep) != "CORE-05 passed, CORE-06 skipped" ||
+		!strings.Contains(rep.Results[1].Reason, "no jwks_url") {
+		t.Errorf("a key given inline: %s: %s", outcome(rep), rep.Results[1].Reason)
+	}
+
+	// The key set at jwks_url lacks the key the tool signs with: both fail,
+	// and the exchange shows the key set's audit.
+	wrong := startHeadless(t, headlessOpts{ownJWKS: true}) // Greenroom's own key set
+	rep := runChecks(t, wrong, checks.Selection{Checks: []string{"CORE-05", "CORE-06"}})
+	if outcome(rep) != "CORE-05 failed, CORE-06 failed" || !strings.Contains(rep.Results[0].Reason, "signature is signed by the tool's key") ||
+		!strings.Contains(rep.Results[1].Reason, "kid names exactly one key in the key set") {
+		t.Fatalf("%s: %s / %s", outcome(rep), rep.Results[0].Reason, rep.Results[1].Reason)
+	}
+	ex, ok := wrong.srv.Exchange(rep.Results[1].Attempts[0].Exchange)
+	if !ok || ex.Steps[len(ex.Steps)-1].Name != "Key set" || ex.Steps[len(ex.Steps)-1].OK || ex.OK() {
+		t.Errorf("the key set's audit is not in the exchange: %+v", ex.Steps)
 	}
 }

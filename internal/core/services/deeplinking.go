@@ -13,17 +13,12 @@ import (
 
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/jws"
+	"github.com/mghabin/greenroom/internal/core/lti"
 )
 
-// LTI message types, and the deep linking claims and content item types
-// (LTI Deep Linking 2.0).
+// The deep linking claims and content item types (LTI Deep Linking 2.0).
 const (
-	MessageResourceLinkRequest = "LtiResourceLinkRequest"
-	MessageDeepLinkingRequest  = "LtiDeepLinkingRequest"
-	MessageDeepLinkingResponse = "LtiDeepLinkingResponse"
-
-	dlClaimPrefix            = "https://purl.imsglobal.org/spec/lti-dl/claim/"
-	ClaimDeepLinkingSettings = dlClaimPrefix + "deep_linking_settings"
+	ClaimDeepLinkingSettings = lti.DeepLinkingPrefix + "deep_linking_settings"
 
 	ItemResourceLink = "ltiResourceLink"
 	ItemLink         = "link"
@@ -169,8 +164,8 @@ func ValidateDeepLinkingResponse(ctx context.Context, compact string, ex DeepLin
 		"Give the response a nonce of its own: a new random value."))
 	add(rule("deployment_id", "is the request's", cl.Deployment, ex.Deployment, cl.Deployment == ex.Deployment,
 		"Copy deployment_id from the deep linking request."))
-	add(rule("message_type", "is "+MessageDeepLinkingResponse, cl.MessageType, MessageDeepLinkingResponse, cl.MessageType == MessageDeepLinkingResponse,
-		"Set message_type to "+MessageDeepLinkingResponse+"."))
+	add(rule("message_type", "is "+lti.MessageDeepLinkingResponse, cl.MessageType, lti.MessageDeepLinkingResponse, cl.MessageType == lti.MessageDeepLinkingResponse,
+		"Set message_type to "+lti.MessageDeepLinkingResponse+"."))
 	add(rule("version", "is 1.3.0", cl.Version, "1.3.0", cl.Version == "1.3.0", "Set version to 1.3.0."))
 	if ex.Settings.Data != "" {
 		echoed := ""
