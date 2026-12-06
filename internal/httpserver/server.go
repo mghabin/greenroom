@@ -288,6 +288,7 @@ func (s *Server) routes() {
 	// State-changing inspector actions accept only same-origin requests.
 	m.Handle("POST /launches/run", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleRunFromInspector)))
 	m.HandleFunc("GET /tests", s.handleTests)
+	m.HandleFunc("GET /tests/report", s.handleTestsReport)
 	m.HandleFunc("GET /tests/{id}", s.handleTestCheck)
 	m.HandleFunc("GET /fragments/tests", s.handleTestsFragment)
 	m.Handle("POST /tests/run", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleRunTests)))

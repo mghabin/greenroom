@@ -25,6 +25,7 @@ type testFlags struct {
 	sel      checks.Selection
 	strict   bool
 	junit    string
+	html     string
 	github   bool
 	wait     time.Duration
 }
@@ -48,6 +49,9 @@ run was interrupted.`,
   # The security suite, with a JUnit report for CI
   greenroom test --scenario greenroom.yaml --suite security --junit greenroom.xml
 
+  # One HTML file to attach to a bug report
+  greenroom test --scenario greenroom.yaml --html greenroom-report.html
+
   # One check, typed loosely, against your tool on the demo platform
   greenroom test --check sec10 --tool-login-url http://localhost:3000/login --tool-launch-url http://localhost:3000/launch
 
@@ -64,6 +68,7 @@ run was interrupted.`,
 	fs.StringSliceVar(&f.sel.Skip, "skip", nil, "leave these checks out")
 	fs.BoolVar(&f.strict, "strict", false, "fail the run on warnings too")
 	fs.StringVar(&f.junit, "junit", "", "also write a JUnit XML report to this file")
+	fs.StringVar(&f.html, "html", "", "also write a self-contained HTML report to this file, with every message of each check that did not pass")
 	fs.BoolVar(&f.github, "github", os.Getenv("GITHUB_ACTIONS") == "true",
 		"annotate the GitHub Actions run and write its job summary (on by default in GitHub Actions)")
 	fs.DurationVar(&f.wait, "wait", 0, "wait up to this long, such as 30s, for the tool to accept connections before the first check")
@@ -133,6 +138,11 @@ func runChecks(ctx context.Context, a *app, f *testFlags) error {
 	if f.junit != "" {
 		if err := writeReport(f.junit, false, func(w io.Writer) error { return report.WriteJUnit(w, about, rep) }); err != nil {
 			problems = append(problems, fmt.Sprintf("cannot write %s: %v", f.junit, err))
+		}
+	}
+	if f.html != "" {
+		if err := writeReport(f.html, false, func(w io.Writer) error { return p.srv.WriteHTMLReport(w, rep) }); err != nil {
+			problems = append(problems, fmt.Sprintf("cannot write %s: %v", f.html, err))
 		}
 	}
 	if f.github {

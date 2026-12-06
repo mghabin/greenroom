@@ -120,11 +120,15 @@ details > summary { cursor: pointer; color: var(--muted); min-height: 24px; padd
 
 /* Standalone pages: launch errors and auto-submitting forms. */
 .page { max-width: 42rem; margin: 2rem auto; padding: 0 1.25rem; }
+.page.report { max-width: 64rem; }
 
 /* Keyboard (UI-05): the timeline's search and filter, the shortcuts and the
    command palette. The controls start hidden; app.js shows them. */
 kbd { display: inline-block; font: 600 11px/1.4 var(--mono); padding: 0 .3rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--card); color: var(--fg); }
 button.quiet { font-size: .78rem; min-height: 24px; padding: .1rem .5rem; }
+/* Copy buttons need app.js, which marks the page with the class js. */
+button.copy { display: none; margin-left: .5rem; }
+.js button.copy { display: inline-flex; }
 button.quiet kbd { font-size: 10px; }
 button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 button[aria-pressed="true"] kbd { background: transparent; color: inherit; border-color: currentColor; }

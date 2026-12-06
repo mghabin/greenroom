@@ -46,6 +46,9 @@ func TestTestsSection(t *testing.T) {
 		!strings.Contains(page, `aria-current="page">Tests</a>`) || strings.Contains(page, "every 700ms") {
 		t.Fatalf("before any run:\n%s", page)
 	}
+	if resp, _ := get(t, e.platform+"/tests/report?tool=t1", nil); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("a report before any run: %d, want 404", resp.StatusCode)
+	}
 	if resp, _ := post(map[string]string{"Sec-Fetch-Site": "cross-site"}, url.Values{"tool": {"t1"}}); resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("a cross-site POST: %d, want 403", resp.StatusCode)
 	}
@@ -74,6 +77,18 @@ func TestTestsSection(t *testing.T) {
 	page = wait()
 	if !strings.Contains(page, "✓ Passed</span> Last run at ") || strings.Contains(page, "Not run yet") || strings.Contains(page, "✗") {
 		t.Fatalf("after every check:\n%s", page)
+	}
+
+	// The run as one self-contained HTML file to download (UI-07).
+	resp, report := get(t, e.platform+"/tests/report?tool=t1", nil)
+	if !strings.Contains(page, `href="/tests/report?tool=t1" download`) || resp.StatusCode != http.StatusOK ||
+		!strings.HasPrefix(resp.Header.Get("Content-Disposition"), `attachment; filename="greenroom-t1-`) ||
+		!strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src 'none'") {
+		t.Errorf("the report: %d %q %q", resp.StatusCode, resp.Header.Get("Content-Disposition"), resp.Header.Get("Content-Security-Policy"))
+	}
+	if !strings.Contains(report, "<h1>Checks against t1</h1>") || !strings.Contains(report, "<style>") || strings.Contains(report, "<script") ||
+		strings.Contains(report, `href="/`) || !strings.Contains(report, "SEC-10") {
+		t.Errorf("the report is not self-contained or lacks the run:\n%s", report)
 	}
 
 	// One check's page, and the home page's last run.

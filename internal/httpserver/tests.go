@@ -135,16 +135,22 @@ func (s *Server) checkView(c *checks.Check, tool string, run *testRun) inspector
 	if !ok {
 		return v
 	}
-	r := lr.res
-	v.Status, v.Reason, v.At = string(r.Status), r.Reason, lr.at
-	v.Blocks, v.Expected, v.Baseline = r.Blocks(false), r.Expected(), report.BaselineNote(r)
+	withResult(&v, lr.res, false)
+	v.At = lr.at
+	return v
+}
+
+// withResult fills in a check's view with a result, as a run with or
+// without --strict counts it.
+func withResult(v *inspector.TestCheck, r checks.Result, strict bool) {
+	v.Status, v.Reason = string(r.Status), r.Reason
+	v.Blocks, v.Expected, v.Baseline = r.Blocks(strict), r.Expected(), report.BaselineNote(r)
 	v.Warning = (r.Status == checks.Failed || r.Status == checks.Inconclusive) && !v.Blocks && !v.Expected
 	for _, a := range r.Attempts {
 		if a.Exchange != "" {
 			v.Exchanges = append(v.Exchanges, a.Exchange)
 		}
 	}
-	return v
 }
 
 // runView is a run as the inspector shows it. Call it with s.tests.mu held.
