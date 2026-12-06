@@ -1,0 +1,30 @@
+# The scenario CI uses to test the GitHub Action (action.yml): two copies of
+# samples/broken-tool on this machine, one with its flaws switched off.
+platform:
+  name: Greenroom Action test
+
+tools:
+  - name: strict-tool
+    client_id: strict-tool
+    login_url: http://localhost:3000/login
+    target_link_uri: http://localhost:3000/launch
+    deployments: [dep-1]
+  - name: broken-tool
+    client_id: broken-tool
+    login_url: http://localhost:3001/login
+    target_link_uri: http://localhost:3001/launch
+    deployments: [dep-1]
+
+contexts:
+  - id: bio-101
+    title: Introduction to Biology
+    links:
+      - { id: bio-101-cells, title: "Week 1: Cells" }
+
+users:
+  - { id: rivera, name: Dana Rivera }
+  - { id: noor, name: Noor Haddad }
+
+memberships:
+  - { context: bio-101, user: rivera, roles: [Instructor] }
+  - { context: bio-101, user: noor, roles: [Learner] }

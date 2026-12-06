@@ -135,7 +135,22 @@ Each check shows as it finishes; then each one that did not pass is explained. A
 
 `greenroom doctor` makes one valid launch and says what stands in the way, and what to fix first: a login URL that does not answer, an untrusted certificate, an authentication request with an unregistered redirect URI, a tool that rejects a valid launch (and the cookie that stayed behind), a clock that disagrees with Greenroom's, or a key set that cannot be read.
 
-In CI, `--junit FILE` writes JUnit XML and `--json` prints the whole run as JSON. In GitHub Actions, each check that did not pass becomes an annotation and the run gets a job summary (`--github=false` turns that off). `--strict` makes warnings fail the run.
+In CI, `--junit FILE` writes JUnit XML and `--json` prints the whole run as JSON. In GitHub Actions, each check that did not pass becomes an annotation and the run gets a job summary (`--github=false` turns that off). `--strict` makes warnings fail the run, and `--wait 60s` gives a tool that is still starting a minute to accept connections.
+
+## GitHub Action
+
+The action runs the checks against a tool that an earlier step started:
+
+```yaml
+- run: npm start > tool.log 2>&1 &   # start your tool; send its output to a file
+- uses: mghabin/greenroom@v0
+  with:
+    scenario: greenroom.yaml
+    suite: core,security
+    junit: greenroom.xml
+```
+
+It waits up to a minute for the tool, then fails the step if a check fails, with an annotation for each one and a job summary. Its inputs are `scenario`, `tool`, `suite`, `check`, `skip`, `strict`, `junit`, `wait`, `working-directory`, and `args` for anything else `greenroom test` takes. It runs on Linux, macOS and Windows runners. Until the first release, it builds Greenroom from source with the runner's Go (1.21 or later fetches the version Greenroom needs), and sets Go up only on runners without it.
 
 ## Use it from an AI coding agent
 
