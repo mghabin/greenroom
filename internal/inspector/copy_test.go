@@ -36,7 +36,7 @@ func TestCurlCommand(t *testing.T) {
 			"curl -X PUT 'http://localhost:7357/ags/c1/lineitems/1?x=1' \\\n  -H 'Authorization: Bearer abcdefghijkl…stuvwxyz' \\\n  -H 'Content-Type: application/json' \\\n  --data-raw '{}'",
 		},
 		"empty POST": {events.Message{Method: "POST", URL: "http://localhost:3000/x"}, "curl -X POST 'http://localhost:3000/x'"},
-		"a response":  {events.Message{Status: 200, Body: "ok"}, ""},
+		"a response": {events.Message{Status: 200, Body: "ok"}, ""},
 	} {
 		if got := curlCommand(c.m, tok); got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", name, got, c.want)
