@@ -487,6 +487,9 @@ func (s *Server) launchClaims(now time.Time, nonce string, pl pendingLaunch) map
 	if len(t.Custom) > 0 {
 		claims[claimPrefix+"custom"] = t.Custom
 	}
+	if ep := s.agsEndpoint(t, c, pl.link); ep != nil {
+		claims[agsClaim] = ep
+	}
 	return claims
 }
 

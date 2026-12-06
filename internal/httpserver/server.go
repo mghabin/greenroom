@@ -90,6 +90,7 @@ type Server struct {
 	log    *events.Log
 	mux    *http.ServeMux
 	tokens *services.TokenService
+	grades *services.Gradebook
 
 	// origins are the only places headless launches may send requests (SAFE-03).
 	origins map[string]bool
@@ -141,6 +142,7 @@ func New(cfg Config, key *keys.Key) (*Server, error) {
 		return nil, err
 	}
 	s.tokens = tokens
+	s.grades = services.NewGradebook(s.sc, s.cfg.Issuer+agsPath)
 	s.routes()
 	return s, nil
 }
@@ -196,6 +198,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /auth", s.handleAuth)
 	m.HandleFunc("POST /auth", s.handleAuth) // the tool's form post: cross-site by design
 	m.HandleFunc("POST "+tokenPath, s.handleToken)
+	s.agsRoutes(m)
 	// JSON API.
 	m.HandleFunc("GET /api/registration", s.handleRegistration)
 	m.HandleFunc("GET /api/exchanges", s.handleExchanges)

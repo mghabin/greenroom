@@ -144,6 +144,9 @@ func (s *Scenario) problems() []Problem {
 		for j, l := range ctx.Links {
 			lp := fmt.Sprintf("%s.links[%d]", p, j)
 			c.id(lp+".id", l.ID, "link")
+			if l.ScoreMaximum < 0 {
+				c.add(lp+".score_maximum", "Use a number above 0, such as 10, or leave it out for a link with no grade.", "score_maximum must be above 0")
+			}
 			if links[l.ID] && l.ID != "" {
 				c.add(lp+".id", "Give each link in a context a different ID.", "link %q is defined twice", l.ID)
 			}
