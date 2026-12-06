@@ -89,8 +89,10 @@ type Registration struct {
 type Server struct {
 	cfg Config
 	sc  *scenario.Scenario
-	// key returns the signing key, waiting while it is made (NewKeyPending).
-	key    func() (*keys.Key, error)
+	// ring holds the signing keys: the one that signs, and those a rotation
+	// replaced, published until they retire (KEY-02). Its first key may still
+	// be in the making (NewKeyPending).
+	ring   *keys.Ring
 	log    *events.Log
 	mux    *http.ServeMux
 	tokens *services.TokenService
@@ -168,7 +170,7 @@ func newServer(cfg Config, key func() (*keys.Key, error)) (*Server, error) {
 	s := &Server{
 		cfg:      cfg,
 		sc:       cfg.Scenario,
-		key:      key,
+		ring:     keys.NewRing(key),
 		log:      events.NewLog(maxExchanges),
 		pending:  make(map[string]pendingLaunch),
 		awaiting: make(map[string]awaitedResponse),
@@ -270,6 +272,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/exchanges/{id}", s.handleExchange)
 	m.HandleFunc("GET /api/events", s.handleEvents)
 	m.HandleFunc("POST /api/launches", s.handleRunLaunch)
+	m.HandleFunc("POST /api/keys/rotate", s.handleRotateAPI)
 	// Inspector (UI-06: every view has a stable URL).
 	m.HandleFunc("GET /{$}", s.handleHome)
 	m.HandleFunc("GET /exchanges/{id}", s.handleExchangePage)
@@ -288,6 +291,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /tests/{id}", s.handleTestCheck)
 	m.HandleFunc("GET /fragments/tests", s.handleTestsFragment)
 	m.Handle("POST /tests/run", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleRunTests)))
+	m.Handle("POST /keys/rotate", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleRotateFromInspector)))
 	m.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(inspector.Assets())))
 	s.mux = m
 }
@@ -297,13 +301,15 @@ func handleHealth(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte("ok\n"))
 }
 
+// handleJWKS publishes the key that signs and those retiring after a
+// rotation (KEY-01, KEY-02).
 func (s *Server) handleJWKS(w http.ResponseWriter, _ *http.Request) {
-	key, err := s.key()
+	set, err := s.keySet()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Greenroom could not make its signing key: " + err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, keys.Set{Keys: []keys.JWK{key.Public()}})
+	writeJSON(w, http.StatusOK, set)
 }
 
 func (s *Server) handleRegistration(w http.ResponseWriter, _ *http.Request) {

@@ -558,7 +558,7 @@ func (s *Server) launchClaims(now time.Time, nonce string, pl pendingLaunch) map
 		"azp":   t.ClientID,
 		"sub":   u.ID,
 		"iat":   now.Unix(),
-		"exp":   now.Add(5 * time.Minute).Unix(),
+		"exp":   now.Add(idTokenLifetime).Unix(),
 		"nonce": nonce,
 
 		claimPrefix + "message_type":    pl.messageType,
