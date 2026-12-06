@@ -2,7 +2,7 @@
 
 **A mock LMS for testing LTI® 1.3 tools.** Run it on your machine, point your tool at it, and launch. Greenroom shows every step of the exchange and tells you exactly which rule failed and how to fix it.
 
-> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end. Services (AGS, NRPS, deep linking), the MCP server and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
+> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end. The MCP server works for launches and checks. Services (AGS, NRPS, deep linking) and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
 
 ## Why
 
@@ -11,7 +11,7 @@ Testing an LTI tool today means a hosted test site, a tunnel, and a real LMS you
 - **Fast feedback.** One command, no accounts, no tunnel, nothing to deploy.
 - **Clear failures.** When your tool sends a bad authentication request, Greenroom names the parameter, what it got, what it expected and how to fix it.
 - **Security checks in CI.** Replayed nonces, `alg: none`, wrong audiences, unknown deployments: the attacks your tool must reject, as a test suite with permanent IDs.
-- **Built for coding agents** *(coming in v0.1)*. An MCP server lets an AI coding agent launch your tool, read the exchange and run the checks, using synthetic data only.
+- **Built for coding agents.** An MCP server lets an AI coding agent launch your tool, read the exchange and run the checks, using synthetic data only.
 
 ## Quick start
 
@@ -136,6 +136,16 @@ Each check shows as it finishes; then each one that did not pass is explained. A
 `greenroom doctor` makes one valid launch and says what stands in the way, and what to fix first: a login URL that does not answer, an untrusted certificate, an authentication request with an unregistered redirect URI, a tool that rejects a valid launch (and the cookie that stayed behind), a clock that disagrees with Greenroom's, or a key set that cannot be read.
 
 In CI, `--junit FILE` writes JUnit XML and `--json` prints the whole run as JSON. In GitHub Actions, each check that did not pass becomes an annotation and the run gets a job summary (`--github=false` turns that off). `--strict` makes warnings fail the run.
+
+## Use it from an AI coding agent
+
+`greenroom mcp` serves the [Model Context Protocol](https://modelcontextprotocol.io), so that a coding agent can launch your tool, read every exchange, run the checks and fix what fails, in a loop. Add it to your agent's MCP servers, for example in VS Code's `.vscode/mcp.json`:
+
+```json
+{ "servers": { "greenroom": { "command": "greenroom", "args": ["mcp", "--scenario", "greenroom.yaml"] } } }
+```
+
+The tools are `get_registration`, `launch`, `list_exchanges`, `get_exchange`, `run_checks` and `explain_check`; `view_gradebook` arrives with grade passback. Every result is JSON with a one-line `summary`, the `data`, and the calls worth making `next`. The agent can reach only Greenroom and the tools in your scenario. `--transport http` serves on a loopback address instead of standard input and output.
 
 ## Command line
 
