@@ -30,6 +30,7 @@ What the first release, 0.1.0, will hold.
   - broken and forged launches it must reject;
   - what it sends to the services.
 - Reports for people, JSON, JUnit and GitHub annotations. `greenroom explain` describes each check.
+- A scenario's `baseline` lists the checks a tool is expected to fail for now, each with a reason and a date, so a project can adopt Greenroom one fix at a time. An entry past its date fails the run.
 - `greenroom doctor` judges the setup between Greenroom and a tool.
 
 ### Services

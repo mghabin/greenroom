@@ -76,6 +76,8 @@ options:
   suite: [core, security]
 ```
 
+A scenario's `baseline` lists the checks your tool is expected to fail for now; [Run the checks](#run-the-checks) shows how.
+
 ## Launch without a browser
 
 Greenroom has its own headless browser for scripts and CI. It follows redirects, submits auto-posting forms and keeps cookies by the rules current browsers use, SameSite included, then decides whether your tool **accepted**, **rejected** or gave an **inconclusive** answer to the launch. It runs no JavaScript, so a tool whose login page moves on only in script, as ltijs 7's does, needs a browser tab; the launch says when that happened.
@@ -190,6 +192,18 @@ Greenroom 0.1.0 · scenario greenroom.yaml · tool my-tool (http://localhost:300
 ```
 
 The inspector's **Tests** section runs the same checks, every check, a suite or one at a time, and keeps each check's latest result with links to its launches. On the command line, each check shows as it finishes; then each one that did not pass is explained, and checks skipped for a reason, such as a scenario without actions, are listed under that reason, once. A security check counts only if the valid launch, CORE-01, passed in the same run, so a tool that rejects everything cannot pass the security suite. Every check is described in the [check reference](docs/reference/checks.md), generated from the catalogue the runner uses.
+
+To adopt Greenroom one fix at a time, list the checks your tool fails for now in the scenario's `baseline`, each with a reason and the last day you expect it to fail:
+
+```yaml
+baseline:
+  - check: SEC-10
+    reason: The nonce store ships with the March release.
+    until: 2027-03-31
+  - { check: SEC-12, tool: my-tool, reason: Deployment IDs come with multi-tenancy., until: 2027-06-30 }
+```
+
+A failure an entry expects shows as `~` and does not fail the run. When the entry's day has ended, in UTC, the entry fails the run whenever its check runs, until you fix the check and remove the entry, or renew it with a new reason and date. A check that passes despite its entry is reported, so the entry can go. An entry never excuses a check that could not run. `tool` limits an entry to one tool. With `--clock`, dates are read against the frozen clock, so a run comes out the same every time.
 
 `greenroom doctor` makes one valid launch and says what stands in the way, and what to fix first: a login URL that does not answer, an untrusted certificate, an authentication request with an unregistered redirect URI, a tool that rejects a valid launch (and the cookie that stayed behind), a clock that disagrees with Greenroom's, or a key set that cannot be read.
 
