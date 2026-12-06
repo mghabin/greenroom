@@ -1,12 +1,14 @@
 package inspector
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
 
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/jws"
+	"github.com/mghabin/greenroom/internal/core/lti"
 )
 
 // curlHeadersLeftOut are headers curl sets itself, or that describe the
@@ -79,6 +81,47 @@ func curlCommand(m events.Message, token *events.Token) string {
 		parts = append(parts, "--data-raw "+shellQuote(m.Body))
 	}
 	return strings.Join(parts, " \\\n  ")
+}
+
+// replayURL is where the inspector replays an exchange's launch (UI-08).
+func replayURL(id string) string { return "/exchanges/" + url.PathEscape(id) + "/replay" }
+
+// replayClaims is a launch's ID token claims as pretty JSON, to edit for a
+// replay; "" for an exchange that is not a launch with an ID token.
+func replayClaims(e events.Exchange) string {
+	if e.Kind != lti.MessageResourceLinkRequest && e.Kind != lti.MessageDeepLinkingRequest {
+		return ""
+	}
+	var claims map[string]any
+	for _, st := range e.Steps {
+		if st.Name == "ID token" && st.Token != nil {
+			claims = st.Token.Claims
+		}
+	}
+	if claims == nil {
+		return ""
+	}
+	// As typed, not escaped for HTML: the page escapes the box's text, and
+	// a URL with & in it stays readable.
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(claims); err != nil {
+		return ""
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// launchCheck is the check that built a launch, if one did.
+func launchCheck(e events.Exchange) string {
+	for _, st := range e.Steps {
+		if l, ok := st.Data["launch"].(map[string]any); ok {
+			check, _ := l["check"].(string)
+			return check
+		}
+	}
+	return ""
 }
 
 // shellQuote quotes s for a POSIX shell: in single quotes, each single quote

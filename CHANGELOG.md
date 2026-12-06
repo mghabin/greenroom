@@ -45,6 +45,7 @@ What the first release, 0.1.0, will hold.
 
 - Every exchange appears live in a timeline: each step's checks, the HTTP messages, and the ID token decoded and explained.
 - Copy a request as curl or a token; download an exchange as JSON, or a run as one self-contained HTML report for a bug report (also `greenroom test --html` and the Action's `html` input).
+- Replay a launch with its claims edited, signed by Greenroom, headless or in a tab. `POST /api/launches` and the MCP tool `launch` take `claims` to set or leave out.
 - Sections for Launches, Services, Tests, Gradebook, Roster, Keys and Scenario, with a stable URL for every view.
 - Keyboard first:
   - `j` and `k` move, `Enter` opens;

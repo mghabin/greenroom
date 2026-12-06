@@ -230,3 +230,22 @@ test("the inspector is interactive within 300 ms of a first load", async ({ page
   expect(interactive).toBeGreaterThan(0);
   expect(interactive).toBeLessThanOrEqual(300);
 });
+
+// UI-08: change a claim of a launch and send it again, signed by Greenroom.
+// Last, as it adds a launch that the search above would also find.
+test("a launch replays with an edited claim, signed by Greenroom", async ({ page }) => {
+  const exchanges = await (await page.request.get("/api/exchanges")).json();
+  const first = exchanges.find((e: { kind: string }) => e.kind === "LtiResourceLinkRequest");
+  expect(first).toBeTruthy();
+  await page.goto(`/exchanges/${first.id}`);
+  await page.getByText("Replay with edits").click();
+  const box = page.getByLabel("ID token claims, as JSON");
+  const claims = JSON.parse(await box.inputValue());
+  claims.name = "Dana Replayed";
+  await box.fill(JSON.stringify(claims, null, 2));
+  await page.getByRole("button", { name: "Run headless" }).click();
+  await expect(page.locator("main#detail h1")).toContainText(`Replay of ${first.id}`);
+  await expect(page).toHaveURL(/\/exchanges\/ex_[0-9a-f]+$/);
+  await expect(page.locator("main#detail")).toContainText("changed name");
+  expect(await violations(page)).toEqual([]);
+});

@@ -7,6 +7,7 @@ import (
 
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/jws"
+	"github.com/mghabin/greenroom/internal/core/lti"
 )
 
 // A request copies as a curl command for a POSIX shell (UI-07): a query for
@@ -94,5 +95,31 @@ func TestReport(t *testing.T) {
 		if strings.Contains(out, unwanted) {
 			t.Errorf("the report has %q", unwanted)
 		}
+	}
+}
+
+// A launch with an ID token offers a replay with its claims to edit, as
+// typed JSON; other exchanges do not (UI-08).
+func TestReplayForm(t *testing.T) {
+	ex := events.Exchange{ID: "ex_1", Kind: lti.MessageResourceLinkRequest, Started: time.Now(), Steps: []events.Step{
+		{Name: "Login initiation", OK: true, Data: map[string]any{"launch": map[string]any{"tool": "t1", "check": "SEC-06"}}},
+		{Name: "ID token", OK: true, Token: &events.Token{
+			Compact: "a.b.c", Header: map[string]any{"alg": "RS256"},
+			Claims: map[string]any{"sub": "noor", "target_link_uri": "http://localhost:3000/launch?a=1&b=2"},
+		}},
+	}}
+	out := render(t, ExchangeView(ex))
+	for _, want := range []string{
+		"<summary>Replay with edits</summary>", `action="/exchanges/ex_1/replay"`, `hx-post="/exchanges/ex_1/replay"`,
+		"Check SEC-06 built this launch", `&#34;target_link_uri&#34;: &#34;http://localhost:3000/launch?a=1&amp;b=2&#34;`,
+		`name="mode" value="tab"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the launch lacks %q:\n%s", want, out)
+		}
+	}
+	ex.Kind = "TokenRequest"
+	if out := render(t, ExchangeView(ex)); strings.Contains(out, "Replay with edits") {
+		t.Error("a token request offers a replay")
 	}
 }

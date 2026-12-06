@@ -106,6 +106,9 @@ type Server struct {
 
 	mu      sync.Mutex
 	pending map[string]pendingLaunch
+	// replays hold the inspector's replays that wait for a browser tab to
+	// make them, by replay ID (UI-08).
+	replays map[string]pendingReplay
 	// awaiting holds the deep linking requests whose return URLs wait for
 	// the tool's response, by return ID (DL-02).
 	awaiting map[string]awaitedResponse
@@ -173,6 +176,7 @@ func newServer(cfg Config, key func() (*keys.Key, error)) (*Server, error) {
 		ring:     keys.NewRing(key),
 		log:      events.NewLog(maxExchanges),
 		pending:  make(map[string]pendingLaunch),
+		replays:  make(map[string]pendingReplay),
 		awaiting: make(map[string]awaitedResponse),
 		checking: make(map[string]running),
 		added:    services.NewAddedLinks(),
@@ -287,6 +291,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /fragments/timeline", s.handleTimeline)
 	// State-changing inspector actions accept only same-origin requests.
 	m.Handle("POST /launches/run", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleRunFromInspector)))
+	m.Handle("POST /exchanges/{id}/replay", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleReplay)))
 	m.HandleFunc("GET /tests", s.handleTests)
 	m.HandleFunc("GET /tests/report", s.handleTestsReport)
 	m.HandleFunc("GET /tests/{id}", s.handleTestCheck)

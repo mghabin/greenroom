@@ -491,9 +491,11 @@
     // The timeline, and the Services section's activity, listen for this
     // event and refetch themselves.
     document.body.dispatchEvent(new CustomEvent("gr:exchange", { detail: { ids } }));
-    // Refresh the detail pane if it shows a changed exchange.
+    // Refresh the detail pane if it shows a changed exchange, unless its
+    // replay form is open: that would throw away the claims being edited.
     const detail = $("[data-exchange-detail]");
-    if (detail && ids.includes(detail.dataset.exchangeDetail) && window.htmx) {
+    const editing = detail && detail.querySelector("details.replay[open]");
+    if (detail && !editing && ids.includes(detail.dataset.exchangeDetail) && window.htmx) {
       window.htmx.ajax("GET", "/exchanges/" + encodeURIComponent(detail.dataset.exchangeDetail), {
         target: "#detail",
         swap: "innerHTML",
