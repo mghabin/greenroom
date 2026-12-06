@@ -33,8 +33,11 @@ const (
 	pendingTTL = 5 * time.Minute
 	// maxPending bounds the number of open login initiations.
 	maxPending = 1000
-	// maxExchanges is how many exchanges the inspector keeps.
-	maxExchanges = 200
+	// maxExchanges is how many exchanges the event log keeps, the oldest
+	// going first. Views copy only what they show (events.Log.Latest), so a
+	// full log costs them no more than an empty one; PERF-07 and PERF-08
+	// measure search and memory at this size.
+	maxExchanges = 10000
 )
 
 // Config configures a Server.
@@ -204,6 +207,24 @@ func (s *Server) Registrations() []Registration {
 
 // Exchanges returns the recorded exchanges, newest first.
 func (s *Server) Exchanges() []events.Exchange { return s.log.List() }
+
+// LatestExchanges returns up to n recorded exchanges, newest first, only
+// those with a failed step if failuresOnly, with how many exchanges the log
+// holds and how many of them failed. It copies only what it returns.
+func (s *Server) LatestExchanges(n int, failuresOnly bool) (list []events.Exchange, total, failed int) {
+	s.log.Scan(func(e *events.Exchange) bool {
+		total++
+		if !e.OK() {
+			failed++
+		}
+		return true
+	})
+	var match func(*events.Exchange) bool
+	if failuresOnly {
+		match = func(e *events.Exchange) bool { return !e.OK() }
+	}
+	return s.log.Latest(n, match), total, failed
+}
 
 // Exchange returns one recorded exchange by its ID.
 func (s *Server) Exchange(id string) (events.Exchange, bool) { return s.log.Get(id) }

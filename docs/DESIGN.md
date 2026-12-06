@@ -239,7 +239,13 @@ Stable URLs [UI-06]:
 
 - One static binary (ADR-001): built with `CGO_ENABLED=0`, `-trimpath` and stripped symbols. The HTTP server is the standard library's `net/http`; there is no web framework and no reflection-heavy dependency.
 - The Phase 0 spike builds a skeleton with every dependency for all four platforms and records binary size, start time and memory. Those numbers set the final PERF budgets.
-- `tests/perf` measures every PERF budget in CI: process start to first response, per-exchange overhead from internal timers, inspector timings with Playwright, memory with 10,000 synthetic exchanges, and artifact sizes.
+- `tests/perf` measures the release binary against the PERF budgets in CI, and fails the build when one is over:
+  - start to ready and `greenroom --help`, 20 runs each [PERF-01, PERF-02];
+  - Greenroom's own time per launch: 200 browser launches against an in-process strict tool, counting only Greenroom's responses [PERF-03];
+  - then, with the log filled by 10,000 launches: the inspector page and its gzipped scripts [PERF-05], opening an exchange [PERF-06], a search that finds the oldest exchange [PERF-07], and memory, idle and full [PERF-08];
+  - the binary's size [PERF-09].
+
+  The end-to-end tests time every suite against the .NET tool [PERF-04], and the browser tests a first load's time to interactive [PERF-05]. The job summary lists each budget with what was measured.
 
 ## 12. Security model
 
