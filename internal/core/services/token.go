@@ -27,6 +27,10 @@ const (
 	DefaultTokenLifetime = time.Hour
 	// ClockSkew is how far a tool's clock may differ from Greenroom's for exp and iat.
 	ClockSkew = time.Minute
+	// MaxAssertionLifetime is the longest a client assertion should last, from
+	// iat to exp. The Security Framework calls five minutes typical (section
+	// 4.1.1). A longer one still gets a token; SVC-01 reports it.
+	MaxAssertionLifetime = time.Hour
 	// maxEntries bounds the access tokens, and the assertion IDs, held at once.
 	maxEntries = 10000
 )
@@ -100,6 +104,9 @@ type Grant struct {
 	Client  *Client
 	Scopes  []string
 	Expires time.Time
+	// Request names the token request that issued the grant, as the caller
+	// of Issue did, so that the calls made with the token lead back to it.
+	Request string
 }
 
 // Allows reports whether the grant includes one of the scopes.
@@ -180,7 +187,9 @@ func (a *audience) UnmarshalJSON(b []byte) error {
 }
 
 // Issue handles a token request: the form of a POST to the token endpoint.
-func (s *TokenService) Issue(ctx context.Context, form url.Values) *TokenResult {
+// request names the request, such as its exchange in the event log; the
+// grant keeps it.
+func (s *TokenService) Issue(ctx context.Context, request string, form url.Values) *TokenResult {
 	r := &TokenResult{}
 	now := s.cfg.Now()
 	add := func(c events.Check) bool { r.Checks = append(r.Checks, c); return c.OK }
@@ -236,6 +245,11 @@ func (s *TokenService) Issue(ctx context.Context, form url.Values) *TokenResult 
 		"Set exp a few minutes after iat, and check your server's clock."))
 	add(rule("iat", "is not in the future", stamp(iat), "at most "+stamp(&now), iat != nil && !iat.After(now.Add(ClockSkew)),
 		"Set iat to the time you sign the assertion, and check your server's clock."))
+	if exp != nil && iat != nil {
+		latest := iat.Add(MaxAssertionLifetime)
+		add(rule("exp", ruleLifetime, stamp(exp), "at most "+stamp(&latest)+"; five minutes after iat is typical", !exp.After(latest),
+			"Set exp a few minutes after iat: five is typical. Anyone who captures the assertion can use it until exp."))
+	}
 	replayed := s.usedJTI(claims.Iss, claims.Jti, now)
 	add(rule("jti", "is present and not used before", claims.Jti, "a new unique value", claims.Jti != "" && !replayed,
 		"Give every assertion a new random jti; Greenroom refuses one it has seen, so a captured assertion cannot be replayed."))
@@ -245,7 +259,7 @@ func (s *TokenService) Issue(ctx context.Context, form url.Values) *TokenResult 
 
 	granted := s.scopes(r, form.Get("scope"))
 	for _, c := range r.Checks {
-		if !c.OK && c.Param != "scope" {
+		if !c.OK && refuses(c) {
 			return fail(http.StatusUnauthorized, "invalid_client", "The client assertion failed: "+c.Param+" "+c.Rule+".")
 		}
 	}
@@ -256,7 +270,7 @@ func (s *TokenService) Issue(ctx context.Context, form url.Values) *TokenResult 
 		return fail(http.StatusBadRequest, "invalid_scope", "None of the requested scopes is registered for this tool.")
 	}
 
-	grant := &Grant{Token: s.cfg.NewToken(), Client: r.Client, Scopes: granted, Expires: now.Add(s.cfg.Lifetime)}
+	grant := &Grant{Token: s.cfg.NewToken(), Client: r.Client, Scopes: granted, Expires: now.Add(s.cfg.Lifetime), Request: request}
 	s.remember(grant, claims.Iss, claims.Jti, exp, now)
 	r.Grant = grant
 	r.Response = &TokenResponse{
@@ -264,6 +278,16 @@ func (s *TokenService) Issue(ctx context.Context, form url.Values) *TokenResult 
 		ExpiresIn: int(math.Round(s.cfg.Lifetime.Seconds())), Scope: strings.Join(granted, " "),
 	}
 	return r
+}
+
+// ruleLifetime is the rule that a client assertion is short-lived.
+const ruleLifetime = "is at most an hour after iat"
+
+// refuses reports whether a failed rule refuses the token. The scope rules
+// do not: Greenroom grants the registered scopes and leaves out the rest
+// (SVC-02 reports them). Nor does a long-lived assertion (SVC-01).
+func refuses(c events.Check) bool {
+	return c.Param != "scope" && c.Rule != ruleLifetime
 }
 
 // scopes records the scope rules and returns the scopes to grant: those both

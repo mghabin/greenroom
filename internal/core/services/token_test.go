@@ -91,8 +91,8 @@ func failed(checks []events.Check) []string {
 func TestIssue(t *testing.T) {
 	h := newHarness(t)
 	assertion := h.sign(t, h.claims(), h.key)
-	r := h.s.Issue(context.Background(), form(assertion, scopeScore, scopeRoster, scopeLineItem, scopeScore))
-	if r.Err != nil || r.Grant == nil || r.Client == nil || r.Client.Tool != "my-tool" || r.Assertion == nil {
+	r := h.s.Issue(context.Background(), "ex-1", form(assertion, scopeScore, scopeRoster, scopeLineItem, scopeScore))
+	if r.Err != nil || r.Grant == nil || r.Client == nil || r.Client.Tool != "my-tool" || r.Assertion == nil || r.Grant.Request != "ex-1" {
 		t.Fatalf("a valid request: %+v", r)
 	}
 	want := TokenResponse{AccessToken: "token-1", TokenType: "Bearer", ExpiresIn: 3600, Scope: scopeScore + " " + scopeLineItem}
@@ -100,7 +100,7 @@ func TestIssue(t *testing.T) {
 		t.Errorf("response %+v, want %+v", *r.Response, want)
 	}
 	// Every rule is recorded; asking for a scope the tool is not registered for is the only failure, and is not fatal.
-	if f := failed(r.Checks); len(r.Checks) != 12 || len(f) != 1 || f[0] != "scope asks only for scopes the tool is registered for" {
+	if f := failed(r.Checks); len(r.Checks) != 13 || len(f) != 1 || f[0] != "scope asks only for scopes the tool is registered for" {
 		t.Errorf("checks: %d, failed %v", len(r.Checks), f)
 	}
 	for _, c := range r.Checks {
@@ -113,7 +113,7 @@ func TestIssue(t *testing.T) {
 	}
 
 	// The same assertion again is a replay.
-	again := h.s.Issue(context.Background(), form(assertion, scopeScore))
+	again := h.s.Issue(context.Background(), "ex-2", form(assertion, scopeScore))
 	if again.Err == nil || again.Err.Status != http.StatusUnauthorized || again.Err.Code != "invalid_client" ||
 		strings.Join(failed(again.Checks), "; ") != "jti is present and not used before" {
 		t.Errorf("a replayed assertion: %+v, failed %v", again.Err, failed(again.Checks))
@@ -177,7 +177,7 @@ func TestIssueRefuses(t *testing.T) {
 		{"only unregistered scopes", form(signed(func(map[string]any) {}), scopeRoster), 400, "invalid_scope", "scope asks only for scopes the tool is registered for"},
 	}
 	for _, c := range cases {
-		r := h.s.Issue(context.Background(), c.form)
+		r := h.s.Issue(context.Background(), c.name, c.form)
 		if r.Err == nil || r.Err.Status != c.status || r.Err.Code != c.code || strings.Join(failed(r.Checks), "; ") != c.failed || r.Grant != nil {
 			t.Errorf("%s: %+v; failed %q, want %q", c.name, r.Err, failed(r.Checks), c.failed)
 		}
@@ -189,7 +189,7 @@ func TestIssueRefuses(t *testing.T) {
 	}
 
 	// Within the clock skew, and with aud as a list, an assertion passes.
-	r := h.s.Issue(context.Background(), form(signed(func(c map[string]any) {
+	r := h.s.Issue(context.Background(), "skew", form(signed(func(c map[string]any) {
 		c["exp"] = start.Add(-30 * time.Second).Unix()
 		c["iat"] = start.Add(30 * time.Second).Unix()
 		c["aud"] = []string{"http://another.test", endpoint}
@@ -199,9 +199,35 @@ func TestIssueRefuses(t *testing.T) {
 	}
 }
 
+// A client assertion that lasts more than an hour still gets a token, but
+// the rule fails, for SVC-01 to report.
+func TestIssueLongAssertion(t *testing.T) {
+	h := newHarness(t)
+	for _, c := range []struct {
+		lifetime time.Duration
+		failed   string
+	}{
+		{time.Hour, ""},
+		{time.Hour + time.Second, "exp is at most an hour after iat"},
+		{24 * time.Hour, "exp is at most an hour after iat"},
+	} {
+		claims := h.claims()
+		claims["exp"] = start.Add(c.lifetime).Unix()
+		r := h.s.Issue(context.Background(), "long", form(h.sign(t, claims, h.key), scopeScore))
+		if r.Err != nil || r.Grant == nil || strings.Join(failed(r.Checks), "; ") != c.failed {
+			t.Errorf("lifetime %s: %+v, failed %q, want %q", c.lifetime, r.Err, failed(r.Checks), c.failed)
+		}
+		for _, chk := range r.Checks {
+			if !chk.OK && (chk.Fix == "" || chk.Want != "at most 2026-12-01T10:00:00Z; five minutes after iat is typical") {
+				t.Errorf("lifetime %s: %+v", c.lifetime, chk)
+			}
+		}
+	}
+}
+
 func TestAuthorize(t *testing.T) {
 	h := newHarness(t)
-	r := h.s.Issue(context.Background(), form(h.sign(t, h.claims(), h.key), scopeScore, scopeLineItem))
+	r := h.s.Issue(context.Background(), "ex-1", form(h.sign(t, h.claims(), h.key), scopeScore, scopeLineItem))
 	if r.Err != nil {
 		t.Fatal(r.Err)
 	}
