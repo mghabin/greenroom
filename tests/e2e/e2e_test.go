@@ -11,6 +11,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -36,13 +37,41 @@ type report struct {
 	Format  string `json:"format"`
 	OK      bool   `json:"ok"`
 	Results []struct {
-		ID     string `json:"id"`
-		Status string `json:"status"`
-		Reason string `json:"reason"`
+		ID       string `json:"id"`
+		Status   string `json:"status"`
+		Reason   string `json:"reason"`
+		Attempts []struct {
+			Change   string `json:"change"`
+			Evidence struct {
+				Status int    `json:"status"`
+				Body   string `json:"body"`
+			} `json:"evidence"`
+		} `json:"attempts"`
 	} `json:"results"`
 }
 
 func TestBrokenToolFailsExactlyItsFlaws(t *testing.T) {
+	code, rep, logs := runChecks(t, "samples/broken-tool/Dockerfile", "broken-tool listening on", "broken.yaml")
+	if code != 1 {
+		t.Fatalf("exit code %d, want 1 (a check failed). Logs:\n%s", code, logs)
+	}
+	expect(t, rep, map[string]string{"SEC-02": "failed", "SEC-06": "failed", "SEC-10": "failed", "SEC-12": "failed"})
+}
+
+// The .NET reference tool, built on LtiAdvantage, passes every check (CMP-05).
+func TestDotnetToolPassesEveryCheck(t *testing.T) {
+	code, rep, logs := runChecks(t, "samples/dotnet-tool/Dockerfile", "Now listening on", "dotnet.yaml")
+	expect(t, rep, nil)
+	if code != 0 {
+		t.Fatalf("exit code %d, want 0. Logs:\n%s", code, logs)
+	}
+}
+
+// runChecks starts a tool from its Dockerfile, waits for its ready line, and
+// runs greenroom test against it with the scenario from testdata, all on an
+// internal network. It returns Greenroom's exit code, report and output.
+func runChecks(t *testing.T, toolDockerfile, ready, scenario string) (int, report, string) {
+	t.Helper()
 	ctx := context.Background()
 	nw, err := network.New(ctx, network.WithInternal())
 	if err != nil {
@@ -51,18 +80,18 @@ func TestBrokenToolFailsExactlyItsFlaws(t *testing.T) {
 	t.Cleanup(func() { _ = nw.Remove(context.Background()) })
 
 	start(ctx, t, testcontainers.ContainerRequest{
-		FromDockerfile: dockerfile("samples/broken-tool/Dockerfile"),
+		FromDockerfile: dockerfile(toolDockerfile),
 		Networks:       []string{nw.Name},
 		NetworkAliases: map[string][]string{nw.Name: {toolHost}},
 		Env:            map[string]string{"GREENROOM_ISSUER": issuer, "TOOL_URL": toolURL},
-		WaitingFor:     wait.ForLog("broken-tool listening on").WithStartupTimeout(5 * time.Minute),
+		WaitingFor:     wait.ForLog(ready).WithStartupTimeout(10 * time.Minute),
 	})
 	greenroom := start(ctx, t, testcontainers.ContainerRequest{
 		FromDockerfile: dockerfile("tests/e2e/greenroom.Dockerfile"),
 		Networks:       []string{nw.Name},
 		NetworkAliases: map[string][]string{nw.Name: {lmsHost}},
 		Files: []testcontainers.ContainerFile{{
-			HostFilePath: filepath.Join("testdata", "broken.yaml"), ContainerFilePath: "/e2e/greenroom.yaml", FileMode: 0o644,
+			HostFilePath: filepath.Join("testdata", scenario), ContainerFilePath: "/e2e/greenroom.yaml", FileMode: 0o644,
 		}},
 		Cmd: []string{
 			"test", "--scenario", "/e2e/greenroom.yaml", "--json", "--github=false",
@@ -70,18 +99,19 @@ func TestBrokenToolFailsExactlyItsFlaws(t *testing.T) {
 		},
 		WaitingFor: wait.ForExit().WithExitTimeout(5 * time.Minute),
 	})
-
 	state, err := greenroom.State(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	logs := containerLogs(ctx, t, greenroom)
-	if state.ExitCode != 1 {
-		t.Fatalf("exit code %d, want 1 (a check failed). Logs:\n%s", state.ExitCode, logs)
-	}
-	rep := parseReport(t, logs)
-	want := map[string]string{"SEC-02": "failed", "SEC-06": "failed", "SEC-10": "failed", "SEC-12": "failed"}
-	if rep.Format != "greenroom.report" || rep.OK || len(rep.Results) < 21 {
+	return state.ExitCode, parseReport(t, logs), logs
+}
+
+// expect checks each result: the checks in want have that status, and every
+// other check passed.
+func expect(t *testing.T, rep report, want map[string]string) {
+	t.Helper()
+	if rep.Format != "greenroom.report" || len(rep.Results) < 21 {
 		t.Fatalf("report: %+v", rep)
 	}
 	for _, r := range rep.Results {
@@ -90,7 +120,16 @@ func TestBrokenToolFailsExactlyItsFlaws(t *testing.T) {
 			status = "passed"
 		}
 		if r.Status != status {
-			t.Errorf("%s: %s, want %s: %s", r.ID, r.Status, status, r.Reason)
+			// One line per check, with what the tool answered, so CI's summary shows it.
+			var answers []string
+			for _, a := range r.Attempts {
+				body := strings.Join(strings.Fields(a.Evidence.Body), " ")
+				if len(body) > 160 {
+					body = body[:160] + "…"
+				}
+				answers = append(answers, fmt.Sprintf("[%s] %d %s", a.Change, a.Evidence.Status, body))
+			}
+			t.Errorf("%s: %s, want %s: %s Answers: %s", r.ID, r.Status, status, r.Reason, strings.Join(answers, "; "))
 		}
 	}
 }

@@ -1,0 +1,25 @@
+# The scenario the end-to-end tests run against samples/dotnet-tool. Greenroom
+# and the tool share the site e2e.test, as an LMS and a tool on one domain would.
+platform:
+  name: Greenroom E2E
+  issuer: http://lms.e2e.test:7357
+
+tools:
+  - name: dotnet-tool
+    login_url: http://tool.e2e.test:3000/login
+    target_link_uri: http://tool.e2e.test:3000/launch
+    deployments: [dep-1]
+
+contexts:
+  - id: bio-101
+    title: Introduction to Biology
+    links:
+      - { id: bio-101-cells, title: "Week 1: Cells" }
+
+users:
+  - { id: rivera, name: Dana Rivera }
+  - { id: noor, name: Noor Haddad }
+
+memberships:
+  - { context: bio-101, user: rivera, roles: [Instructor] }
+  - { context: bio-101, user: noor, roles: [Learner] }
