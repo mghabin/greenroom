@@ -26,7 +26,7 @@ greenroom init --login-url http://localhost:3000/login --launch-url http://local
 greenroom up --scenario greenroom.yaml
 ```
 
-Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL, token URL) and, for every person in every course, two buttons: **Open in a tab** launches in your browser, and **Run headless** launches with Greenroom's own browser and reports whether your tool accepted. Every exchange appears live in the timeline. Open one to see each step: the checks Greenroom applied, the HTTP messages, and the ID token decoded, with each claim explained and linked to the spec.
+Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL, token URL) and, for every person in every course, two buttons: **Open in a tab** launches in your browser, and **Run headless** launches with Greenroom's own browser and reports whether your tool accepted. When your tool has a `deep_linking_url`, each course also has **Add content** buttons that send a deep linking request; the links your tool sends back join the course with launch buttons of their own. Every exchange appears live in the timeline. Open one to see each step: the checks Greenroom applied, the HTTP messages, and the ID token decoded, with each claim explained and linked to the spec.
 
 | URL | What it is |
 |---|---|

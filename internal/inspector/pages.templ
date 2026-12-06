@@ -40,32 +40,41 @@ templ HomeView(h Home) {
 				}
 			</h2>
 			for _, l := range c.Links {
-				<h3>{ l.Title }</h3>
-				if len(l.Launches) == 0 {
-					<p class="muted small">Nobody is enrolled in this course.</p>
+				<h3>
+					{ l.Title }
+					if l.Added != "" {
+						<span class="muted small">{ l.Added }</span>
+					}
+					if l.Graded != "" {
+						<span class="muted small">{ l.Graded }</span>
+					}
+				</h3>
+				if l.URL != "" {
+					<p><a href={ safeURL(l.URL) } target="_blank" rel="noopener noreferrer">{ l.URL }</a></p>
+				} else {
+					if len(l.Launches) == 0 {
+						<p class="muted small">Nobody is enrolled in this course.</p>
+					}
+					<ul class="launches">
+						for _, la := range l.Launches {
+							@launchItem(la, l.Title)
+						}
+					</ul>
 				}
+			}
+			if len(c.DeepLinking) > 0 {
+				<h3>Add content <span class="muted small">a deep linking request, to pick content in the tool</span></h3>
 				<ul class="launches">
-					for _, la := range l.Launches {
-						<li>
-							<a class="button" href={ safeURL(la.BrowserHref) } target="_blank" rel="noopener">Open in a tab as { la.Name }</a>
-							<form method="post" action="/launches/run" hx-post="/launches/run" hx-target="#detail" hx-disabled-elt="find button">
-								<input type="hidden" name="tool" value={ la.Tool }/>
-								<input type="hidden" name="context" value={ la.Context }/>
-								<input type="hidden" name="user" value={ la.User }/>
-								<input type="hidden" name="link" value={ la.Link }/>
-								<button type="submit" class="secondary">
-									Run headless
-									<span class="htmx-indicator" aria-hidden="true">…</span>
-									<span class="sr-only">as { la.Name }, { l.Title }</span>
-								</button>
-							</form>
-							<span class="muted small">{ la.Roles }</span>
-						</li>
+					for _, la := range c.DeepLinking {
+						@launchItem(la, "deep linking request")
 					}
 				</ul>
 			}
 			<p class="small"><a href={ safeURL(c.RosterHref) } hx-get={ c.RosterHref } hx-target="#detail" hx-push-url="true">Roster of { c.Title }</a></p>
 		</section>
+	}
+	if h.DeepLinkingHint != "" {
+		<p class="muted small">{ h.DeepLinkingHint }</p>
 	}
 	<h2>Register Greenroom in your tool</h2>
 	for _, r := range h.Regs {
@@ -95,6 +104,31 @@ templ HomeView(h Home) {
 		</section>
 	}
 	@footer()
+}
+
+// launchItem is one person's two ways to launch: in a browser tab, or with
+// Greenroom's headless browser. what names the launch for screen readers.
+templ launchItem(la Launch, what string) {
+	<li>
+		<a class="button" href={ safeURL(la.BrowserHref) } target="_blank" rel="noopener">Open in a tab as { la.Name }</a>
+		<form method="post" action="/launches/run" hx-post="/launches/run" hx-target="#detail" hx-disabled-elt="find button">
+			<input type="hidden" name="tool" value={ la.Tool }/>
+			<input type="hidden" name="context" value={ la.Context }/>
+			<input type="hidden" name="user" value={ la.User }/>
+			if la.Link != "" {
+				<input type="hidden" name="link" value={ la.Link }/>
+			}
+			if la.MessageType != "" {
+				<input type="hidden" name="message_type" value={ la.MessageType }/>
+			}
+			<button type="submit" class="secondary">
+				Run headless
+				<span class="htmx-indicator" aria-hidden="true">…</span>
+				<span class="sr-only">as { la.Name }, { what }</span>
+			</button>
+		</form>
+		<span class="muted small">{ la.Roles }</span>
+	</li>
 }
 
 // RosterView is the Roster section: one context's members and roles.

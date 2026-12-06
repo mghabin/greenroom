@@ -60,6 +60,9 @@ type Home struct {
 	Courses []Course
 	Regs    []Registration
 	Last    *events.Exchange
+	// DeepLinkingHint says how to turn deep linking on; empty when the tool
+	// takes deep linking requests.
+	DeepLinkingHint string
 }
 
 // Choice is a link that selects one of several things, such as a tool or a course.
@@ -76,13 +79,22 @@ type Course struct {
 	Title      string
 	RosterHref string
 	Links      []CourseLink
+	// DeepLinking is a deep linking request for each member, when the tool
+	// takes them (DL-01).
+	DeepLinking []Launch
 }
 
-// CourseLink is a resource link with one launch per member.
+// CourseLink is a resource link with one launch per member: one of the
+// scenario's, or one the tool added through deep linking (DL-03).
 type CourseLink struct {
 	ID       string
 	Title    string
 	Launches []Launch
+	// Added says where a link came from when it is not the scenario's, and
+	// Graded names the line item it came with.
+	Added, Graded string
+	// URL is set for a plain link a tool added, which opens rather than launches.
+	URL string
 }
 
 // Launch is one person launching one link, in a browser tab or headless.
@@ -91,8 +103,9 @@ type Launch struct {
 	Roles string
 	// BrowserHref starts the launch in a new tab.
 	BrowserHref string
-	// Tool, Context, User and Link are the headless launch form's fields.
-	Tool, Context, User, Link string
+	// Tool, Context, User, Link and MessageType are the headless launch
+	// form's fields.
+	Tool, Context, User, Link, MessageType string
 }
 
 // Registration is what a tool needs to know about Greenroom.
