@@ -38,6 +38,8 @@ type Tool struct {
 	RedirectURIs   []string          `yaml:"redirect_uris,omitempty" json:"redirect_uris"`
 	DeepLinkingURL string            `yaml:"deep_linking_url,omitempty" json:"deep_linking_url,omitempty"`
 	JWKSURL        string            `yaml:"jwks_url,omitempty" json:"jwks_url,omitempty"`
+	// PublicKey is the tool's RSA public key in PEM, for a tool with no key set URL (KEY-03).
+	PublicKey      string            `yaml:"public_key,omitempty" json:"public_key,omitempty"`
 	Deployments    []string          `yaml:"deployments,omitempty" json:"deployments"`
 	Scopes         []string          `yaml:"scopes,omitempty" json:"scopes,omitempty"`
 	Custom         map[string]string `yaml:"custom,omitempty" json:"custom,omitempty"`

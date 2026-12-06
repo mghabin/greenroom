@@ -90,6 +90,13 @@ func (s *Scenario) problems() []Problem {
 		}
 		c.url(p+".deep_linking_url", t.DeepLinkingURL, false)
 		c.url(p+".jwks_url", t.JWKSURL, false)
+		if t.PublicKey != "" {
+			if t.JWKSURL != "" {
+				c.add(p+".public_key", "Keep jwks_url, which lets the tool rotate its keys, or public_key, not both.", "jwks_url and public_key are both set")
+			} else if _, err := ParsePublicKey(t.PublicKey); err != nil {
+				c.add(p+".public_key", "Paste the tool's RSA public key in PEM, from -----BEGIN PUBLIC KEY----- to -----END PUBLIC KEY-----.", "%s", err.Error())
+			}
+		}
 		if t.LoginMethod != "get" && t.LoginMethod != "post" {
 			c.add(p+".login_method", "Use get or post.", "%q is not a login method", t.LoginMethod)
 		}
