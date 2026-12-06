@@ -55,7 +55,7 @@ greenroom/
 └── go.mod
 ```
 
-`internal/core` is split into small packages: `scenario`, `keys`, `jws` (writer, claim builder, mutations), `launch` (user agent, launch engine, outcome classifier), `services` (token service, AGS, NRPS, deep linking), `checks` (catalogue, runner, results), `events` (event log) and `clock` (time and randomness). Everything sits under `internal/`, so no public Go API is promised until v1.0.
+`internal/core` is split into small packages: `scenario`, `keys`, `jws` (signer and the writer primitives for broken tokens), `mutate` (one change to one launch: header, claims, signature or flow), `launch` (user agent, launch engine, outcome classifier), `services` (token service, AGS, NRPS, deep linking), `checks` (catalogue, runner, results), `events` (event log) and `clock` (time and randomness). Everything sits under `internal/`, so no public Go API is promised until v1.0.
 
 ## 3. Launch engine
 

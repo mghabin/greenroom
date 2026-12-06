@@ -59,7 +59,7 @@ const (
 
 // Attempt is one launch a check makes.
 type Attempt struct {
-	// As picks the user: the first member of the tool's contexts with this role.
+	// As picks the user: the first membership with this role, in scenario file order.
 	As Role `json:"as"`
 	// Mutation is the one change from a valid launch; nil for a valid launch.
 	Mutation *mutate.Mutation `json:"mutation,omitempty"`
