@@ -89,6 +89,9 @@ type User struct {
 	Email      string `yaml:"email,omitempty" json:"email,omitempty"`
 	// Roles are institution roles (Student, Faculty, ...) or system roles written as "system:Administrator".
 	Roles []string `yaml:"roles,omitempty" json:"roles,omitempty"`
+	// Private keeps the user's name and email from tools, as an LMS privacy
+	// setting does: launches and the roster leave them out (NRPS-02).
+	Private bool `yaml:"private,omitempty" json:"private,omitempty"`
 }
 
 // Membership puts a user in a context with context roles (Learner, Instructor, ...).
