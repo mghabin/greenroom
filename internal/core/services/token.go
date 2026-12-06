@@ -232,7 +232,7 @@ func (s *TokenService) Issue(ctx context.Context, form url.Values) *TokenResult 
 	add(rule("jti", "is present and not used before", claims.Jti, "a new unique value", claims.Jti != "" && !replayed,
 		"Give every assertion a new random jti; Greenroom refuses one it has seen, so a captured assertion cannot be replayed."))
 	if r.Client != nil {
-		add(s.verify(ctx, r.Client, parsed))
+		add(verifyWith(ctx, r.Client.Keys, r.Client.Tool, parsed))
 	}
 
 	granted := s.scopes(r, form.Get("scope"))
@@ -256,26 +256,6 @@ func (s *TokenService) Issue(ctx context.Context, form url.Values) *TokenResult 
 		ExpiresIn: int(math.Round(s.cfg.Lifetime.Seconds())), Scope: strings.Join(granted, " "),
 	}
 	return r
-}
-
-// verify checks the assertion's signature with the tool's key.
-func (s *TokenService) verify(ctx context.Context, c *Client, parsed *jose.JSONWebSignature) events.Check {
-	const desc, want = "is signed by the tool's key", "a signature that the tool's public key verifies"
-	if c.Keys == nil {
-		return rule("signature", desc, "the scenario gives no key for "+c.Tool, want, false,
-			"Set jwks_url, or public_key, for "+c.Tool+" in the scenario, so Greenroom can verify its assertions.")
-	}
-	kid := parsed.Signatures[0].Header.KeyID
-	key, err := c.Keys.Key(ctx, kid)
-	if err != nil {
-		return rule("signature", desc, err.Error(), want, false,
-			"Sign with the private key of a key in "+c.Keys.Source()+", and put that key's kid in the JWT header.")
-	}
-	if _, err := parsed.Verify(key); err != nil {
-		return rule("signature", desc, "does not verify with the key "+keyName(kid), want, false,
-			"Sign with the private key that matches "+c.Keys.Source()+".")
-	}
-	return rule("signature", desc, "verified with the key "+keyName(kid)+" from "+c.Keys.Source(), want, true, "")
 }
 
 // scopes records the scope rules and returns the scopes to grant: those both
