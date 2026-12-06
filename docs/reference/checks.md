@@ -2,7 +2,7 @@
 
 # Check reference
 
-Greenroom has 21 checks. Each one changes a single thing in an otherwise valid launch, so a failure points at one rule. A check's ID never changes ([ADR-008](../adr/008-permanent-check-ids.md)). Run one with `greenroom test --check ID`, or read it in the terminal with `greenroom explain ID`.
+Greenroom has 23 checks. Each one changes a single thing in an otherwise valid launch, so a failure points at one rule. A check's ID never changes ([ADR-008](../adr/008-permanent-check-ids.md)). Run one with `greenroom test --check ID`, or read it in the terminal with `greenroom explain ID`.
 
 A security check counts only if the positive control, CORE-01, passed in the same run: until a valid launch is accepted, a rejection proves nothing.
 
@@ -12,6 +12,8 @@ A security check counts only if the positive control, CORE-01, passed in the sam
 | [CORE-02](#core-02) | accepts a learner resource-link launch | core | error |
 | [CORE-03](#core-03) | accepts a launch with only the required claims | core | error |
 | [CORE-04](#core-04) | accepts unknown extra claims | core | warning |
+| [CORE-05](#core-05) | answers a deep-linking request with a valid signed response | core | error |
+| [CORE-06](#core-06) | publishes a JWKS with the key it signs its messages with | core | error |
 | [SEC-01](#sec-01) | rejects a token signed by an unknown key | security | error |
 | [SEC-02](#sec-02) | rejects an unsigned token (alg: none) | security | error |
 | [SEC-03](#sec-03) | rejects an HS256 token signed with the platform's public key | security | error |
@@ -75,6 +77,28 @@ A security check counts only if the positive control, CORE-01, passed in the sam
 - **Launches:**
   1. As Instructor: two vendor extension claims added.
 - **Based on:** [LTI Core 1.3](https://www.imsglobal.org/spec/lti/v1p3/)
+
+### CORE-05
+
+**Answers a deep-linking request with a valid signed response.** Severity: error. The tool must accept every launch this check makes.
+
+- **What it does:** Sends the tool a deep linking request as an instructor, then checks the response it posts to the request's return URL: its signature, iss, aud, nonce, deployment, message type, version, the data sent back unchanged, and every content item.
+- **Why it matters:** Deep linking is how teachers add a tool's content to a course. A response the platform cannot verify, or with content it does not accept, adds nothing, and the teacher sees an error after picking.
+- **How to fix it:** Sign the response with your key, set iss to your client ID and aud to the platform's issuer, send back data from deep_linking_settings unchanged, and send only the content item types it accepts. The exchange lists each rule the response failed. The check is skipped when the tool has no deep_linking_url, or answers with a page such as a content picker instead of a response, as Greenroom's browser does not pick content.
+- **Launches:**
+  1. As Instructor: a deep linking request; the response must pass every check.
+- **Based on:** [LTI Deep Linking 2.0](https://www.imsglobal.org/spec/lti-dl/v2p0/)
+
+### CORE-06
+
+**Publishes a JWKS with the key it signs its messages with.** Severity: error. The tool must accept every launch this check makes.
+
+- **What it does:** Sends the tool a deep linking request, then checks that its response is signed with RS256 by a key from the key set at the tool's jwks_url.
+- **Why it matters:** Platforms verify what a tool signs, its deep linking responses and its token requests, with the keys it publishes. A key missing from the set, or an old one left after a rotation, fails every one of them.
+- **How to fix it:** Publish your current public key at your key set URL, with the kid you put in the JWT header, and keep the previous key there while you rotate. The check is skipped when the scenario gives the tool's key as public_key instead of jwks_url.
+- **Launches:**
+  1. As Instructor: a deep linking request; the key that signed the response must be in the tool's key set.
+- **Based on:** [1EdTech Security Framework 1.0](https://www.imsglobal.org/spec/security/v1p0/)
 
 ## Security: broken and forged launches your tool must reject
 
