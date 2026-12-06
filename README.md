@@ -2,7 +2,7 @@
 
 **A mock LMS for testing LTI® 1.3 tools.** Run it on your machine, point your tool at it, and launch. Greenroom shows every step of the exchange and tells you exactly which rule failed and how to fix it.
 
-> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end. The MCP server works for launches and checks. Services (AGS, NRPS, deep linking) and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
+> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end. The MCP server works for launches and checks, and tools can get service tokens. Grade passback (AGS), the roster (NRPS), deep linking and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
 
 ## Why
 
@@ -26,7 +26,7 @@ greenroom init --login-url http://localhost:3000/login --launch-url http://local
 greenroom up --scenario greenroom.yaml
 ```
 
-Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL) and, for every person in every course, two buttons: **Open in a tab** launches in your browser, and **Run headless** launches with Greenroom's own browser and reports whether your tool accepted. Every exchange appears live in the timeline. Open one to see each step: the checks Greenroom applied, the HTTP messages, and the ID token decoded, with each claim explained and linked to the spec.
+Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL, token URL) and, for every person in every course, two buttons: **Open in a tab** launches in your browser, and **Run headless** launches with Greenroom's own browser and reports whether your tool accepted. Every exchange appears live in the timeline. Open one to see each step: the checks Greenroom applied, the HTTP messages, and the ID token decoded, with each claim explained and linked to the spec.
 
 | URL | What it is |
 |---|---|
@@ -98,6 +98,20 @@ tools:
 ```
 
 With an accepted marker set, a 200 page without it is inconclusive, so an error page served with status 200 never passes. The headless browser only sends requests to Greenroom and the URLs of the tools in your scenario, never to link-local or cloud metadata addresses, and gives up on a request after 10 seconds.
+
+## Call the services
+
+A tool calls LTI Advantage services with an access token from Greenroom's token endpoint, `http://localhost:7357/token`: the OAuth 2.0 client credentials grant with a JWT client assertion signed by the tool's key. Greenroom verifies the assertion with the keys at the tool's `jwks_url`, or with the `public_key` in the scenario, checks `iss`, `sub`, `aud`, `exp`, `iat` and that the `jti` is new, and grants the scopes that were both requested and listed in the tool's `scopes`:
+
+```yaml
+tools:
+  - name: my-tool
+    # ...
+    jwks_url: http://localhost:3000/.well-known/jwks.json
+    scopes: [ags.lineitem, ags.score, ags.result.readonly, nrps.membership.readonly]
+```
+
+Every token request appears in the inspector with each rule Greenroom applied and the assertion decoded, so a refused request says exactly why. Tokens last an hour; `--token-lifetime 30s` shortens them to test how your tool handles expiry. Grade passback (AGS), the roster (NRPS) and deep linking come next.
 
 ## Run the checks
 

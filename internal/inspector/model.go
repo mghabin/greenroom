@@ -102,6 +102,7 @@ type Registration struct {
 	DeploymentIDs []string
 	AuthURL       string
 	JWKSURL       string
+	TokenURL      string
 	LoginURL      string
 	LoginMethod   string
 	LaunchURL     string

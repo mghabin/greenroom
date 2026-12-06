@@ -20,6 +20,7 @@ import (
 	"github.com/mghabin/greenroom/internal/core/clock"
 	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/scenario"
+	"github.com/mghabin/greenroom/internal/core/services"
 	"github.com/mghabin/greenroom/internal/httpserver"
 )
 
@@ -36,6 +37,8 @@ type platformFlags struct {
 	clock    string
 	seed     string
 	verbose  bool
+	// tokenLifetime is how long access tokens for the services work (TOK-03).
+	tokenLifetime time.Duration
 }
 
 // register adds the flags to fs. tool says which tool the URL overrides
@@ -51,6 +54,7 @@ func (f *platformFlags) register(fs *pflag.FlagSet, tool string) {
 	fs.StringVar(&f.clock, "clock", "", "freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it")
 	fs.StringVar(&f.seed, "seed", "", "make exchange IDs and message hints follow a fixed sequence, for reproducible runs")
 	fs.BoolVar(&f.verbose, "verbose", false, "log every request, with tokens in full")
+	fs.DurationVar(&f.tokenLifetime, "token-lifetime", services.DefaultTokenLifetime, "how long access tokens for the services work; shorten it, such as to 30s, to test expiry")
 }
 
 // signingKey starts loading or generating the signing key and returns a
@@ -125,7 +129,10 @@ type platform struct {
 // start opens the port and builds the platform for sc. cmd names the
 // command in messages, such as "greenroom up".
 func (f *platformFlags) start(cmd string, sc *scenario.Scenario, source string, key func() (*keys.Key, error), logger *slog.Logger, stderr io.Writer) (*platform, error) {
-	cfg := httpserver.Config{Scenario: sc, ScenarioSource: source, AllowedHosts: f.hosts, Version: version, Logger: logger}
+	if f.tokenLifetime <= 0 {
+		return nil, usage(fmt.Sprintf("%s: --token-lifetime is %s; give a positive duration, such as 1h or 30s.", cmd, f.tokenLifetime))
+	}
+	cfg := httpserver.Config{Scenario: sc, ScenarioSource: source, AllowedHosts: f.hosts, Version: version, Logger: logger, TokenLifetime: f.tokenLifetime}
 	if f.clock != "" {
 		at, err := clock.Parse(f.clock)
 		if err != nil {
@@ -228,6 +235,7 @@ func (p *platform) printBanner(w io.Writer) {
 		fmt.Fprintf(w, "  Deployment ID    %s\n", strings.Join(r.DeploymentIDs, ", "))
 		fmt.Fprintf(w, "  Auth URL         %s\n", r.AuthURL)
 		fmt.Fprintf(w, "  Key set URL      %s\n", r.JWKSURL)
+		fmt.Fprintf(w, "  Token URL        %s\n", r.TokenURL)
 		fmt.Fprintf(w, "  Start a launch   %s\n\n", r.StartURL)
 	}
 	fmt.Fprintln(w, "Press Ctrl+C to stop.")
