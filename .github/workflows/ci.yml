@@ -216,7 +216,15 @@ jobs:
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --snapshot --clean --skip=sign
+          install-only: true
+      - name: Snapshot
+        run: |
+          goreleaser release --snapshot --clean --skip=sign 2>&1 | tee goreleaser.log; status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            problems=$(grep -E '⨯|error=|level=error|ERROR' goreleaser.log | tail -25 | sed -e 's/%/%25/g' | awk 'BEGIN { ORS = "%0A" } { print }')
+            echo "::error title=GoReleaser::${problems}"
+          fi
+          exit "$status"
       - name: The image runs, within its budget (PERF-09)
         run: |
           image=$(docker image ls ghcr.io/mghabin/greenroom --format '{{.Repository}}:{{.Tag}}' | grep -- '-amd64$' | head -1)

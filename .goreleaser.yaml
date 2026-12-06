@@ -72,10 +72,6 @@ dockers_v2:
       org.opencontainers.image.version: "{{ .Version }}"
       org.opencontainers.image.revision: "{{ .FullCommit }}"
       org.opencontainers.image.licenses: Apache-2.0
-    annotations:
-      "index,manifest:org.opencontainers.image.description": A mock LMS for testing LTI 1.3 tools
-      "index,manifest:org.opencontainers.image.source": "{{ .GitURL }}"
-      "index,manifest:org.opencontainers.image.licenses": Apache-2.0
 
 docker_signs:
   - args: ["sign", "${artifact}@${digest}", "--yes"]
