@@ -64,11 +64,12 @@ The values the tool must be configured with to trust Greenroom: issuer, client I
 
 ### launch
 
-Launches the tool as a user of the scenario, with Greenroom's headless browser, and says whether the tool accepted. Returns the verdict and the exchange ID; get_exchange shows every message. With message_type LtiDeepLinkingRequest it asks the tool for content instead, and deep_linking says what came back: whether the response passed every check, and the IDs of the resource links it added, which launch takes as link.
+Launches the tool as a user of the scenario, with Greenroom's headless browser, and says whether the tool accepted. Returns the verdict and the exchange ID; get_exchange shows every message. With message_type LtiDeepLinkingRequest it asks the tool for content instead, and deep_linking says what came back: whether the response passed every check, and the IDs of the resource links it added, which launch takes as link. claims changes the ID token before Greenroom signs it, to see how the tool handles a claim it does not expect.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `actions` | boolean | no | also run the tool's after_launch actions from the scenario once it accepts the launch, to make it call grade passback or the roster |
+| `claims` | object | no | ID token claims to set, by full name, such as email or https://purl.imsglobal.org/spec/lti/claim/roles, or to leave out with null; Greenroom signs the token with them |
 | `context` | string | no | the course's ID in the scenario, such as bio-101 |
 | `deployment` | string | no | the deployment ID; default: the tool's first |
 | `link` | string | no | the resource link's ID in the context, or the ID of one a tool added through deep linking |

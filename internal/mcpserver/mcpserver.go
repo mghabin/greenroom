@@ -166,14 +166,14 @@ func (h handlers) registration(_ context.Context, _ *mcp.CallToolRequest, in too
 }
 
 type launchInput struct {
-	Tool        string `json:"tool,omitempty" jsonschema:"the tool to launch; may be left out when the scenario has one tool"`
-	User        string `json:"user,omitempty" jsonschema:"the user's ID in the scenario, such as noor; default: the first member of the context"`
-	Context     string `json:"context,omitempty" jsonschema:"the course's ID in the scenario, such as bio-101"`
-	Role        string `json:"role,omitempty" jsonschema:"launch as the first member with this context role, such as Learner or Instructor"`
-	Link        string `json:"link,omitempty" jsonschema:"the resource link's ID in the context, or the ID of one a tool added through deep linking"`
-	Deployment  string `json:"deployment,omitempty" jsonschema:"the deployment ID; default: the tool's first"`
-	MessageType string `json:"message_type,omitempty" jsonschema:"LtiDeepLinkingRequest to ask the tool for content to add to the course; default: a resource link launch"`
-	Actions     bool   `json:"actions,omitempty" jsonschema:"also run the tool's after_launch actions from the scenario once it accepts the launch, to make it call grade passback or the roster"`
+	Tool        string         `json:"tool,omitempty" jsonschema:"the tool to launch; may be left out when the scenario has one tool"`
+	User        string         `json:"user,omitempty" jsonschema:"the user's ID in the scenario, such as noor; default: the first member of the context"`
+	Context     string         `json:"context,omitempty" jsonschema:"the course's ID in the scenario, such as bio-101"`
+	Role        string         `json:"role,omitempty" jsonschema:"launch as the first member with this context role, such as Learner or Instructor"`
+	Link        string         `json:"link,omitempty" jsonschema:"the resource link's ID in the context, or the ID of one a tool added through deep linking"`
+	Deployment  string         `json:"deployment,omitempty" jsonschema:"the deployment ID; default: the tool's first"`
+	MessageType string         `json:"message_type,omitempty" jsonschema:"LtiDeepLinkingRequest to ask the tool for content to add to the course; default: a resource link launch"`
+	Actions     bool           `json:"actions,omitempty" jsonschema:"also run the tool's after_launch actions from the scenario once it accepts the launch, to make it call grade passback or the roster"`
 	Claims      map[string]any `json:"claims,omitempty" jsonschema:"ID token claims to set, by full name, such as email or https://purl.imsglobal.org/spec/lti/claim/roles, or to leave out with null; Greenroom signs the token with them"`
 }
 

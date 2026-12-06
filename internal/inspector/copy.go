@@ -125,7 +125,7 @@ func launchCheck(e events.Exchange) string {
 }
 
 // shellQuote quotes s for a POSIX shell: in single quotes, each single quote
-// written as '\''.
+// written as '\”.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
