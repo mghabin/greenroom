@@ -74,6 +74,11 @@ func (p *Pretty) Begin(run Run, plan *checks.Plan) {
 		room := p.o.Width - 4 - p.idW - 2 - 2 - durationW
 		p.titleW = max(min(p.titleW, room), minTitleW)
 	}
+	p.header(run)
+}
+
+// header names Greenroom's version, the scenario and the tool.
+func (p *Pretty) header(run Run) {
 	tool := "tool " + run.Tool
 	if run.ToolURL != "" {
 		tool += " (" + run.ToolURL + ")"

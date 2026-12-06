@@ -1,5 +1,7 @@
 package checks
 
+//go:generate go run ../../tools/checkdocs -out ../../../docs/reference/checks.md
+
 import (
 	"maps"
 	"slices"

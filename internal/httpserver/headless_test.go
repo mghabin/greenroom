@@ -29,6 +29,9 @@ type headlessOpts struct {
 	markers   *scenario.Markers
 	badRedir  bool // the tool sends an unregistered redirect_uri
 	flaws     []testtool.Flaw
+	// ownJWKS gives the tool Greenroom's own key set URL as its jwks_url,
+	// a key set that is sure to parse.
+	ownJWKS bool
 }
 
 type headlessEnv struct {
@@ -69,6 +72,9 @@ func startHeadless(t *testing.T, o headlessOpts) *headlessEnv {
 	}
 	sc := testScenario(tURL, o.loginMethod)
 	sc.Tools[0].Markers = o.markers
+	if o.ownJWKS {
+		sc.Tools[0].JWKSURL = pURL + "/.well-known/jwks.json"
+	}
 	srv, err := httpserver.New(httpserver.Config{Issuer: pURL, Scenario: sc, Version: "test"}, sharedKey(t))
 	if err != nil {
 		t.Fatal(err)

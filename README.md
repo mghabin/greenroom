@@ -108,6 +108,7 @@ greenroom test --scenario greenroom.yaml                    # every check
 greenroom test --scenario greenroom.yaml --suite security   # one suite
 greenroom test --scenario greenroom.yaml --check sec10      # one check, typed loosely
 greenroom explain SEC-10                                    # what a check does, and how to pass it
+greenroom doctor --scenario greenroom.yaml                  # first, check that Greenroom and your tool work together
 ```
 
 ```text
@@ -130,7 +131,9 @@ Greenroom 0.1.0 · scenario greenroom.yaml · tool my-tool (http://localhost:300
 18 checks · 17 passed · 1 failed · 0 inconclusive · 1.4 s
 ```
 
-Each check shows as it finishes; then each one that did not pass is explained. A security check counts only if the valid launch, CORE-01, passed in the same run, so a tool that rejects everything cannot pass the security suite.
+Each check shows as it finishes; then each one that did not pass is explained. A security check counts only if the valid launch, CORE-01, passed in the same run, so a tool that rejects everything cannot pass the security suite. Every check is described in the [check reference](docs/reference/checks.md), generated from the catalogue the runner uses.
+
+`greenroom doctor` makes one valid launch and says what stands in the way, and what to fix first: a login URL that does not answer, an untrusted certificate, an authentication request with an unregistered redirect URI, a tool that rejects a valid launch (and the cookie that stayed behind), a clock that disagrees with Greenroom's, or a key set that cannot be read.
 
 In CI, `--junit FILE` writes JUnit XML and `--json` prints the whole run as JSON. In GitHub Actions, each check that did not pass becomes an annotation and the run gets a job summary (`--github=false` turns that off). `--strict` makes warnings fail the run.
 

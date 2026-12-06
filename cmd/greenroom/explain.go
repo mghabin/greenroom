@@ -32,13 +32,6 @@ every check.`,
 	}
 }
 
-// suiteIntro says what each suite asks of the tool.
-var suiteIntro = map[checks.Suite]string{
-	checks.Core:     "valid launches your tool must accept",
-	checks.Security: "broken and forged launches your tool must reject",
-	checks.Services: "grades, rosters and deep linking",
-}
-
 func listChecks(a *app) error {
 	all := checks.All()
 	if a.json {
@@ -56,7 +49,7 @@ func listChecks(a *app) error {
 				continue
 			}
 			if first {
-				fmt.Fprintf(w, "%s%s: %s\n", strings.ToUpper(string(s[:1])), s[1:], suiteIntro[s])
+				fmt.Fprintf(w, "%s: %s\n", s.Name(), s.Intro())
 				first = false
 			}
 			note := ""
