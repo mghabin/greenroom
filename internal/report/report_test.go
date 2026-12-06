@@ -149,7 +149,7 @@ func TestPrettyColorAndLiveLine(t *testing.T) {
 	play(NewPretty(&b, PrettyOptions{Color: true}), run, plan, rep)
 	out := b.String()
 	for _, want := range []string{
-		"\x1b[2m…\x1b[0m CORE-01",        // the running line
+		"\x1b[2m…\x1b[0m CORE-01",             // the running line
 		"\r\x1b[2K  \x1b[32m✓\x1b[0m CORE-01", // replaced by the result
 		"\x1b[31m✗\x1b[0m SEC-10",
 		"\x1b[33m?\x1b[0m SEC-12",
