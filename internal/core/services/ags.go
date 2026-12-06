@@ -107,6 +107,9 @@ type resultJSON struct {
 type Gradebook struct {
 	sc   *scenario.Scenario
 	base string // where the AGS endpoints are: base + "/{context}/lineitems"
+	// added holds the resource links tools added through deep linking,
+	// which line items may belong to as the scenario's links do.
+	added *AddedLinks
 
 	mu    sync.Mutex
 	items []*LineItem
@@ -115,9 +118,10 @@ type Gradebook struct {
 
 // NewGradebook returns a gradebook with a line item for each graded link
 // and each tool that has a grade passback scope. base is the URL the
-// endpoints sit under.
-func NewGradebook(sc *scenario.Scenario, base string) *Gradebook {
-	g := &Gradebook{sc: sc, base: strings.TrimRight(base, "/")}
+// endpoints sit under; added, which may be nil, holds the resource links
+// tools added through deep linking.
+func NewGradebook(sc *scenario.Scenario, base string, added *AddedLinks) *Gradebook {
+	g := &Gradebook{sc: sc, base: strings.TrimRight(base, "/"), added: added}
 	for _, t := range sc.Tools {
 		if !hasAny(t.ScopeURIs(), AGSScopes) {
 			continue
@@ -139,6 +143,26 @@ func (g *Gradebook) add(li *LineItem) {
 	li.URL = g.LineItemsURL(li.Context) + "/" + li.ID
 	li.Scores = map[string][]Score{}
 	g.items = append(g.items, li)
+}
+
+// Declare creates the line item a tool declared with a resource link it
+// added through deep linking (DL-03), and returns its URL. Its label is the
+// declared one or, as Deep Linking 2.0 says, the resource link's title.
+func (g *Gradebook) Declare(tool, context, link, title string, d DeclaredLineItem) string {
+	li := &LineItem{
+		Tool: tool, Context: context, Label: d.Label, ResourceLinkID: link,
+		ResourceID: d.ResourceID, Tag: d.Tag, GradesReleased: d.GradesReleased,
+	}
+	if strings.TrimSpace(li.Label) == "" {
+		li.Label = title
+	}
+	if d.ScoreMaximum != nil {
+		li.ScoreMaximum = *d.ScoreMaximum
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.add(li)
+	return li.URL
 }
 
 // LineItemsURL is the line item container of a context.
@@ -382,6 +406,9 @@ func (g *Gradebook) writeItem(call AGSCall, ctx *scenario.Context, li *LineItem)
 		"Set scoreMaximum to the most points the activity gives, such as 10."))
 	if in.ResourceLinkID != "" {
 		_, known := ctx.Link(in.ResourceLinkID)
+		if l, ok := g.added.ResourceLink(ctx.ID, in.ResourceLinkID); ok && l.Tool == call.Tool {
+			known = true // a link the tool added through deep linking
+		}
 		if !add(rule("resourceLinkId", "is a resource link in this context", in.ResourceLinkID, "a resource_link id from a launch in "+ctx.ID, known,
 			"Use the resource link ID from a launch in this context, or leave resourceLinkId out.")) {
 			return r.refuse(http.StatusNotFound, "There is no resource link "+in.ResourceLinkID+" in "+ctx.ID+".")
