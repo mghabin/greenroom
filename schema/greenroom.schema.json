@@ -246,6 +246,11 @@
                 "title": {
                   "type": "string",
                   "description": "Link title."
+                },
+                "score_maximum": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Makes the link graded: each tool with a grade passback scope starts with a line item for it, with this maximum score."
                 }
               }
             },
