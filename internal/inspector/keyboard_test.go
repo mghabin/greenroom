@@ -17,7 +17,7 @@ func TestKeyboardMarkup(t *testing.T) {
 	}
 	out := render(t, Page(sh, HomeView(home())))
 	for _, want := range []string{
-		`data-key="l"`, `data-key="c"`,
+		`data-key="l"`, `data-key="c"`, `<main class="detail" id="detail" tabindex="0">`,
 		`<li data-result="ok">`, `<li data-result="fail">`, `<span class="title">Token request from an unknown client</span>`,
 		`id="timeline-search" name="q"`, `aria-keyshortcuts="/"`, `id="timeline-failures" name="failures"`, `id="failures-only"`, `aria-pressed="false"`,
 		`hx-trigger="gr:exchange from:body, gr:filter delay:120ms"`, `hx-include="#timeline-search, #timeline-failures"`, `hx-disinherit="*"`,
