@@ -236,3 +236,44 @@ func TestFetch(t *testing.T) {
 		t.Error("a file URL was fetched")
 	}
 }
+
+// A page that moves on only in JavaScript stops the agent, which says why (LCH-10).
+func TestScriptNavigation(t *testing.T) {
+	mux := http.NewServeMux()
+	page := func(body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(w, body)
+		}
+	}
+	mux.HandleFunc("/login", page(`<script>localStorage.setItem("k", "v"); window.location.href = "/auth";</script>`))
+	mux.HandleFunc("/app", page(`<main>Hello</main><script>if (window.location.hash === "#x") { console.log(1) }</script>`))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	tr, err := NewAgent(Options{}).Navigate(context.Background(), http.MethodGet, srv.URL+"/login", nil, "")
+	if err != nil || !strings.HasSuffix(tr.Stopped, "/login: the page continues only in JavaScript (it sets window.location and keeps state in browser storage), "+
+		"which Greenroom's headless browser does not run; open the launch in a browser tab from the inspector") {
+		t.Errorf("a login page that moves on in JavaScript: %v %q", err, tr.Stopped)
+	}
+	if tr, err := NewAgent(Options{}).Navigate(context.Background(), http.MethodGet, srv.URL+"/app", nil, ""); err != nil || tr.Stopped != "" {
+		t.Errorf("a page that only reads its location: %v %q", err, tr.Stopped)
+	}
+
+	html := func(js string) *Hop {
+		return &Hop{Status: http.StatusOK, Header: http.Header{"Content-Type": {"text/html"}}, Body: []byte("<script>" + js + "</script>")}
+	}
+	for _, js := range []string{`location.replace("/x")`, `document.location = "/x"`, `top.location.href="/x"`, `window.location.assign(u)`} {
+		if got := scriptNavigation(html(js)); got != "it sets window.location" {
+			t.Errorf("%s: %q", js, got)
+		}
+	}
+	if got := scriptNavigation(html(`window.location = u; parent.postMessage({}, "*")`)); got != "it sets window.location and sends messages to other frames" {
+		t.Errorf("with postMessage: %q", got)
+	}
+	for _, js := range []string{`var a = window.location == b`, `x.location = 1`, `document.forms[0].submit()`} {
+		if got := scriptNavigation(html(js)); got != "" {
+			t.Errorf("%s: %q, want nothing", js, got)
+		}
+	}
+}
