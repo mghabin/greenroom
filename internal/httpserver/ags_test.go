@@ -133,6 +133,20 @@ func TestGradePassback(t *testing.T) {
 		t.Errorf("paging Link header %q", link)
 	}
 
+	// The gradebook view shows the line items and the score, with its history (AGS-05).
+	resp, page := do(t, http.MethodGet, platform+"/gradebook/c1", "", "", "")
+	for _, want := range []string{"Gradebook: Course One", "Quiz", "t1 · out of 10", "Bonus", "Pat Learner", "<strong>6 / 10</strong>", "Completed · FullyGraded"} {
+		if resp.StatusCode != http.StatusOK || !strings.Contains(page, want) {
+			t.Errorf("gradebook page lacks %q (status %d)", want, resp.StatusCode)
+		}
+	}
+	if items, ok := srv.Gradebook("c1"); !ok || len(items) != 3 || len(items[0].Scores["u1"]) != 1 {
+		t.Errorf("Gradebook: %+v", items)
+	}
+	if resp, _ = do(t, http.MethodGet, platform+"/gradebook/nope", "", "", ""); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("an unknown course's gradebook: %d", resp.StatusCode)
+	}
+
 	ex := srv.Exchanges()[0]
 	if ex.Kind != "AGS" || ex.Title != "GET line items in c1 (t1)" || len(ex.Steps) != 2 || ex.Steps[0].Name != "Service call" ||
 		ex.Steps[0].Checks[0].Param != "Authorization" || !ex.Steps[0].Checks[0].OK || !strings.Contains(ex.Steps[0].Request.Header["Authorization"][0], "…") ||

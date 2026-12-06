@@ -210,6 +210,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /exchanges/{id}", s.handleExchangePage)
 	m.HandleFunc("GET /roster", s.handleRosterIndex)
 	m.HandleFunc("GET /roster/{context}", s.handleRoster)
+	m.HandleFunc("GET /gradebook", s.handleGradebookIndex)
+	m.HandleFunc("GET /gradebook/{context}", s.handleGradebook)
 	m.HandleFunc("GET /keys", s.handleKeys)
 	m.HandleFunc("GET /scenario", s.handleScenario)
 	m.HandleFunc("GET /fragments/timeline", s.handleTimeline)

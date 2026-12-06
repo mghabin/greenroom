@@ -19,13 +19,14 @@ import (
 // Section is one of the inspector's sections (UI-02).
 type Section string
 
-// The sections that exist so far. Services, Tests and Gradebook join the
-// navigation when they are built.
+// The sections that exist so far. Services and Tests join the navigation
+// when they are built.
 const (
-	SectionLaunches Section = "launches"
-	SectionRoster   Section = "roster"
-	SectionKeys     Section = "keys"
-	SectionScenario Section = "scenario"
+	SectionLaunches  Section = "launches"
+	SectionRoster    Section = "roster"
+	SectionGradebook Section = "gradebook"
+	SectionKeys      Section = "keys"
+	SectionScenario  Section = "scenario"
 )
 
 // NavItem is one entry in the section list.
@@ -123,6 +124,51 @@ type Member struct {
 	Email    string
 	Roles    []string
 	RoleURIs []string
+}
+
+// Gradebook is one context's line items and the grades tools posted to them
+// (the Gradebook section, AGS-05).
+type Gradebook struct {
+	Courses []Choice // one link per context; Selected marks this one
+	Course  Course
+	Columns []GradeColumn
+	Rows    []GradeRow
+}
+
+// GradeColumn is a line item.
+type GradeColumn struct {
+	Label string
+	Tool  string
+	URL   string
+	// Maximum is the line item's scoreMaximum, written out.
+	Maximum string
+	// Link is the resource link the line item belongs to, if any.
+	Link string
+}
+
+// GradeRow is one member's grades, one cell per column.
+type GradeRow struct {
+	Name   string
+	UserID string
+	Cells  []GradeCell
+}
+
+// GradeCell is a member's result in one line item: the latest score and
+// every score before it, oldest first.
+type GradeCell struct {
+	// Score is the latest score on the line item's scale, such as "8 / 10";
+	// empty when the latest update holds no score.
+	Score    string
+	Progress string
+	History  []GradeEvent
+}
+
+// GradeEvent is one score a tool posted.
+type GradeEvent struct {
+	At       string
+	Score    string
+	Progress string
+	Comment  string
 }
 
 // Keys is the platform's signing key (the Keys section).

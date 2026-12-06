@@ -32,7 +32,8 @@ import (
 const Instructions = `Greenroom is a mock LMS that launches an LTI 1.3 tool and checks how it handles valid and forged launches.
 Start with get_registration to see what the tool must be configured with, then launch to make a valid launch.
 run_checks runs the conformance and security checks; for each failure, explain_check says why it matters and how to fix it,
-and get_exchange shows every message of a launch. Fix the tool, then run the failing checks again.`
+and get_exchange shows every message of a launch. Fix the tool, then run the failing checks again.
+view_gradebook shows the grades the tool posted through grade passback.`
 
 // New returns an MCP server for the platform srv.
 func New(srv *httpserver.Server, version string) *mcp.Server {
@@ -73,6 +74,9 @@ func build(h handlers, version string) *mcp.Server {
 	mcp.AddTool(s, tool("explain_check", "Explain a check", readOnly,
 		"A check's documentation: what it changes in the launch, why it matters, how to fix the tool, and the rule it comes from."),
 		h.explainCheck)
+	mcp.AddTool(s, tool("view_gradebook", "View the gradebook", readOnly,
+		"A course's line items and each member's latest grade in them, as tools posted them through grade passback (AGS), on each line item's scale."),
+		h.viewGradebook)
 	addResources(s, h)
 	addPrompts(s, h)
 	return s
@@ -372,4 +376,91 @@ func (h handlers) explainCheck(_ context.Context, _ *mcp.CallToolRequest, in exp
 	}
 	summary := fmt.Sprintf("%s %s (%s suite, %s): the tool must %s every launch it makes. %s", c.ID, c.Title, c.Suite, c.Severity, must, c.Why)
 	return result(summary, explainOutput{Check: c}, "run_checks checks="+c.ID)
+}
+
+type gradebookInput struct {
+	Context string `json:"context,omitempty" jsonschema:"the course's ID in the scenario, such as bio-101; default: the first course"`
+}
+
+type gradeColumn struct {
+	ID             string  `json:"id"`
+	Label          string  `json:"label"`
+	Tool           string  `json:"tool"`
+	ScoreMaximum   float64 `json:"score_maximum"`
+	ResourceLinkID string  `json:"resource_link_id,omitempty"`
+}
+
+type grade struct {
+	LineItem string `json:"line_item"`
+	// Score is on the line item's scale; absent when the latest update holds no score.
+	Score            *float64 `json:"score,omitempty"`
+	ActivityProgress string   `json:"activity_progress"`
+	GradingProgress  string   `json:"grading_progress"`
+	Comment          string   `json:"comment,omitempty"`
+	Timestamp        string   `json:"timestamp"`
+	// Updates is how many scores the tool posted for this member and line item.
+	Updates int `json:"updates"`
+}
+
+type memberGrades struct {
+	UserID string  `json:"user_id"`
+	Name   string  `json:"name"`
+	Grades []grade `json:"grades"`
+}
+
+type gradebookOutput struct {
+	Context   string         `json:"context"`
+	LineItems []gradeColumn  `json:"line_items"`
+	Members   []memberGrades `json:"members"`
+}
+
+func (h handlers) viewGradebook(_ context.Context, _ *mcp.CallToolRequest, in gradebookInput) (*mcp.CallToolResult, any, error) {
+	sc, _ := h.srv.Scenario()
+	id := in.Context
+	if id == "" {
+		id = sc.Contexts[0].ID
+	}
+	items, ok := h.srv.Gradebook(id)
+	c, _ := sc.Context(id)
+	if !ok || c == nil {
+		ids := make([]string, 0, len(sc.Contexts))
+		for _, x := range sc.Contexts {
+			ids = append(ids, x.ID)
+		}
+		return nil, nil, fmt.Errorf("the scenario has no course %q; its courses are %s", id, strings.Join(ids, ", "))
+	}
+	out := gradebookOutput{Context: id, LineItems: []gradeColumn{}, Members: []memberGrades{}}
+	for _, li := range items {
+		out.LineItems = append(out.LineItems, gradeColumn{ID: li.URL, Label: li.Label, Tool: li.Tool, ScoreMaximum: li.ScoreMaximum, ResourceLinkID: li.ResourceLinkID})
+	}
+	graded := 0
+	for _, m := range sc.MembersOf(id) {
+		u, _ := sc.User(m.User)
+		mg := memberGrades{UserID: u.ID, Name: u.Name, Grades: []grade{}}
+		for i := range items {
+			li := &items[i]
+			last, ok := li.Latest(u.ID)
+			if !ok {
+				continue
+			}
+			g := grade{LineItem: li.URL, ActivityProgress: last.ActivityProgress, GradingProgress: last.GradingProgress,
+				Comment: last.Comment, Timestamp: last.Timestamp, Updates: len(li.Scores[u.ID])}
+			if v, ok := li.Scaled(last); ok {
+				g.Score = &v
+			}
+			mg.Grades = append(mg.Grades, g)
+		}
+		if len(mg.Grades) > 0 {
+			graded++
+		}
+		out.Members = append(out.Members, mg)
+	}
+	if len(items) == 0 {
+		return result(fmt.Sprintf("%s has no line items yet. A link with score_maximum in the scenario starts with one for each tool with a grade passback scope.", c.Title), out)
+	}
+	noun := "line items"
+	if len(items) == 1 {
+		noun = "line item"
+	}
+	return result(fmt.Sprintf("%s: %d %s; %d of %d members have a grade.", c.Title, len(items), noun, graded, len(out.Members)), out)
 }

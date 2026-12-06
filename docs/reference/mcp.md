@@ -14,6 +14,7 @@ The server gives the agent these instructions when it connects:
 > Start with get_registration to see what the tool must be configured with, then launch to make a valid launch.
 > run_checks runs the conformance and security checks; for each failure, explain_check says why it matters and how to fix it,
 > and get_exchange shows every message of a launch. Fix the tool, then run the failing checks again.
+> view_gradebook shows the grades the tool posted through grade passback.
 
 ## Tools
 
@@ -33,6 +34,7 @@ A tool that cannot do what it was asked returns an error result whose text says 
 | [`launch`](#launch) | Launch the tool | not destructive, closed-world |
 | [`list_exchanges`](#list_exchanges) | List exchanges | read-only, closed-world |
 | [`run_checks`](#run_checks) | Run the checks | not destructive, closed-world |
+| [`view_gradebook`](#view_gradebook) | View the gradebook | read-only, closed-world |
 
 ### explain_check
 
@@ -91,6 +93,14 @@ Runs Greenroom's checks against the tool: valid launches it must accept, and bro
 | `strict` | boolean | no | count warnings as failures |
 | `suites` | array of string | no | suites to run: core, security or services; default: all |
 | `tool` | string | no | the tool to check; may be left out when the scenario has one tool |
+
+### view_gradebook
+
+A course's line items and each member's latest grade in them, as tools posted them through grade passback (AGS), on each line item's scale.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `context` | string | no | the course's ID in the scenario, such as bio-101; default: the first course |
 
 ## Resources
 

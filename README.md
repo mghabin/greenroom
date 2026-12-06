@@ -123,7 +123,7 @@ contexts:
       - { id: quiz-1, title: "Quiz 1", score_maximum: 10 }
 ```
 
-The tool can list its line items (with the `resource_link_id`, `resource_id`, `tag` and `limit` filters, and `Link: rel="next"` paging), create, change and delete them, post scores and read results. Greenroom checks each score: the user is a member of the course; `timestamp` is ISO 8601 with a time zone, has sub-second precision, and is newer than the user's last score; `activityProgress` and `gradingProgress` are AGS values; and `scoreGiven` comes with `scoreMaximum`. A score that is not newer is ignored, as AGS requires, and flagged in the inspector. Results are on the line item's scale. Each tool sees only its own line items. The roster (NRPS) and deep linking come next.
+The tool can list its line items (with the `resource_link_id`, `resource_id`, `tag` and `limit` filters, and `Link: rel="next"` paging), create, change and delete them, post scores and read results. Greenroom checks each score: the user is a member of the course; `timestamp` is ISO 8601 with a time zone, has sub-second precision, and is newer than the user's last score; `activityProgress` and `gradingProgress` are AGS values; and `scoreGiven` comes with `scoreMaximum`. A score that is not newer is ignored, as AGS requires, and flagged in the inspector. Results are on the line item's scale. Each tool sees only its own line items. The inspector's **Gradebook** shows each course's line items with every member's latest grade, and every score behind it; agents read the same through the MCP tool `view_gradebook`. The roster (NRPS) and deep linking come next.
 
 ## Run the checks
 
@@ -186,7 +186,7 @@ It waits up to a minute for the tool, then fails the step if a check fails, with
 { "mcpServers": { "greenroom": { "type": "stdio", "command": "greenroom", "args": ["mcp", "--scenario", "greenroom.yaml"] } } }
 ```
 
-Then ask the agent to "use Greenroom to make my LTI launch pass every check". It gets six tools (`get_registration`, `launch`, `list_exchanges`, `get_exchange`, `run_checks`, `explain_check`), the scenario, its schema and the check catalogue as resources, and two prompts, `verify_launch` and `fix_check`. Every tool result is JSON with a one-line `summary`, the `data`, and the calls worth making `next`. The agent can reach only Greenroom and the tools in your scenario. `view_gradebook` arrives with grade passback.
+Then ask the agent to "use Greenroom to make my LTI launch pass every check". It gets seven tools (`get_registration`, `launch`, `list_exchanges`, `get_exchange`, `run_checks`, `explain_check`, `view_gradebook`), the scenario, its schema and the check catalogue as resources, and two prompts, `verify_launch` and `fix_check`. Every tool result is JSON with a one-line `summary`, the `data`, and the calls worth making `next`. The agent can reach only Greenroom and the tools in your scenario.
 
 [Use Greenroom from an AI coding agent](docs/how-to/use-with-ai-agents.md) covers Cursor, the HTTP transport and troubleshooting; the [MCP reference](docs/reference/mcp.md) is generated from the server.
 

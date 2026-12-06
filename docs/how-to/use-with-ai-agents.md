@@ -75,7 +75,7 @@ The HTTP server listens only on a loopback address, and refuses any request whos
 
 The [MCP reference](../reference/mcp.md) lists everything, generated from the server.
 
-- **Tools.** `get_registration`, `launch`, `list_exchanges`, `get_exchange`, `run_checks` and `explain_check`. Every result is JSON with a one-line `summary`, the `data`, and `next`: the calls worth making next, such as `explain_check id=SEC-10` after SEC-10 fails.
+- **Tools.** `get_registration`, `launch`, `list_exchanges`, `get_exchange`, `run_checks`, `explain_check` and `view_gradebook`. Every result is JSON with a one-line `summary`, the `data`, and `next`: the calls worth making next, such as `explain_check id=SEC-10` after SEC-10 fails.
 - **Resources.** The running scenario (`greenroom://scenario`), the scenario JSON Schema (`greenroom://scenario/schema`) and the check catalogue (`greenroom://checks`).
 - **Prompts.** `verify_launch` asks the agent to check the configuration, launch, run every check and fix what fails. `fix_check` takes a check ID and starts the agent with what the check does and how to fix it. In Claude Code they are the commands `/mcp__greenroom__verify_launch` and `/mcp__greenroom__fix_check`; other agents list them among their slash commands or prompts.
 
