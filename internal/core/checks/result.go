@@ -47,6 +47,8 @@ type Result struct {
 	// the negative checks (CHK-04).
 	Control  bool          `json:"control,omitempty"`
 	Duration time.Duration `json:"duration_ns"`
+	// Baseline is the baseline's entry for the check, if it has one (CHK-06).
+	Baseline *Baselined `json:"baseline,omitempty"`
 }
 
 // Counts tallies results by status.
@@ -91,9 +93,17 @@ func (r *Report) Counts() Counts {
 
 // Blocks reports whether the result fails a run. A check of severity error
 // fails it when it failed, was inconclusive or could not run; a warning does
-// so only in strict mode. Skipped and passed checks never do.
+// so only in strict mode. Skipped and passed checks never do. A baseline
+// entry excuses a failure until it expires, and fails the run once it has,
+// whatever the check did (CHK-06).
 func (res Result) Blocks(strict bool) bool {
+	if res.Lapsed() {
+		return true
+	}
 	if res.Status != Failed && res.Status != Inconclusive && res.Status != Errored {
+		return false
+	}
+	if res.Expected() {
 		return false
 	}
 	return res.Check == nil || res.Check.Severity == Error || strict

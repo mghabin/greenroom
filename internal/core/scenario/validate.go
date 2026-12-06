@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // reservedEmail matches domains reserved for examples and testing (RFC 2606, RFC 6761).
@@ -255,8 +256,44 @@ func (s *Scenario) problems() []Problem {
 			}
 		}
 	}
+	c.baseline(s)
 	c.options(s.Options)
 	return c.probs
+}
+
+// checkID is what a check's ID looks like, such as SEC-10.
+var checkID = regexp.MustCompile(`^[A-Z]+-[0-9]+$`)
+
+// baseline checks each entry's shape. Whether its check exists is for the
+// catalogue to say, when a command loads the scenario (CHK-06).
+func (c *checker) baseline(s *Scenario) {
+	seen := map[[2]string]string{}
+	for i, e := range s.Baseline {
+		p := fmt.Sprintf("baseline[%d]", i)
+		switch {
+		case e.Check == "":
+			c.add(p+".check", "Give the ID of the check expected to fail, such as SEC-10.", "is required")
+		case !checkID.MatchString(e.Check):
+			c.add(p+".check", "Write the ID as greenroom explain lists it, such as SEC-10.", "%q is not a check ID", e.Check)
+		}
+		if _, ok := s.Tool(e.Tool); e.Tool != "" && !ok {
+			c.add(p+".tool", "Use the name of a tool defined under tools, or leave tool out to cover every tool.", "unknown tool %q", e.Tool)
+		}
+		if strings.TrimSpace(e.Reason) == "" {
+			c.add(p+".reason", "Say why the check fails and what will fix it, so whoever renews or removes the entry knows.", "is required")
+		}
+		if e.Until == "" {
+			c.add(p+".until", "Give the last day the failure is expected, such as 2027-03-31.", "is required")
+		} else if _, err := time.Parse(time.DateOnly, e.Until); err != nil {
+			c.add(p+".until", "Write the date as YYYY-MM-DD, such as 2027-03-31.", "%q is not a date", e.Until)
+		}
+		key := [2]string{e.Check, e.Tool}
+		if first, ok := seen[key]; ok && e.Check != "" {
+			c.add(p, "Keep one entry for each check and tool.", "repeats %s", first)
+		} else if !ok {
+			seen[key] = p
+		}
+	}
 }
 
 // optionName is what a flag's name can be: lower case words joined by

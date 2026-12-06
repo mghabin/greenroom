@@ -35,6 +35,11 @@ type Runner struct {
 	LaunchTimeout time.Duration
 	// Observer, if set, hears about each check as it starts and ends.
 	Observer Observer
+	// Baseline lists the checks expected to fail for now (CHK-06).
+	Baseline []Expected
+	// Now is the clock the baseline's dates are read against, the
+	// platform's. Nil means time.Now.
+	Now func() time.Time
 }
 
 // Run makes the plan's checks one after another, in plan order, and
@@ -48,6 +53,10 @@ type Runner struct {
 func (r *Runner) Run(ctx context.Context, plan *Plan) *Report {
 	start := time.Now()
 	rep := &Report{Tool: r.Tool, Strict: r.Strict, Started: start}
+	now := start
+	if r.Now != nil {
+		now = r.Now()
+	}
 	control := ""
 	if skipped(plan, ControlID) {
 		control = "The positive control " + ControlID + " was skipped, so a rejection proves nothing. Run without --skip " + ControlID + "."
@@ -87,12 +96,13 @@ func (r *Runner) Run(ctx context.Context, plan *Plan) *Report {
 		if res.Status == Errored && halted == "" {
 			halted = "the tool could not be reached during " + c.ID + "."
 		}
+		res.Baseline = baselined(r.Baseline, c.ID, r.Tool, now)
 		rep.Results = append(rep.Results, res)
 		r.done(res)
 	}
 	for _, c := range plan.Skipped {
 		r.started(c)
-		res := Result{Check: c, ID: c.ID, Status: Skipped, Reason: SkippedByChoice}
+		res := Result{Check: c, ID: c.ID, Status: Skipped, Reason: SkippedByChoice, Baseline: baselined(r.Baseline, c.ID, r.Tool, now)}
 		rep.Results = append(rep.Results, res)
 		r.done(res)
 	}
