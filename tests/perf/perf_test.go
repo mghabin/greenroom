@@ -111,8 +111,8 @@ func TestHelp(t *testing.T) {
 	budget(t, "PERF-02", "greenroom --help, p95 of 20", ms(p95(times)), 100, "ms")
 }
 
-// PERF-09: the binary is at most 40 MB. The container image's budget waits
-// for the release build that makes it.
+// PERF-09: the binary is at most 40 MB. The release snapshot job in CI
+// measures the container image against its budget of 60 MB.
 func TestBinarySize(t *testing.T) {
 	fi, err := os.Stat(bin)
 	if err != nil {
