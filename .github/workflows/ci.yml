@@ -138,14 +138,16 @@ jobs:
 
   action:
     name: GitHub Action
-    # action.yml as a workflow uses it, on Linux. macOS and Windows run weekly
-    # and for releases (cross-platform.yml): in a private repository they cost
-    # ten and two times the Actions minutes of Linux.
+    # action.yml as a workflow uses it, on every system a workflow may run on.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
     uses: ./.github/workflows/action-test.yml
     with:
-      os: ubuntu-latest
+      os: ${{ matrix.os }}
 
   build:
     name: Build and measure

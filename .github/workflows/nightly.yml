@@ -2,12 +2,10 @@ name: nightly
 
 # REL-01: no flaky checks. Every check runs 50 times against the strict test
 # tool, with and without each flaw, and must give the same result each time;
-# the container end-to-end test runs 10 times. While the repository is
-# private this runs weekly, to save Actions minutes; it goes back to every
-# night when the repository is public, where Actions minutes are free.
+# the container end-to-end test runs 10 times.
 on:
   schedule:
-    - cron: "17 2 * * 0"
+    - cron: "17 2 * * *"
   workflow_dispatch:
 
 permissions:
