@@ -17,7 +17,6 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 const timeline = (page: Page) => page.locator("#timeline a[data-id]");
-const shown = (page: Page) => page.locator("#timeline li:not([hidden])");
 
 // refuse sends a token request Greenroom refuses, which adds a failed
 // exchange to the timeline.
@@ -58,36 +57,37 @@ test("f shows failures only, and / searches the timeline", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("f");
   await expect(page.locator("#failures-only")).toHaveAttribute("aria-pressed", "true");
-  await expect(shown(page)).toHaveCount(1);
+  await expect(timeline(page)).toHaveCount(1);
+  await expect(page.locator('#timeline li[data-result="ok"]')).toHaveCount(0);
   await page.keyboard.press("f");
   await expect(page.locator("#failures-only")).toHaveAttribute("aria-pressed", "false");
-  await expect(shown(page)).toHaveCount(2);
+  await expect(timeline(page)).toHaveCount(2);
 
   await page.keyboard.press("/");
   await expect(page.locator("#timeline-search")).toBeFocused();
   await page.keyboard.type("token");
-  await expect(shown(page)).toHaveCount(1);
+  await expect(timeline(page)).toHaveCount(1);
   await page.keyboard.type(" nothing-like-this");
-  await expect(shown(page)).toHaveCount(0);
-  await expect(page.locator("#timeline-none")).toBeVisible();
+  await expect(timeline(page)).toHaveCount(0);
+  await expect(page.locator("#timeline")).toContainText("No exchange matches.");
   await page.keyboard.press("Escape");
   await expect(page.locator("#timeline-search")).not.toBeFocused();
   await expect(page.locator("#timeline-search")).toHaveValue("");
-  await expect(shown(page)).toHaveCount(2);
-  await expect(page.locator("#timeline-none")).toBeHidden();
+  await expect(timeline(page)).toHaveCount(2);
 });
 
 test("the filter and the focused entry survive the timeline's live refresh", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("f");
-  await expect(shown(page)).toHaveCount(1);
+  await expect(timeline(page)).toHaveCount(1);
   await page.keyboard.press("j");
   const focused = await page.locator("#timeline a[data-id]:focus").getAttribute("data-id");
   expect(focused).toBeTruthy();
 
+  // A new failure arrives: the refreshed timeline still shows failures only.
   await refuse(page);
-  await expect(timeline(page)).toHaveCount(3);
-  await expect(shown(page)).toHaveCount(2);
+  await expect(timeline(page)).toHaveCount(2);
+  await expect(page.locator('#timeline li[data-result="ok"]')).toHaveCount(0);
   await expect(page.locator(`#timeline a[data-id="${focused}"]`)).toBeFocused();
 });
 
@@ -173,4 +173,17 @@ test("an exchange meets the automated WCAG 2.2 AA checks", async ({ page }) => {
   await page.goto(href!);
   await expect(page.locator("[data-exchange-detail]")).toBeVisible();
   expect(await violations(page)).toEqual([]);
+});
+
+// Last, as it fills the timeline: the search covers the whole log, not only
+// the newest exchanges on screen (PERF-07).
+test("the search reaches exchanges older than the timeline shows", async ({ page }) => {
+  for (let i = 0; i < 100; i++) await refuse(page);
+  await page.goto("/");
+  await expect(timeline(page)).toHaveCount(100);
+  await expect(page.locator('#timeline li[data-result="ok"]')).toHaveCount(0);
+  await page.keyboard.press("/");
+  await page.keyboard.type("rivera");
+  await expect(timeline(page)).toHaveCount(1);
+  await expect(timeline(page).first()).toContainText("Dana Rivera");
 });
