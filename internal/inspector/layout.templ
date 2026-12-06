@@ -33,11 +33,11 @@ templ Page(s Shell, content templ.Component) {
 						<button type="button" class="secondary quiet" id="failures-only" aria-pressed="false" hidden>Failures only <kbd>f</kbd></button>
 					</div>
 					<div class="timeline-search" hidden>
-						<label class="sr-only" for="timeline-search">Search exchanges</label>
-						<input type="search" id="timeline-search" placeholder="Search exchanges  /" autocomplete="off" spellcheck="false" aria-keyshortcuts="/" aria-controls="timeline"/>
+						<label class="sr-only" for="timeline-search">Search every exchange</label>
+						<input type="search" id="timeline-search" name="q" placeholder="Search exchanges  /" autocomplete="off" spellcheck="false" aria-keyshortcuts="/" aria-controls="timeline"/>
+						<input type="hidden" id="timeline-failures" name="failures" value=""/>
 					</div>
-					@Timeline(s.Timeline)
-					<p class="empty muted small" id="timeline-none" role="status" hidden>No exchange matches.</p>
+					@Timeline(s.Timeline, false)
 				</section>
 				<main class="detail" id="detail" tabindex="-1">
 					@content
@@ -60,7 +60,7 @@ templ shortcutsDialog(nav []NavItem) {
 			<dt><kbd>Enter</kbd></dt>
 			<dd>Open the exchange</dd>
 			<dt><kbd>/</kbd></dt>
-			<dd>Search the timeline</dd>
+			<dd>Search every exchange</dd>
 			<dt><kbd>f</kbd></dt>
 			<dd>Failures only, or every exchange again</dd>
 			for _, it := range nav {
@@ -130,11 +130,24 @@ templ Nav(items []NavItem, active Section, oob bool) {
 	</nav>
 }
 
-// Timeline lists exchanges, newest first. It refetches itself when the
-// event stream reports a change (app.js fires gr:exchange).
-templ Timeline(list []events.Exchange) {
-	<div id="timeline" hx-get="/fragments/timeline" hx-trigger="gr:exchange from:body throttle:150ms" hx-swap="outerHTML">
-		if len(list) == 0 {
+// Timeline lists exchanges, newest first: all of them, or those the search
+// and the failures filter let through when filtered. It refetches itself,
+// with the filter's inputs, when the event stream reports changes and when
+// the filter changes (app.js fires gr:exchange, at most every 150 ms and
+// always after the last change, and gr:filter); a newer fetch replaces one
+// still in flight.
+templ Timeline(list []events.Exchange, filtered bool) {
+	<div
+		id="timeline"
+		hx-get="/fragments/timeline"
+		hx-trigger="gr:exchange from:body, gr:filter delay:120ms"
+		hx-include="#timeline-search, #timeline-failures"
+		hx-sync="this:replace"
+		hx-swap="outerHTML"
+	>
+		if len(list) == 0 && filtered {
+			<p class="empty muted small" role="status">No exchange matches.</p>
+		} else if len(list) == 0 {
 			<p class="empty muted small">No exchanges yet. Start a launch and it appears here.</p>
 		} else {
 			<ol>

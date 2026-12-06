@@ -90,7 +90,7 @@ func TestPage(t *testing.T) {
 	out := render(t, Page(shell(), HomeView(home())))
 	for _, want := range []string{
 		"<!doctype html>", "<title>Launches · Greenroom</title>", `aria-current="page"`,
-		`integrity="` + HTMXIntegrity + `"`, `id="timeline"`, `hx-trigger="gr:exchange from:body throttle:150ms"`,
+		`integrity="` + HTMXIntegrity + `"`, `id="timeline"`, `hx-trigger="gr:exchange from:body, gr:filter delay:120ms"`,
 		"Open in a tab as Pat Learner", `src="/assets/app.js"`, `hx-post="/launches/run"`, `name="user" value="learner"`, "client-1",
 	} {
 		if !strings.Contains(strings.ToLower(out), strings.ToLower(want)) {
@@ -122,7 +122,8 @@ func TestOtherViews(t *testing.T) {
 		"error":     {LaunchError("Stopped", events.Check{Param: "nonce", Rule: "nonce is present", Fix: "Send one."}), []string{"Stopped", "nonce", "Send one.", "<em>nothing</em>"}},
 		"autopost":  {AutoPost("http://localhost:3000/launch", []Field{{"id_token", "a.b.c"}}, "n0nce"), []string{`action="http://localhost:3000/launch"`, `name="id_token" value="a.b.c"`, `nonce="n0nce"`, "submit()"}},
 		"not found": {NotFound("No exchange ex_9."), []string{"No exchange ex_9."}},
-		"timeline":  {Timeline(nil), []string{"No exchanges yet"}},
+		"timeline":  {Timeline(nil, false), []string{"No exchanges yet"}},
+		"filtered":  {Timeline(nil, true), []string{"No exchange matches.", `hx-include="#timeline-search, #timeline-failures"`, `hx-sync="this:replace"`}},
 	}
 	for name, c := range checks {
 		out := render(t, c.c)

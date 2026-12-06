@@ -19,7 +19,8 @@ func TestKeyboardMarkup(t *testing.T) {
 	for _, want := range []string{
 		`data-key="l"`, `data-key="c"`,
 		`<li data-result="ok">`, `<li data-result="fail">`, `<span class="title">Token request from an unknown client</span>`,
-		`id="timeline-search"`, `aria-keyshortcuts="/"`, `id="failures-only"`, `aria-pressed="false"`, `id="timeline-none"`,
+		`id="timeline-search" name="q"`, `aria-keyshortcuts="/"`, `id="timeline-failures" name="failures"`, `id="failures-only"`, `aria-pressed="false"`,
+		`hx-trigger="gr:exchange from:body, gr:filter delay:120ms"`, `hx-include="#timeline-search, #timeline-failures"`,
 		`<dialog id="shortcuts"`, `<kbd>c</kbd>`, "Go to Scenario", "Command palette: any section, course, check or exchange",
 		`<dialog id="palette"`, `role="combobox"`, `aria-controls="palette-list"`, `<ul id="palette-list" role="listbox"`,
 		`id="palette-data"`, `type="application/json"`, `"label":"SEC-10 rejects a replayed nonce"`, `"href":"/tests/SEC-10"`,

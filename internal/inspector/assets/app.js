@@ -26,31 +26,35 @@
   }
 
   // ---- The timeline's filter: search words and failures only ----
+  // Greenroom filters on the server, across the whole log: the timeline
+  // sends the two inputs with every fetch (hx-include), so a live refresh
+  // keeps the filter. Changing it asks the timeline to fetch again.
 
-  const filter = { query: "", failures: false };
-
-  function applyFilter() {
-    const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
-    const items = $$("#timeline li");
-    let shown = 0;
-    for (const li of items) {
-      const text = li.textContent.toLowerCase();
-      const hide =
-        (filter.failures && li.dataset.result === "ok") || !words.every((w) => text.includes(w));
-      li.hidden = hide;
-      if (!hide) shown++;
-    }
-    const none = $("#timeline-none");
-    if (none) none.hidden = items.length === 0 || shown > 0;
-    const toggle = $("#failures-only");
-    if (toggle) toggle.setAttribute("aria-pressed", String(filter.failures));
-    const search = $("#timeline-search");
-    if (search && search.value !== filter.query) search.value = filter.query;
+  function refetchTimeline() {
+    const timeline = $("#timeline");
+    if (timeline && window.htmx) window.htmx.trigger(timeline, "gr:filter");
   }
 
+  // Values are mirrored into attributes, so that the page htmx keeps for
+  // the back button shows the filter its timeline was fetched with.
+  function setValue(input, value) {
+    input.value = value;
+    input.setAttribute("value", value);
+  }
+
+  const failuresOnly = () => {
+    const input = $("#timeline-failures");
+    return !!input && input.value === "1";
+  };
+
   function toggleFailures() {
-    filter.failures = !filter.failures;
-    applyFilter();
+    const input = $("#timeline-failures");
+    if (!input) return;
+    const on = !failuresOnly();
+    setValue(input, on ? "1" : "");
+    const toggle = $("#failures-only");
+    if (toggle) toggle.setAttribute("aria-pressed", String(on));
+    refetchTimeline();
   }
 
   function focusSearch() {
@@ -63,7 +67,7 @@
 
   // ---- Moving through the timeline: j, k, Enter ----
 
-  const visibleLinks = () => $$("#timeline li:not([hidden]) a[data-id]");
+  const visibleLinks = () => $$("#timeline a[data-id]");
 
   function focusLink(a) {
     a.focus({ preventScroll: true });
@@ -81,7 +85,7 @@
   }
 
   // The timeline replaces itself on every change. Keep the focused entry
-  // focused, and the filter applied, across the swap.
+  // focused across the swap.
   let keepFocus = "";
   document.addEventListener("htmx:beforeSwap", (ev) => {
     const target = ev.detail.target;
@@ -91,7 +95,6 @@
     }
   });
   document.addEventListener("htmx:afterSwap", () => {
-    applyFilter();
     if (keepFocus) {
       const a = $$("#timeline a[data-id]").find((el) => el.dataset.id === keepFocus);
       keepFocus = "";
@@ -138,10 +141,7 @@
       ev.target.focus({ preventScroll: true });
     }
   });
-  document.addEventListener("htmx:historyRestore", () => {
-    markCurrent();
-    applyFilter();
-  });
+  document.addEventListener("htmx:historyRestore", markCurrent);
 
   // ---- Dialogs: the shortcuts and the command palette ----
 
@@ -172,9 +172,9 @@
     for (const a of $$("#nav a[data-key]")) {
       out.push({ label: a.textContent.trim(), group: "Section", hint: "g " + a.dataset.key, run: () => go(a) });
     }
-    out.push({ label: "Search the timeline", group: "Action", hint: "/", run: focusSearch });
+    out.push({ label: "Search every exchange", group: "Action", hint: "/", run: focusSearch });
     out.push({
-      label: filter.failures ? "Show every exchange" : "Show failures only",
+      label: failuresOnly() ? "Show every exchange" : "Show failures only",
       group: "Action",
       hint: "f",
       run: toggleFailures,
@@ -292,8 +292,10 @@
   function searchKeys(ev) {
     if (ev.key === "Escape") {
       ev.preventDefault();
-      filter.query = "";
-      applyFilter();
+      if (ev.target.value !== "") {
+        setValue(ev.target, "");
+        refetchTimeline();
+      }
       ev.target.blur();
     } else if (ev.key === "Enter" || ev.key === "ArrowDown") {
       ev.preventDefault();
@@ -371,8 +373,8 @@
 
   document.addEventListener("input", (ev) => {
     if (ev.target.id === "timeline-search") {
-      filter.query = ev.target.value;
-      applyFilter();
+      ev.target.setAttribute("value", ev.target.value);
+      refetchTimeline();
     } else if (ev.target.id === "palette-input") {
       renderPalette();
     }
@@ -407,7 +409,6 @@
   for (const el of $$("[data-dialog], #failures-only, .timeline-search")) el.hidden = false;
   if (apple) for (const kbd of $$("kbd[data-mod]")) kbd.textContent = "⌘";
   markCurrent();
-  applyFilter();
 
   // ---- Live updates (UI-04) ----
 
@@ -415,6 +416,37 @@
     const el = $("#live");
     if (el) el.textContent = text;
   };
+  // A launch changes its exchange several times in a few milliseconds. The
+  // views refresh at most every 150 ms, and always once after the last
+  // change: a throttle that dropped events inside its window, as htmx's
+  // does, would leave a view without the last one.
+  const refreshEvery = 150;
+  const changed = new Set();
+  let cooling = false;
+  let pending = false;
+
+  function refresh() {
+    pending = false;
+    const ids = Array.from(changed);
+    changed.clear();
+    // The timeline, and the Services section's activity, listen for this
+    // event and refetch themselves.
+    document.body.dispatchEvent(new CustomEvent("gr:exchange", { detail: { ids } }));
+    // Refresh the detail pane if it shows a changed exchange.
+    const detail = $("[data-exchange-detail]");
+    if (detail && ids.includes(detail.dataset.exchangeDetail) && window.htmx) {
+      window.htmx.ajax("GET", "/exchanges/" + encodeURIComponent(detail.dataset.exchangeDetail), {
+        target: "#detail",
+        swap: "innerHTML",
+      });
+    }
+    cooling = true;
+    setTimeout(() => {
+      cooling = false;
+      if (pending) refresh();
+    }, refreshEvery);
+  }
+
   if (!window.EventSource) return;
   const events = new EventSource("/api/events");
   events.addEventListener("open", () => setLive("Live"));
@@ -426,16 +458,8 @@
     } catch {
       return;
     }
-    // The timeline, and the Services section's activity, listen for this
-    // event and refetch themselves.
-    document.body.dispatchEvent(new CustomEvent("gr:exchange", { detail: { id } }));
-    // Refresh the detail pane if it shows this exchange.
-    const detail = $("[data-exchange-detail]");
-    if (detail && detail.dataset.exchangeDetail === id && window.htmx) {
-      window.htmx.ajax("GET", "/exchanges/" + encodeURIComponent(id), {
-        target: "#detail",
-        swap: "innerHTML",
-      });
-    }
+    changed.add(id);
+    if (cooling) pending = true;
+    else refresh();
   });
 })();

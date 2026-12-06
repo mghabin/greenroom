@@ -245,14 +245,40 @@ func (l *Log) Get(id string) (Exchange, bool) {
 }
 
 // List returns copies of all exchanges, newest first.
-func (l *Log) List() []Exchange {
+func (l *Log) List() []Exchange { return l.Latest(-1, nil) }
+
+// Latest returns copies of up to n exchanges that match, newest first; a
+// negative n means every match, and a nil match matches every exchange. It
+// copies only what it returns, so showing the newest few of a full log costs
+// what it costs for an empty one. match runs with the log locked: it must be
+// quick, and must not keep or change the exchange.
+func (l *Log) Latest(n int, match func(*Exchange) bool) []Exchange {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	out := make([]Exchange, 0, len(l.order))
-	for i := len(l.order) - 1; i >= 0; i-- {
-		out = append(out, clone(l.byID[l.order[i]]))
+	size := len(l.order)
+	if n >= 0 && n < size {
+		size = n
+	}
+	out := make([]Exchange, 0, size)
+	for i := len(l.order) - 1; i >= 0 && (n < 0 || len(out) < n); i-- {
+		if e := l.byID[l.order[i]]; match == nil || match(e) {
+			out = append(out, clone(e))
+		}
 	}
 	return out
+}
+
+// Scan calls visit with each exchange, newest first, until it returns
+// false, without copying any. visit runs with the log locked: it must be
+// quick, and must not keep or change the exchange.
+func (l *Log) Scan(visit func(*Exchange) bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i := len(l.order) - 1; i >= 0; i-- {
+		if !visit(l.byID[l.order[i]]) {
+			return
+		}
+	}
 }
 
 // clone copies the step slice. Step data maps are written once and never changed.

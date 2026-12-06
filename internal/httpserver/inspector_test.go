@@ -56,6 +56,8 @@ func TestInspectorPages(t *testing.T) {
 		{"/keys", http.StatusOK, []string{"Key ID (kid)", "RS256", "/.well-known/jwks.json"}},
 		{"/scenario", http.StatusOK, []string{"Scenario", "t1", "client-1", "Course One", "Pat Learner"}},
 		{"/fragments/timeline", http.StatusOK, []string{`id="timeline"`, ex.ID}},
+		{"/fragments/timeline?q=KIM+course+two", http.StatusOK, []string{`id="timeline"`, ex.ID, `hx-include="#timeline-search, #timeline-failures"`}},
+		{"/fragments/timeline?q=nobody-here", http.StatusOK, []string{`id="timeline"`, "No exchange matches."}},
 		{"/?tool=nope", http.StatusNotFound, []string{"no tool named nope"}},
 	}
 	for _, c := range cases {
