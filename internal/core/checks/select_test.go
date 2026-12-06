@@ -49,7 +49,7 @@ func TestSelect(t *testing.T) {
 			"CORE-01 CORE-02 CORE-03 CORE-04 CORE-05 CORE-06 SEC-02", "", false},
 		{"skip", Selection{Suites: []string{"core"}, Skip: []string{"core-4", "CORE-02"}}, "CORE-01 CORE-03 CORE-05 CORE-06", "CORE-02 CORE-04", false},
 		{"skipping the control keeps it out", Selection{Checks: []string{"SEC-01"}, Skip: []string{"CORE-01"}}, "SEC-01", "CORE-01", false},
-		{"services suite is empty for now", Selection{Suites: []string{"services"}}, "", "", false},
+		{"services suite", Selection{Suites: []string{"services"}}, "SVC-01 SVC-02 SVC-03 SVC-04", "", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

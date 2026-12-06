@@ -20,6 +20,7 @@ var wantIDs = []string{
 	"CORE-01", "CORE-02", "CORE-03", "CORE-04", "CORE-05", "CORE-06",
 	"SEC-01", "SEC-02", "SEC-03", "SEC-04", "SEC-05", "SEC-06", "SEC-07", "SEC-08", "SEC-09",
 	"SEC-10", "SEC-11", "SEC-12", "SEC-13", "SEC-14", "SEC-15", "SEC-16", "SEC-17",
+	"SVC-01", "SVC-02", "SVC-03", "SVC-04",
 }
 
 func TestCatalogueMetadata(t *testing.T) {
@@ -66,9 +67,17 @@ func TestCatalogueMetadata(t *testing.T) {
 			if a.As != Instructor && a.As != Learner {
 				t.Errorf("%s attempt %d: role %q", c.ID, j, a.As)
 			}
-			// Only a deep linking request has something sent back to judge.
-			if (a.Judge != "") != (a.Message == lti.MessageDeepLinkingRequest) || (a.Message != "" && a.Message != lti.MessageDeepLinkingRequest) {
+			// Only a deep linking request, or the scenario's actions, make the
+			// tool send something to judge; the actions follow a valid
+			// resource link launch, and run only in the services suite.
+			if (a.Judge != "") != (a.Message == lti.MessageDeepLinkingRequest || a.Actions) || (a.Message != "" && a.Message != lti.MessageDeepLinkingRequest) {
 				t.Errorf("%s attempt %d: message %q with judge %q", c.ID, j, a.Message, a.Judge)
+			}
+			if a.Actions && (a.Message != "" || a.Mutation != nil || c.Suite != Services) || (c.Suite == Services) != a.Actions {
+				t.Errorf("%s attempt %d: actions in the %s suite, with message %q", c.ID, j, c.Suite, a.Message)
+			}
+			if a.Judge != "" && !strings.Contains(a.Describe(), "; ") {
+				t.Errorf("%s attempt %d: %q does not say what is judged", c.ID, j, a.Describe())
 			}
 			// A negative check changes exactly one thing (CHK-03).
 			if c.Negative() && (a.Mutation == nil || a.Mutation.Change == "" || a.Mutation.Stage == "") {
