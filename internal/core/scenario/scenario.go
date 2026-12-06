@@ -74,6 +74,10 @@ type Context struct {
 type Link struct {
 	ID    string `yaml:"id" json:"id"`
 	Title string `yaml:"title" json:"title"`
+	// ScoreMaximum makes the link graded: each tool with a grade passback
+	// scope starts with a line item for it, as when an LMS creates a grade
+	// column with an assignment (AGS).
+	ScoreMaximum float64 `yaml:"score_maximum,omitempty" json:"score_maximum,omitempty"`
 }
 
 // User is a synthetic person.

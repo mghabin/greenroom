@@ -2,7 +2,7 @@
 
 **A mock LMS for testing LTI® 1.3 tools.** Run it on your machine, point your tool at it, and launch. Greenroom shows every step of the exchange and tells you exactly which rule failed and how to fix it.
 
-> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end. The MCP server works for launches and checks, and tools can get service tokens. Grade passback (AGS), the roster (NRPS), deep linking and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
+> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end. The MCP server works for launches and checks, and tools can get service tokens and pass grades back. The roster (NRPS), deep linking and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
 
 ## Why
 
@@ -111,7 +111,19 @@ tools:
     scopes: [ags.lineitem, ags.score, ags.result.readonly, nrps.membership.readonly]
 ```
 
-Every token request appears in the inspector with each rule Greenroom applied and the assertion decoded, so a refused request says exactly why. Tokens last an hour; `--token-lifetime 30s` shortens them to test how your tool handles expiry. Grade passback (AGS), the roster (NRPS) and deep linking come next.
+Every token request appears in the inspector with each rule Greenroom applied and the assertion decoded, so a refused request says exactly why. Tokens last an hour; `--token-lifetime 30s` shortens them to test how your tool handles expiry.
+
+**Grade passback (AGS).** A tool with an `ags.*` scope finds the AGS endpoint claim in every launch: the course's line items URL, and the link's own line item when the link is graded. A link is graded when the scenario gives it a `score_maximum`, as an LMS creates a grade column with an assignment:
+
+```yaml
+contexts:
+  - id: bio-101
+    title: Introduction to Biology
+    links:
+      - { id: quiz-1, title: "Quiz 1", score_maximum: 10 }
+```
+
+The tool can list its line items (with the `resource_link_id`, `resource_id`, `tag` and `limit` filters, and `Link: rel="next"` paging), create, change and delete them, post scores and read results. Greenroom checks each score: the user is a member of the course; `timestamp` is ISO 8601 with a time zone, has sub-second precision, and is newer than the user's last score; `activityProgress` and `gradingProgress` are AGS values; and `scoreGiven` comes with `scoreMaximum`. A score that is not newer is ignored, as AGS requires, and flagged in the inspector. Results are on the line item's scale. Each tool sees only its own line items. The roster (NRPS) and deep linking come next.
 
 ## Run the checks
 
