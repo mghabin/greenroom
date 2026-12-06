@@ -239,6 +239,7 @@ Stable URLs [UI-06]:
 
 - One static binary (ADR-001): built with `CGO_ENABLED=0`, `-trimpath` and stripped symbols. The HTTP server is the standard library's `net/http`; there is no web framework and no reflection-heavy dependency.
 - The Phase 0 spike builds a skeleton with every dependency for all four platforms and records binary size, start time and memory. Those numbers set the final PERF budgets.
+- Making a new RSA signing key is the slowest part of start-up, and its time has a long tail. So `greenroom up` serves while the key is made, and the first request that signs with it or publishes it waits for it [PERF-01]. A key from `--key` is loaded before Greenroom serves, so a bad file stops it at once.
 - `tests/perf` measures the release binary against the PERF budgets in CI, and fails the build when one is over:
   - start to ready and `greenroom --help`, 20 runs each [PERF-01, PERF-02];
   - Greenroom's own time per launch: 200 browser launches against an in-process strict tool, counting only Greenroom's responses [PERF-03];
