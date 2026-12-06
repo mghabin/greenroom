@@ -20,7 +20,7 @@ func TestTestsView(t *testing.T) {
 	for _, want := range []string{
 		`hx-trigger="every 700ms"`, `hx-get="/fragments/tests?tool=t1"`, "Running: 1 of 3 checks done.",
 		"✓ Passed", "… Running", "Queued", `href="/exchanges/ex_1"`, ">Exchange</a>", `href="/tests/CORE-01?tool=t1"`,
-		`name="suite" value="core"`, `name="check" value="CORE-04"`, "disabled",
+		`name="suite" value="core"`, `name="check" value="CORE-04"`, " disabled>",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("a running view lacks %q:\n%s", want, out)
@@ -37,8 +37,15 @@ func TestTestsView(t *testing.T) {
 			t.Errorf("a finished view lacks %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "every 700ms") || strings.Contains(out, "disabled") || strings.Count(out, `<tr class="fail">`) != 1 {
-		t.Errorf("a finished view polls, disables its buttons, or marks a warning as failing:\n%s", out)
+	if strings.Contains(out, "every 700ms") {
+		t.Errorf("a finished view still polls:\n%s", out)
+	}
+	// hx-disabled-elt is always there; a disabled button renders the bare attribute.
+	if strings.Contains(out, " disabled>") {
+		t.Errorf("a finished view disables its buttons:\n%s", out)
+	}
+	if n := strings.Count(out, `<tr class="fail">`); n != 1 {
+		t.Errorf("%d rows marked as failing, want 1: a warning does not fail the run:\n%s", n, out)
 	}
 
 	busy := render(t, TestsView(Tests{Tool: "t2", Busy: "t1"}))
