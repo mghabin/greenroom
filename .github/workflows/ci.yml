@@ -130,7 +130,7 @@ jobs:
       - name: Report
         if: ${{ failure() }}
         run: |
-          problems=$(grep -E -- '--- FAIL|^FAIL|panic:|\.go:[0-9]+' e2e.log | head -60 || true)
+          problems=$(grep -E -- '--- FAIL|^FAIL|panic:|\.go:[0-9]+|error [A-Z]+[0-9]+' e2e.log | head -60 || true)
           if [ -n "$problems" ]; then
             msg=$(printf '%s\n' "$problems" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk 'BEGIN { ORS = "%0A" } { print }')
             echo "::error title=E2E problems::${msg}"
