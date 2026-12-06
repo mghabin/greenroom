@@ -15,6 +15,7 @@ The server gives the agent these instructions when it connects:
 > run_checks runs the conformance and security checks; for each failure, explain_check says why it matters and how to fix it,
 > and get_exchange shows every message of a launch. Fix the tool, then run the failing checks again.
 > view_gradebook shows the grades the tool posted through grade passback.
+> rotate_keys makes Greenroom sign with a new key, to test that the tool fetches the key set again for a kid it has not seen.
 
 ## Tools
 
@@ -33,6 +34,7 @@ A tool that cannot do what it was asked returns an error result whose text says 
 | [`get_registration`](#get_registration) | Get the registration | read-only, closed-world |
 | [`launch`](#launch) | Launch the tool | not destructive, closed-world |
 | [`list_exchanges`](#list_exchanges) | List exchanges | read-only, closed-world |
+| [`rotate_keys`](#rotate_keys) | Rotate the signing key | closed-world |
 | [`run_checks`](#run_checks) | Run the checks | not destructive, closed-world |
 | [`view_gradebook`](#view_gradebook) | View the gradebook | read-only, closed-world |
 
@@ -83,6 +85,14 @@ Recent exchanges (launches), newest first, with their ID, title, whether they su
 |---|---|---|---|
 | `failures_only` | boolean | no | list only exchanges with a failed step |
 | `limit` | integer | no | the most exchanges to list; default 20, at most 200 |
+
+### rotate_keys
+
+Makes Greenroom sign with a new key from now on, to test that the tool fetches the key set again when it sees a kid it does not know. The key set keeps publishing the replaced key for keep, so tokens it signed still verify. Returns the new and the replaced kid.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `keep` | string | no | how long the key set keeps publishing the replaced key, such as 0s to retire it at once, 1m or 1h; default 5m, as long as an ID token lasts |
 
 ### run_checks
 
