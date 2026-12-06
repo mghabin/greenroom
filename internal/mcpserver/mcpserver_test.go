@@ -186,6 +186,10 @@ func TestLaunchAndExchanges(t *testing.T) {
 	if isErr, text := call(t, cs, "launch", map[string]any{"user": "nobody"}, nil); !isErr || !strings.Contains(text, "nobody") {
 		t.Errorf("launch as nobody: %v %s", isErr, text)
 	}
+	// The scenario's tool has no deep linking URL, so a deep linking request is refused before it starts.
+	if isErr, text := call(t, cs, "launch", map[string]any{"message_type": "LtiDeepLinkingRequest"}, nil); !isErr || !strings.Contains(text, "deep_linking_url") {
+		t.Errorf("deep linking request: %v %s", isErr, text)
+	}
 }
 
 func TestRunAndExplainChecks(t *testing.T) {
