@@ -84,7 +84,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	for _, reg := range s.Registrations() {
 		h.Regs = append(h.Regs, inspector.Registration{
 			Tool: reg.Tool, Issuer: reg.Issuer, ClientID: reg.ClientID, DeploymentIDs: reg.DeploymentIDs,
-			AuthURL: reg.AuthURL, JWKSURL: reg.JWKSURL, LoginURL: reg.ToolLoginURL, LoginMethod: reg.LoginMethod,
+			AuthURL: reg.AuthURL, JWKSURL: reg.JWKSURL, TokenURL: reg.TokenURL, LoginURL: reg.ToolLoginURL, LoginMethod: reg.LoginMethod,
 			LaunchURL: reg.ToolLaunchURL, RedirectURIs: reg.RedirectURIs,
 		})
 	}

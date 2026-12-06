@@ -23,6 +23,7 @@ import (
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/scenario"
+	"github.com/mghabin/greenroom/internal/core/services"
 	"github.com/mghabin/greenroom/internal/inspector"
 	"github.com/mghabin/greenroom/internal/logging"
 )
@@ -54,6 +55,9 @@ type Config struct {
 	// AllowLinkLocal lets headless launches connect to link-local and cloud
 	// metadata addresses (SAFE-03). Off by default.
 	AllowLinkLocal bool
+	// TokenLifetime is how long access tokens for the services work. Zero
+	// means an hour (TOK-03).
+	TokenLifetime time.Duration
 	// IDs makes exchange IDs and message hints. Nil means random; use
 	// clock.Seeded for reproducible runs (CFG-05).
 	IDs *clock.IDs
@@ -69,6 +73,7 @@ type Registration struct {
 	DeploymentIDs []string `json:"deployment_ids"`
 	AuthURL       string   `json:"auth_url"`
 	JWKSURL       string   `json:"jwks_url"`
+	TokenURL      string   `json:"token_url"`
 	StartURL      string   `json:"start_launch_url"`
 	ToolLoginURL  string   `json:"tool_login_url"`
 	LoginMethod   string   `json:"tool_login_method"`
@@ -79,11 +84,12 @@ type Registration struct {
 // Server is the platform: it starts launches, answers the tool's authentication
 // requests with signed ID tokens, publishes its keys and records every exchange.
 type Server struct {
-	cfg Config
-	sc  *scenario.Scenario
-	key *keys.Key
-	log *events.Log
-	mux *http.ServeMux
+	cfg    Config
+	sc     *scenario.Scenario
+	key    *keys.Key
+	log    *events.Log
+	mux    *http.ServeMux
+	tokens *services.TokenService
 
 	// origins are the only places headless launches may send requests (SAFE-03).
 	origins map[string]bool
@@ -130,6 +136,11 @@ func New(cfg Config, key *keys.Key) (*Server, error) {
 		pending: make(map[string]pendingLaunch),
 	}
 	s.origins = s.outboundOrigins()
+	tokens, err := s.newTokenService()
+	if err != nil {
+		return nil, err
+	}
+	s.tokens = tokens
 	s.routes()
 	return s, nil
 }
@@ -154,6 +165,7 @@ func (s *Server) Registrations() []Registration {
 			DeploymentIDs: append([]string(nil), t.Deployments...),
 			AuthURL:       s.cfg.Issuer + "/auth",
 			JWKSURL:       s.cfg.Issuer + "/.well-known/jwks.json",
+			TokenURL:      s.cfg.Issuer + tokenPath,
 			StartURL:      s.cfg.Issuer + "/launch?tool=" + url.QueryEscape(t.Name),
 			ToolLoginURL:  t.LoginURL,
 			LoginMethod:   t.LoginMethod,
@@ -183,6 +195,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /launch", s.handleLaunch)
 	m.HandleFunc("GET /auth", s.handleAuth)
 	m.HandleFunc("POST /auth", s.handleAuth) // the tool's form post: cross-site by design
+	m.HandleFunc("POST "+tokenPath, s.handleToken)
 	// JSON API.
 	m.HandleFunc("GET /api/registration", s.handleRegistration)
 	m.HandleFunc("GET /api/exchanges", s.handleExchanges)
