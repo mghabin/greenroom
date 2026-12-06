@@ -133,6 +133,12 @@ const (
 	SkipRoles Flaw = "skip-roles"
 	// SkipTargetLink does not check target_link_uri (fails SEC-17).
 	SkipTargetLink Flaw = "skip-target-link"
+	// DropDeepLinkingData leaves the request's data out of its deep linking
+	// responses (fails CORE-05).
+	DropDeepLinkingData Flaw = "drop-deep-linking-data"
+	// UnnamedKey signs deep linking responses without a kid and publishes its
+	// key without one (fails CORE-06).
+	UnnamedKey Flaw = "unnamed-key"
 )
 
 // knownClaims is the closed list RejectUnknownClaims allows.
@@ -422,13 +428,13 @@ func (t *Tool) deepLink(w http.ResponseWriter, req map[string]any) {
 		dlPrefix + "content_items":    items,
 		dlPrefix + "msg":              fmt.Sprintf("Added %d items", len(items)),
 	}
-	if data, ok := settings["data"]; ok {
+	if data, ok := settings["data"]; ok && !t.flaws[DropDeepLinkingData] {
 		claims[dlPrefix+"data"] = data
 	}
 	if t.cfg.EditResponse != nil {
 		t.cfg.EditResponse(claims)
 	}
-	token, err := jws.SignRS256(t.cfg.Key.ID, claims, t.cfg.Key.Private)
+	token, err := jws.SignRS256(t.keyID(), claims, t.cfg.Key.Private)
 	if err != nil {
 		http.Error(w, "sign the deep linking response: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -442,11 +448,21 @@ func (t *Tool) deepLink(w http.ResponseWriter, req map[string]any) {
 		html.EscapeString(returnURL), html.EscapeString(token), nonce)
 }
 
+// keyID is the kid of the tool's key: none with the UnnamedKey flaw.
+func (t *Tool) keyID() string {
+	if t.flaws[UnnamedKey] {
+		return ""
+	}
+	return t.cfg.Key.ID
+}
+
 // jwks publishes the key the tool signs its deep linking responses with.
 func (t *Tool) jwks(w http.ResponseWriter, _ *http.Request) {
 	set := keys.Set{Keys: []keys.JWK{}}
 	if t.cfg.Key != nil {
-		set.Keys = append(set.Keys, t.cfg.Key.Public())
+		k := t.cfg.Key.Public()
+		k.Kid = t.keyID()
+		set.Keys = append(set.Keys, k)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(set)
