@@ -16,7 +16,11 @@ go vet ./...
 gofmt -l .
 ```
 
-CI runs the same commands, plus `govulncheck` and cross-platform builds.
+CI runs the same commands, plus `govulncheck` and cross-platform builds. It also measures the performance budgets (PERF-01 to PERF-09) with the release build; to run them yourself (the memory budgets need Linux):
+
+```sh
+go test -tags perf -count=1 -v ./tests/perf
+```
 
 ## Working on the inspector
 

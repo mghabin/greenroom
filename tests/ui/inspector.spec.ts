@@ -193,3 +193,16 @@ test("the search reaches exchanges older than the timeline shows", async ({ page
   await expect(timeline(page)).toHaveCount(1);
   await expect(timeline(page).first()).toContainText("Dana Rivera");
 });
+
+// PERF-05: a first load of the inspector, with a full timeline, is
+// interactive within 300 ms: the page parsed and its scripts run.
+test("the inspector is interactive within 300 ms of a first load", async ({ page }) => {
+  await page.goto("/");
+  await expect(timeline(page)).toHaveCount(100);
+  const interactive = await page.evaluate(() => {
+    const [nav] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    return nav.domContentLoadedEventEnd;
+  });
+  expect(interactive).toBeGreaterThan(0);
+  expect(interactive).toBeLessThanOrEqual(300);
+});
