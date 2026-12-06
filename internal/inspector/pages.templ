@@ -106,29 +106,45 @@ templ HomeView(h Home) {
 	@footer()
 }
 
-// launchItem is one person's two ways to launch: in a browser tab, or with
-// Greenroom's headless browser. what names the launch for screen readers.
+// launchItem is one person's ways to launch: in a browser tab, or with
+// Greenroom's headless browser, also running the tool's actions when it has
+// some. what names the launch for screen readers.
 templ launchItem(la Launch, what string) {
 	<li>
 		<a class="button" href={ safeURL(la.BrowserHref) } target="_blank" rel="noopener">Open in a tab as { la.Name }</a>
-		<form method="post" action="/launches/run" hx-post="/launches/run" hx-target="#detail" hx-disabled-elt="find button">
-			<input type="hidden" name="tool" value={ la.Tool }/>
-			<input type="hidden" name="context" value={ la.Context }/>
-			<input type="hidden" name="user" value={ la.User }/>
-			if la.Link != "" {
-				<input type="hidden" name="link" value={ la.Link }/>
-			}
-			if la.MessageType != "" {
-				<input type="hidden" name="message_type" value={ la.MessageType }/>
-			}
-			<button type="submit" class="secondary">
-				Run headless
-				<span class="htmx-indicator" aria-hidden="true">…</span>
-				<span class="sr-only">as { la.Name }, { what }</span>
-			</button>
-		</form>
+		@headlessForm(la, what, false)
+		if la.WithActions {
+			@headlessForm(la, what, true)
+		}
 		<span class="muted small">{ la.Roles }</span>
 	</li>
+}
+
+// headlessForm runs a launch headless and opens its exchange.
+templ headlessForm(la Launch, what string, actions bool) {
+	<form method="post" action="/launches/run" hx-post="/launches/run" hx-target="#detail" hx-disabled-elt="find button">
+		<input type="hidden" name="tool" value={ la.Tool }/>
+		<input type="hidden" name="context" value={ la.Context }/>
+		<input type="hidden" name="user" value={ la.User }/>
+		if la.Link != "" {
+			<input type="hidden" name="link" value={ la.Link }/>
+		}
+		if la.MessageType != "" {
+			<input type="hidden" name="message_type" value={ la.MessageType }/>
+		}
+		if actions {
+			<input type="hidden" name="actions" value="true"/>
+		}
+		<button type="submit" class="secondary">
+			if actions {
+				Run with actions
+			} else {
+				Run headless
+			}
+			<span class="htmx-indicator" aria-hidden="true">…</span>
+			<span class="sr-only">as { la.Name }, { what }</span>
+		</button>
+	</form>
 }
 
 // RosterView is the Roster section: one context's members and roles.

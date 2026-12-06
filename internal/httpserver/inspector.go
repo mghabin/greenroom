@@ -123,6 +123,7 @@ func (s *Server) course(c scenario.Context, tool *scenario.Tool, withTool bool) 
 			list = append(list, inspector.Launch{
 				Name: u.Name, Roles: strings.Join(m.Roles, ", "), BrowserHref: "/launch?" + q.Encode(),
 				Tool: tool.Name, Context: c.ID, User: u.ID, Link: link, MessageType: messageType,
+				WithActions: messageType == "" && len(tool.AfterLaunch()) > 0,
 			})
 		}
 		return list
@@ -238,6 +239,7 @@ func (s *Server) handleRunFromInspector(w http.ResponseWriter, r *http.Request) 
 	req := LaunchRequest{
 		Tool: r.PostForm.Get("tool"), Context: r.PostForm.Get("context"), User: r.PostForm.Get("user"),
 		Link: r.PostForm.Get("link"), Deployment: r.PostForm.Get("deployment"), MessageType: r.PostForm.Get("message_type"),
+		Actions: r.PostForm.Get("actions") == "true",
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), headlessBudget)
 	defer cancel()

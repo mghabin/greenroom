@@ -106,6 +106,9 @@ type Launch struct {
 	// Tool, Context, User, Link and MessageType are the headless launch
 	// form's fields.
 	Tool, Context, User, Link, MessageType string
+	// WithActions offers a headless launch that also runs the tool's
+	// after_launch actions (CFG-08).
+	WithActions bool
 }
 
 // Registration is what a tool needs to know about Greenroom.
