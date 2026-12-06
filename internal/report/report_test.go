@@ -427,13 +427,13 @@ func TestHeadline(t *testing.T) {
 	}
 }
 
-// A check that judged what the tool sent back says what it broke.
+// A check that judged what the tool sent says what it broke.
 func TestGotShowsWhatCameBack(t *testing.T) {
 	a := checks.AttemptResult{Observation: checks.Observation{
 		Outcome:  launch.Outcome{Verdict: launch.Accepted, Evidence: launch.Evidence{Status: 200, URL: "http://tool.test/launch"}},
 		Problems: []string{"aud names the platform", "nonce is present"},
 	}}
-	if s := got(a); s != "accepted: HTTP 200 from http://tool.test/launch; what it sent back failed: aud names the platform; nonce is present" {
+	if s := got(a); s != "accepted: HTTP 200 from http://tool.test/launch; what it sent failed: aud names the platform; nonce is present" {
 		t.Errorf("got %q", s)
 	}
 }
