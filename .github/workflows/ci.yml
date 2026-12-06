@@ -192,6 +192,49 @@ jobs:
           path: tests/ui/playwright-report
           retention-days: 7
 
+  release:
+    name: Release snapshot
+    # What a v* tag would publish, built without signing or publishing: every archive with its
+    # SBOM, the checksums, and the image for each platform (ADR-009, DST-01, DST-02).
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --snapshot --clean --skip=sign
+      - name: The image runs, within its budget (PERF-09)
+        run: |
+          image=$(docker image ls ghcr.io/mghabin/greenroom --format '{{.Repository}}:{{.Tag}}' | grep -- '-amd64$' | head -1)
+          if [ -z "$image" ]; then
+            docker image ls
+            echo "::error title=Release snapshot::GoReleaser built no linux/amd64 image."
+            exit 1
+          fi
+          docker run --rm "$image" version
+          bytes=$(docker save "$image" | gzip -c | wc -c)
+          mb=$(awk -v b="$bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
+          archives=$(ls dist/*.tar.gz dist/*.zip | wc -l)
+          echo "::notice title=Release snapshot::${archives} archives and checksums; the image is ${mb} MB compressed (budget 60 MB)."
+          if ! awk -v b="$bytes" 'BEGIN { exit !(b <= 60 * 1048576) }'; then
+            echo "::error title=PERF-09::The image is ${mb} MB compressed, over the budget of 60 MB."
+            exit 1
+          fi
+
   action:
     name: GitHub Action
     # action.yml as a workflow uses it, on every system a workflow may run on.
