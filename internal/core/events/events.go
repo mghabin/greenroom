@@ -18,6 +18,9 @@ type Step struct {
 	Name   string    `json:"name"`
 	OK     bool      `json:"ok"`
 	Detail string    `json:"detail,omitempty"`
+	// Facts are short labelled values worth reading before the details, such
+	// as the messages a tool sent back from deep linking (DL-04).
+	Facts []Fact `json:"facts,omitempty"`
 	// Checks are the rules Greenroom applied in this step (LCH-02).
 	Checks []Check `json:"checks,omitempty"`
 	// Request and Response are the HTTP messages of this step, as far as
@@ -29,6 +32,14 @@ type Step struct {
 	// Browser lists the requests Greenroom's headless browser made (LCH-08).
 	Browser []Hop          `json:"browser,omitempty"`
 	Data    map[string]any `json:"data,omitempty"`
+}
+
+// Fact is a labelled value in a step.
+type Fact struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	// Problem marks a value that reports an error, such as a tool's errormsg.
+	Problem bool `json:"problem,omitempty"`
 }
 
 // Check is one rule applied to a message, with what was found.

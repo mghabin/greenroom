@@ -2,7 +2,7 @@
 
 **A mock LMS for testing LTI® 1.3 tools.** Run it on your machine, point your tool at it, and launch. Greenroom shows every step of the exchange and tells you exactly which rule failed and how to fix it.
 
-> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end. The MCP server works for launches and checks, and tools can get service tokens, pass grades back and read the roster. Deep linking and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
+> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end. The MCP server works for launches and checks, and tools can get service tokens, pass grades back, read the roster and add content through deep linking. Installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
 
 ## Why
 
@@ -32,7 +32,7 @@ Open the inspector at `http://localhost:7357/`. It shows the values to register 
 |---|---|
 | `/` | The inspector: launch buttons and registration values |
 | `/exchanges/{id}`, `/roster/{course}`, `/keys`, `/scenario` | Inspector views; every view has its own URL to share or bookmark |
-| `/launch?context=bio-101&user=rivera` | Starts a launch as one person in one course. Every parameter is optional: `tool`, `context`, `user`, `role` (the first member with a context role, such as `Learner`), `link` and `deployment` |
+| `/launch?context=bio-101&user=rivera` | Starts a launch as one person in one course. Every parameter is optional: `tool`, `context`, `user`, `role` (the first member with a context role, such as `Learner`), `link`, `deployment`, and `message_type=LtiDeepLinkingRequest` for a deep linking request |
 | `/.well-known/jwks.json` | Greenroom's public signing keys |
 | `/api/registration`, `/api/exchanges` | The same information as JSON |
 | `POST /api/launches` | Runs a launch without a browser and returns the verdict |
@@ -125,7 +125,9 @@ contexts:
 
 The tool can list its line items (with the `resource_link_id`, `resource_id`, `tag` and `limit` filters, and `Link: rel="next"` paging), create, change and delete them, post scores and read results. Greenroom checks each score: the user is a member of the course; `timestamp` is ISO 8601 with a time zone, has sub-second precision, and is newer than the user's last score; `activityProgress` and `gradingProgress` are AGS values; and `scoreGiven` comes with `scoreMaximum`. A score that is not newer is ignored, as AGS requires, and flagged in the inspector. Results are on the line item's scale. Each tool sees only its own line items. The inspector's **Gradebook** shows each course's line items with every member's latest grade, and every score behind it; agents read the same through the MCP tool `view_gradebook`.
 
-**The roster (NRPS).** A tool with the `nrps.membership.readonly` scope finds the roster's URL in every launch, and reads each member's status, user ID and context roles, filtered by `role` and paged with `limit`. A user marked `private: true` in the scenario keeps their name and email from tools, in the roster and in launches, as an LMS privacy setting does. Deep linking comes next.
+**The roster (NRPS).** A tool with the `nrps.membership.readonly` scope finds the roster's URL in every launch, and reads each member's status, user ID and context roles, filtered by `role` and paged with `limit`. A user marked `private: true` in the scenario keeps their name and email from tools, in the roster and in launches, as an LMS privacy setting does.
+
+**Deep linking.** Give the tool a `deep_linking_url` and a key (`jwks_url` or `public_key`), then start a deep linking request: open `/launch?message_type=LtiDeepLinkingRequest&context=bio-101&user=rivera`, or send `"message_type": "LtiDeepLinkingRequest"` to `POST /api/launches` or the MCP tool `launch`. Greenroom gives each request its own return URL and `data` to send back. When the tool posts its response JWT there, Greenroom checks the signature, `iss`, `aud`, `nonce`, deployment, message type, version, `data` and every content item, shows each rule in the inspector with the tool's `msg`, `log`, `errormsg` and `errorlog`, and adds what passed to the course. New resource links launch with their own URL and custom parameters, and a declared `lineItem` becomes a line item in the gradebook. A headless request reports what came back in `deep_linking`, with the new links' IDs; a tool that waits for someone to pick content needs a browser tab.
 
 ## Run the checks
 
