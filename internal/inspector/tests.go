@@ -29,7 +29,7 @@ func checkURL(id, tool string) string {
 
 // rowClass marks a check whose latest result fails a run.
 func rowClass(c TestCheck) string {
-	if !c.Warning && (c.Status == "failed" || c.Status == "inconclusive" || c.Status == "error") {
+	if c.Blocks {
 		return "fail"
 	}
 	return ""

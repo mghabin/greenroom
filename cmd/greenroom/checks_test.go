@@ -165,6 +165,47 @@ func TestTestFailsOnAFlaw(t *testing.T) {
 	}
 }
 
+// A scenario's baseline turns a failure it expects into an expected one
+// that passes the run, until the entry's day ends (CHK-06).
+func TestTestBaseline(t *testing.T) {
+	e := startTool(t, testtool.AllowAlgNone)
+	starter, err := os.ReadFile(e.scenario)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline := func(check, until string) {
+		t.Helper()
+		entry := fmt.Sprintf("\nbaseline:\n  - check: %s\n    reason: Our JWT library's alg none setting is fixed next sprint.\n    until: %s\n", check, until)
+		if err := os.WriteFile(e.scenario, append(starter, entry...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	baseline("SEC-02", "2099-12-31")
+	code, out, errb := e.test("--check", "SEC-02")
+	if code != exitOK {
+		t.Fatalf("an expected failure: code %d\nstdout:\n%s\nstderr:\n%s", code, out, errb)
+	}
+	for _, want := range []string{
+		"  ~ SEC-02 ", "Expected to fail until 2099-12-31: Our JWT library's alg none setting is fixed next sprint.",
+		"2 checks · 1 passed · 0 failed · 0 inconclusive · 1 expected failure · ",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout does not contain %q:\n%s", want, out)
+		}
+	}
+
+	baseline("SEC-02", "2020-01-31")
+	if code, out, errb := e.test("--check", "SEC-02"); code != exitFailed || !strings.Contains(out, "ran out on 2020-01-31") {
+		t.Errorf("a lapsed entry: code %d\nstdout:\n%s\nstderr:\n%s", code, out, errb)
+	}
+
+	baseline("SEC-2", "2099-12-31")
+	if code, _, errb := e.test("--check", "SEC-02"); code != exitUsage || !strings.Contains(errb, "baseline[0].check: there is no check \"SEC-2\". Did you mean SEC-02?") {
+		t.Errorf("a misspelt check: code %d, stderr %q", code, errb)
+	}
+}
+
 func TestTestJSON(t *testing.T) {
 	e := startTool(t)
 	code, out, errb := e.test("--json", "--check", "sec2")

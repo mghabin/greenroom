@@ -19,6 +19,9 @@ type Scenario struct {
 	Contexts    []Context    `yaml:"contexts" json:"contexts"`
 	Users       []User       `yaml:"users" json:"users"`
 	Memberships []Membership `yaml:"memberships" json:"memberships"`
+	// Baseline lists the checks the project expects to fail for now, so it
+	// can adopt Greenroom one fix at a time (CHK-06).
+	Baseline []BaselineEntry `yaml:"baseline,omitempty" json:"baseline,omitempty"`
 	// Options set the options of the commands that load the scenario, by
 	// flag name, such as token-lifetime: 30s. A flag or a GREENROOM_*
 	// environment variable beats them (CFG-06).
@@ -149,6 +152,21 @@ type Membership struct {
 	Context string   `yaml:"context" json:"context"`
 	User    string   `yaml:"user" json:"user"`
 	Roles   []string `yaml:"roles" json:"roles"`
+}
+
+// BaselineEntry is a check the project expects to fail for now: why, and
+// until when (CHK-06). Past that day the failure fails the run again.
+type BaselineEntry struct {
+	// Check is the check's ID, such as SEC-10.
+	Check string `yaml:"check" json:"check"`
+	// Tool limits the entry to one of the scenario's tools; empty means
+	// every tool.
+	Tool string `yaml:"tool,omitempty" json:"tool,omitempty"`
+	// Reason says why the check fails and what will fix it.
+	Reason string `yaml:"reason" json:"reason"`
+	// Until is the last day the failure is expected, as YYYY-MM-DD. The
+	// entry expires when that day ends, in UTC.
+	Until string `yaml:"until" json:"until"`
 }
 
 // DefaultRedirectURIs are the redirect URIs a tool gets when the scenario

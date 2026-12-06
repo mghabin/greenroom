@@ -80,6 +80,9 @@ func WriteJUnit(w io.Writer, run Run, rep *checks.Report) error {
 		switch k {
 		case kindFailed, kindInconclusive:
 			c.Failure = &junitProblem{Message: r.Reason, Type: string(r.Status), Text: text}
+			if r.Status == checks.Passed { // it passes, but its baseline entry ran out
+				c.Failure.Message, c.Failure.Type = BaselineNote(r), "baseline"
+			}
 			s.Failures++
 		case kindError:
 			c.Error = &junitProblem{Message: r.Reason, Type: "environment", Text: text}
@@ -89,6 +92,11 @@ func WriteJUnit(w io.Writer, run Run, rep *checks.Report) error {
 			s.Skipped++
 		case kindWarning:
 			c.SystemOut = "Warning: " + r.Reason + "\n" + text
+		case kindExpected:
+			c.Skipped = &junitSkipped{Message: BaselineNote(r)}
+			s.Skipped++
+		case kindPassed:
+			c.SystemOut = BaselineNote(r) // empty unless a baseline entry is no longer needed
 		}
 		s.Tests++
 		s.elapsed += r.Duration

@@ -309,6 +309,10 @@ templ ScenarioPage(v ScenarioView) {
 		<dd>{ v.Scenario.Platform.Name }</dd>
 		<dt>Issuer</dt>
 		<dd><code>{ v.Issuer }</code></dd>
+		if len(v.Scenario.Options) > 0 {
+			<dt>Options</dt>
+			<dd><pre>{ pretty(v.Scenario.Options) }</pre></dd>
+		}
 	</dl>
 	<h2>Tools</h2>
 	for _, t := range v.Scenario.Tools {
@@ -385,6 +389,31 @@ templ ScenarioPage(v ScenarioView) {
 			}
 		</tbody>
 	</table>
+	if len(v.Scenario.Baseline) > 0 {
+		<h2>Baseline</h2>
+		<p class="muted">Checks expected to fail for now. A failure an entry expects does not fail a run; once the entry's last day has ended, the entry fails the run.</p>
+		<table>
+			<thead>
+				<tr><th scope="col">Check</th><th scope="col">Tool</th><th scope="col">Until</th><th scope="col">Reason</th></tr>
+			</thead>
+			<tbody>
+				for _, e := range v.Scenario.Baseline {
+					<tr>
+						<td class="value"><a href={ safeURL(checkURL(e.Check, e.Tool)) } hx-get={ checkURL(e.Check, e.Tool) } hx-target="#detail" hx-push-url="true">{ e.Check }</a></td>
+						<td>
+							if e.Tool == "" {
+								<span class="muted">Every tool</span>
+							} else {
+								{ e.Tool }
+							}
+						</td>
+						<td class="value">{ e.Until }</td>
+						<td>{ e.Reason }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
 }
 
 // NotFound is the detail pane when a URL names nothing that exists.

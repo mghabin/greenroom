@@ -422,3 +422,48 @@ func TestOptions(t *testing.T) {
 		t.Errorf("an option no flag could be named: %+v", p)
 	}
 }
+
+// A baseline entry names a check, says why and until when, and may name one
+// of the scenario's tools (CHK-06). A date may be quoted or not.
+func TestBaseline(t *testing.T) {
+	s, err := Parse("s.yaml", []byte(minimal+`baseline:
+  - check: SEC-10
+    reason: The nonce store lands in March.
+    until: 2027-03-31
+  - { check: SEC-12, tool: t, reason: Later., until: "2027-06-30" }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Baseline) != 2 || s.Baseline[0].Until != "2027-03-31" || s.Baseline[1].Until != "2027-06-30" || s.Baseline[1].Tool != "t" {
+		t.Fatalf("baseline: %+v", s.Baseline)
+	}
+
+	var paths []string
+	for _, p := range problems(t, minimal+`baseline:
+  - check: sec-10
+    tool: nobody
+    until: 31/03/2027
+  - { check: SEC-12, reason: Later., until: 2027-06-30 }
+  - { check: SEC-12, reason: Again., until: 2027-07-31 }
+  - { check: SEC-12, tool: t, reason: Only t., until: 2027-07-31 }
+  - { reason: No check. }
+`) {
+		paths = append(paths, p.Path)
+	}
+	want := []string{"baseline[0].check", "baseline[0].tool", "baseline[0].reason", "baseline[0].until", "baseline[2]", "baseline[4].check", "baseline[4].until"}
+	if !reflect.DeepEqual(paths, want) {
+		t.Errorf("problems at %v, want %v", paths, want)
+	}
+
+	// A rule from outside the package reports with the scenario's own
+	// problems, with line numbers.
+	rule := func(s *Scenario) []Problem {
+		return []Problem{{Path: "baseline[0].check", Message: "there is no check " + s.Baseline[0].Check}}
+	}
+	_, err = Parse("s.yaml", []byte(minimal+"baseline:\n  - { check: SEC-99, reason: Later., until: 2027-01-01 }\n"), rule)
+	var se *Error
+	if !errors.As(err, &se) || len(se.Problems) != 1 || se.Problems[0].Line != 12 || !strings.Contains(se.Error(), "s.yaml:12:") {
+		t.Errorf("a rule's problem: %v", err)
+	}
+}

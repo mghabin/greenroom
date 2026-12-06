@@ -19,7 +19,7 @@ func GitHubAnnotations(w io.Writer, rep *checks.Report) error {
 		switch f.kind {
 		case kindWarning:
 			level = "warning"
-		case kindSkipped:
+		case kindExpected, kindSkipped, kindPassed:
 			level = "notice"
 		}
 		head := f.result.ID + " " + title(f.result)
@@ -53,7 +53,11 @@ func GitHubSummary(w io.Writer, run Run, rep *checks.Report) error {
 			case f.result.Check != nil:
 				fix = f.result.Check.Fix + " Run `" + explainCommand(f.result.ID) + "`."
 			}
-			fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", emoji(f.kind), name, cell(f.result.Reason), cell(fix))
+			what := strings.TrimSpace(f.result.Reason + " " + BaselineNote(f.result))
+			if f.result.Status == checks.Passed {
+				what, fix = BaselineNote(f.result), ""
+			}
+			fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", emoji(f.kind), name, cell(what), cell(fix))
 		}
 		b.WriteString("\n")
 	}
@@ -73,15 +77,22 @@ func GitHubSummary(w io.Writer, run Run, rep *checks.Report) error {
 
 // headline sums a run up in a few words.
 func headline(t Tally) string {
+	var with []string
+	if t.Warnings > 0 {
+		with = append(with, plural(t.Warnings, "warning", "warnings"))
+	}
+	if t.Expected > 0 {
+		with = append(with, plural(t.Expected, "expected failure", "expected failures"))
+	}
 	switch {
 	case t.Errors > 0:
 		return "the run could not finish"
 	case t.Failed+t.Inconclusive > 0:
 		return plural(t.Failed+t.Inconclusive, "check", "checks") + " did not pass"
-	case t.Passed == 0:
+	case t.Passed == 0 && len(with) == 0:
 		return "no check ran"
-	case t.Warnings > 0:
-		return "passed, with " + plural(t.Warnings, "warning", "warnings")
+	case len(with) > 0:
+		return "passed, with " + strings.Join(with, " and ")
 	default:
 		return "every check passed"
 	}
@@ -97,6 +108,8 @@ func emoji(k kind) string {
 		return "❔"
 	case kindWarning:
 		return "⚠️"
+	case kindExpected:
+		return "🟨"
 	default:
 		return "⏭️"
 	}

@@ -26,6 +26,15 @@ const stepKeySet = "Key set"
 // What a deep linking request brings back is judged as the attempt says.
 func (s *Server) CheckLauncher() checks.Launcher { return checkLauncher{s} }
 
+// CheckRunner returns a runner for one tool's checks, with the scenario's
+// baseline read against the platform's clock (CHK-06). greenroom test, the
+// inspector's Tests section and the MCP server all take theirs from here, so
+// they agree on what the baseline excuses. The caller sets Strict and
+// Observer.
+func (s *Server) CheckRunner(tool string) *checks.Runner {
+	return &checks.Runner{Launcher: s.CheckLauncher(), Tool: tool, Baseline: checks.BaselineOf(s.sc.Baseline), Now: s.cfg.Now}
+}
+
 type checkLauncher struct{ s *Server }
 
 func (l checkLauncher) Launch(ctx context.Context, req checks.LaunchRequest) (checks.Observation, error) {

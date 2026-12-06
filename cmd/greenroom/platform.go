@@ -18,6 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mghabin/greenroom/internal/core/checks"
 	"github.com/mghabin/greenroom/internal/core/clock"
 	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/scenario"
@@ -115,12 +116,13 @@ func (f *platformFlags) loadScenario() (*scenario.Scenario, string, error) {
 	return f.sc, f.source, nil
 }
 
-// readScenario reads the scenario file, or takes the built-in demo.
+// readScenario reads the scenario file, or takes the built-in demo. The
+// checks its baseline names must exist (CHK-06).
 func (f *platformFlags) readScenario() (*scenario.Scenario, string, error) {
 	if f.scenario == "" {
 		return scenario.Demo(), scenario.DemoName, nil
 	}
-	sc, err := scenario.Load(f.scenario)
+	sc, err := scenario.Load(f.scenario, checks.CheckBaseline)
 	if err != nil {
 		return nil, "", usage(err.Error())
 	}

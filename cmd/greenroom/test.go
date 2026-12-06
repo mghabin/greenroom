@@ -109,7 +109,8 @@ func runChecks(ctx context.Context, a *app, f *testFlags) error {
 	}
 
 	about := report.Run{Version: version, Scenario: source, Tool: tool.Name, ToolURL: tool.LoginURL}
-	runner := &checks.Runner{Launcher: p.srv.CheckLauncher(), Tool: tool.Name, Strict: f.strict}
+	runner := p.srv.CheckRunner(tool.Name)
+	runner.Strict = f.strict
 	var pretty *report.Pretty
 	if !a.json {
 		pretty = report.NewPretty(a.stdout, report.PrettyOptions{

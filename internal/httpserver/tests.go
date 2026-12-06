@@ -86,7 +86,8 @@ func (s *Server) startTests(tool string, plan *checks.Plan) (busy string) {
 	s.tests.mu.Unlock()
 
 	go func() {
-		runner := &checks.Runner{Launcher: s.CheckLauncher(), Tool: tool, Observer: runObserver{s, run}}
+		runner := s.CheckRunner(tool)
+		runner.Observer = runObserver{s, run}
 		rep := runner.Run(s.ctx, plan)
 		s.tests.mu.Lock()
 		run.report = rep
@@ -136,7 +137,8 @@ func (s *Server) checkView(c *checks.Check, tool string, run *testRun) inspector
 	}
 	r := lr.res
 	v.Status, v.Reason, v.At = string(r.Status), r.Reason, lr.at
-	v.Warning = (r.Status == checks.Failed || r.Status == checks.Inconclusive) && !r.Blocks(false)
+	v.Blocks, v.Expected, v.Baseline = r.Blocks(false), r.Expected(), report.BaselineNote(r)
+	v.Warning = (r.Status == checks.Failed || r.Status == checks.Inconclusive) && !v.Blocks && !v.Expected
 	for _, a := range r.Attempts {
 		if a.Exchange != "" {
 			v.Exchanges = append(v.Exchanges, a.Exchange)

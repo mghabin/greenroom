@@ -51,8 +51,13 @@ func (e *Error) Error() string {
 	return b.String()
 }
 
-// Load reads, parses and validates a scenario file.
-func Load(path string) (*Scenario, error) {
+// A Rule checks what this package cannot know by itself, such as whether
+// the checks a baseline names exist. Its problems are reported with the
+// scenario's own, with line numbers.
+type Rule func(*Scenario) []Problem
+
+// Load reads, parses and validates a scenario file, with any extra rules.
+func Load(path string, rules ...Rule) (*Scenario, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, &Error{File: path, Problems: []Problem{{
@@ -60,18 +65,23 @@ func Load(path string) (*Scenario, error) {
 			Hint:    "Check the path, or run greenroom init to create a scenario.",
 		}}}
 	}
-	return Parse(path, data)
+	return Parse(path, data, rules...)
 }
 
-// Parse parses and validates a scenario. name is used in error messages.
-// Unknown fields are errors, so a typo never silently does nothing.
-func Parse(name string, data []byte) (*Scenario, error) {
+// Parse parses and validates a scenario, with any extra rules. name is used
+// in error messages. Unknown fields are errors, so a typo never silently
+// does nothing.
+func Parse(name string, data []byte, rules ...Rule) (*Scenario, error) {
 	var s Scenario
 	if err := yaml.UnmarshalWithOptions(data, &s, yaml.DisallowUnknownField()); err != nil {
 		return nil, &Error{File: name, Problems: []Problem{yamlProblem(err)}}
 	}
 	s.normalize()
-	if probs := s.problems(); len(probs) > 0 {
+	probs := s.problems()
+	for _, rule := range rules {
+		probs = append(probs, rule(&s)...)
+	}
+	if len(probs) > 0 {
 		locate(data, probs)
 		return nil, &Error{File: name, Problems: probs}
 	}

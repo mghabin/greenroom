@@ -100,4 +100,14 @@ users:
 memberships:
   - { context: bio-101, user: rivera, roles: [Instructor] }
   - { context: bio-101, user: noor, roles: [Learner] }
+
+# Checks your tool is expected to fail for now, so that greenroom test passes
+# while you fix them. Past its date, an entry fails the run again.
+# baseline:
+#   - { check: SEC-10, reason: "The nonce store ships in March.", until: 2027-03-31 }
+
+# Options for the commands that load this scenario, by flag name. A flag or a
+# GREENROOM_* environment variable beats them.
+# options:
+#   token-lifetime: 30s
 `))

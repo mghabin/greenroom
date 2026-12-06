@@ -478,3 +478,72 @@ func TestSkippedReasons(t *testing.T) {
 		t.Errorf("one skipped check: %+v", fs)
 	}
 }
+
+// A baseline turns a failure it expects into an expected failure that does
+// not fail the run; an entry that ran out fails the run again; and a check
+// that passes despite its entry gets a note to remove it (CHK-06). Every
+// report agrees.
+func TestBaselineReports(t *testing.T) {
+	core1, sec2, sec10, sec12 := lookup(t, "CORE-01"), lookup(t, "SEC-02"), lookup(t, "SEC-10"), lookup(t, "SEC-12")
+	active := &checks.Baselined{Reason: "The nonce store lands in March.", Until: "2027-03-31"}
+	lapsed := &checks.Baselined{Reason: "Deployments come later.", Until: "2026-11-30", Expired: true}
+	accepted := attempt("ex-2", "the change", launch.Accepted, 200, "/launch", "Status 200 counts as accepted.")
+	rejected := attempt("ex-3", "the change", launch.Rejected, 401, "/launch", "Status 401 counts as rejected.")
+	rep := &checks.Report{Tool: "my-tool", Duration: 40 * ms, Results: []checks.Result{
+		{Check: core1, ID: "CORE-01", Status: checks.Passed, Got: launch.Accepted, Reason: "Accepted.", Attempts: []checks.AttemptResult{accepted}},
+		{Check: sec10, ID: "SEC-10", Status: checks.Failed, Got: launch.Accepted, Reason: "Expected rejected, got accepted.", Attempts: []checks.AttemptResult{accepted}, Baseline: active},
+		{Check: sec12, ID: "SEC-12", Status: checks.Failed, Got: launch.Accepted, Reason: "Expected rejected, got accepted.", Attempts: []checks.AttemptResult{accepted}, Baseline: lapsed},
+		{Check: sec2, ID: "SEC-02", Status: checks.Passed, Got: launch.Rejected, Reason: "Rejected.", Attempts: []checks.AttemptResult{rejected}, Baseline: active},
+	}}
+	if c := Count(rep); c != (Tally{Total: 4, Passed: 2, Failed: 1, Expected: 1}) || rep.OK() {
+		t.Fatalf("counts %+v, ok %v", c, rep.OK())
+	}
+	if line := Count(rep).Line(rep.Duration); line != "4 checks · 2 passed · 1 failed · 0 inconclusive · 1 expected failure · 40 ms" {
+		t.Errorf("line %q", line)
+	}
+
+	var gh bytes.Buffer
+	if err := GitHubAnnotations(&gh, rep); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"::error title=SEC-12 ", "ran out on 2026-11-30", "::notice title=SEC-10 ", "Expected to fail until 2027-03-31: The nonce store lands in March.",
+		"::notice title=SEC-02 ", "It passes now, though the baseline expects it to fail until 2027-03-31: remove the entry.",
+	} {
+		if !strings.Contains(gh.String(), want) {
+			t.Errorf("annotations lack %q:\n%s", want, gh.String())
+		}
+	}
+	if strings.Index(gh.String(), "SEC-12") > strings.Index(gh.String(), "SEC-10") {
+		t.Error("the lapsed entry, which fails the run, must come first")
+	}
+
+	var junit bytes.Buffer
+	if err := WriteJUnit(&junit, Run{Tool: "my-tool"}, rep); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(junit.String(), `<skipped message="Expected to fail until 2027-03-31: The nonce store lands in March."`) ||
+		!strings.Contains(junit.String(), "<failure") {
+		t.Errorf("junit:\n%s", junit.String())
+	}
+
+	var js bytes.Buffer
+	if err := WriteJSON(&js, Run{Tool: "my-tool"}, rep); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(js.String(), `"expected": 1`) || !strings.Contains(js.String(), `"until": "2026-11-30"`) || !strings.Contains(js.String(), `"expired": true`) {
+		t.Errorf("json:\n%s", js.String())
+	}
+
+	var summary bytes.Buffer
+	if err := GitHubSummary(&summary, Run{Tool: "my-tool"}, rep); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(summary.String(), "### Greenroom: 1 check did not pass") || !strings.Contains(summary.String(), "🟨") {
+		t.Errorf("summary:\n%s", summary.String())
+	}
+	rep.Results[2].Baseline = active // renewed
+	if h := headline(Count(rep)); h != "passed, with 2 expected failures" {
+		t.Errorf("headline %q", h)
+	}
+}
