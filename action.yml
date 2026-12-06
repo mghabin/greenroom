@@ -36,6 +36,10 @@ inputs:
     description: Also write a JUnit XML report to this file, relative to working-directory.
     required: false
     default: ""
+  html:
+    description: Also write a self-contained HTML report to this file, relative to working-directory, with every message of each check that did not pass. Upload it as an artifact to attach to a bug report.
+    required: false
+    default: ""
   wait:
     description: How long to wait for the tool to accept connections before the first check, such as "60s". "0" does not wait.
     required: false
@@ -103,6 +107,7 @@ runs:
         GR_SKIP: ${{ inputs.skip }}
         GR_STRICT: ${{ inputs.strict }}
         GR_JUNIT: ${{ inputs.junit }}
+        GR_HTML: ${{ inputs.html }}
         GR_WAIT: ${{ inputs.wait }}
         GR_ARGS: ${{ inputs.args }}
       run: |
@@ -113,5 +118,6 @@ runs:
         if [ -n "$GR_SKIP" ]; then args+=(--skip "$GR_SKIP"); fi
         if [ "$GR_STRICT" = "true" ]; then args+=(--strict); fi
         if [ -n "$GR_JUNIT" ]; then args+=(--junit "$GR_JUNIT"); fi
+        if [ -n "$GR_HTML" ]; then args+=(--html "$GR_HTML"); fi
         read -r -a extra <<< "$GR_ARGS"
         exec "$GR_BIN" "${args[@]}" ${extra[@]+"${extra[@]}"}

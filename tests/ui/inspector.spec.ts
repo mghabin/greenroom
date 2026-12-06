@@ -195,6 +195,16 @@ test("an exchange meets the automated WCAG 2.2 AA checks", async ({ page }) => {
   expect(await violations(page)).toEqual([]);
 });
 
+test("a request copies as a curl command, and the copy is announced", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  const href = await timeline(page).last().getAttribute("href");
+  await page.goto(href!);
+  await page.getByRole("button", { name: "Copy as curl" }).first().click();
+  await expect(page.locator("#announce")).toHaveText("Copied as curl.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^curl '/);
+});
+
 // Last, as it fills the timeline: the search covers the whole log, not only
 // the newest exchanges on screen (PERF-07).
 test("the search reaches exchanges older than the timeline shows", async ({ page }) => {

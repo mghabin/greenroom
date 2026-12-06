@@ -26,7 +26,7 @@ greenroom init --login-url http://localhost:3000/login --launch-url http://local
 greenroom up --scenario greenroom.yaml
 ```
 
-Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL, token URL) and, for every person in every course, two buttons: **Open in a tab** launches in your browser, and **Run headless** launches with Greenroom's own browser and reports whether your tool accepted. When your tool has a `deep_linking_url`, each course also has **Add content** buttons that send a deep linking request; the links your tool sends back join the course with launch buttons of their own. Every exchange appears live in the timeline. Open one to see each step: the checks Greenroom applied, the HTTP messages, and the ID token decoded, with each claim explained and linked to the spec.
+Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL, token URL) and, for every person in every course, two buttons: **Open in a tab** launches in your browser, and **Run headless** launches with Greenroom's own browser and reports whether your tool accepted. When your tool has a `deep_linking_url`, each course also has **Add content** buttons that send a deep linking request; the links your tool sends back join the course with launch buttons of their own. Every exchange appears live in the timeline. Open one to see each step: the checks Greenroom applied, the HTTP messages, and the ID token decoded, with each claim explained and linked to the spec. Copy a request as a curl command or a token as it was sent, or download the exchange as JSON. After a run in the Tests section, **Download the report** saves the run as one HTML file for a bug report: every result, and every step of each check that did not pass, with nothing to load.
 
 The inspector works from the keyboard: `j` and `k` move through the timeline and `Enter` opens an exchange, `/` searches every exchange Greenroom has kept, `f` shows failures only, and `g` then a section's letter switches section. `Ctrl+K` (`⌘K` on a Mac) opens a command palette that goes to any section, course, check or exchange. `?` lists every shortcut.
 
@@ -208,7 +208,7 @@ A failure an entry expects shows as `~` and does not fail the run. When the entr
 
 `greenroom doctor` makes one valid launch and says what stands in the way, and what to fix first: a login URL that does not answer, an untrusted certificate, an authentication request with an unregistered redirect URI, a tool that rejects a valid launch (and the cookie that stayed behind), a clock that disagrees with Greenroom's, or a key set that cannot be read.
 
-In CI, `--junit FILE` writes JUnit XML and `--json` prints the whole run as JSON. In GitHub Actions, each check that did not pass becomes an annotation and the run gets a job summary (`--github=false` turns that off). `--strict` makes warnings fail the run, and `--wait 60s` gives a tool that is still starting a minute to accept connections.
+In CI, `--junit FILE` writes JUnit XML, `--html FILE` the same self-contained report the inspector downloads, and `--json` prints the whole run as JSON. In GitHub Actions, each check that did not pass becomes an annotation and the run gets a job summary (`--github=false` turns that off). `--strict` makes warnings fail the run, and `--wait 60s` gives a tool that is still starting a minute to accept connections.
 
 ## GitHub Action
 
@@ -223,7 +223,7 @@ The action runs the checks against a tool that an earlier step started:
     junit: greenroom.xml
 ```
 
-It waits up to a minute for the tool, then fails the step if a check fails, with an annotation for each one and a job summary. Its inputs are `scenario`, `tool`, `suite`, `check`, `skip`, `strict`, `junit`, `wait`, `working-directory`, and `args` for anything else `greenroom test` takes. It runs on Linux, macOS and Windows runners. Until the first release, it builds Greenroom from source with the runner's Go (1.21 or later fetches the version Greenroom needs), and sets Go up only on runners without it.
+It waits up to a minute for the tool, then fails the step if a check fails, with an annotation for each one and a job summary. Its inputs are `scenario`, `tool`, `suite`, `check`, `skip`, `strict`, `junit`, `html`, `wait`, `working-directory`, and `args` for anything else `greenroom test` takes. `html` writes a self-contained report to upload with `actions/upload-artifact`. It runs on Linux, macOS and Windows runners. Until the first release, it builds Greenroom from source with the runner's Go (1.21 or later fetches the version Greenroom needs), and sets Go up only on runners without it.
 
 ## Use it from an AI coding agent
 

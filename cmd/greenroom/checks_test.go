@@ -206,6 +206,32 @@ func TestTestBaseline(t *testing.T) {
 	}
 }
 
+// --html writes the run as one self-contained page, with every step of the
+// launches of each check that did not pass (UI-07).
+func TestTestHTML(t *testing.T) {
+	e := startTool(t, testtool.AllowAlgNone)
+	path := filepath.Join(t.TempDir(), "reports", "greenroom.html")
+	if code, out, errb := e.test("--check", "SEC-02", "--html", path); code != exitFailed {
+		t.Fatalf("code %d\nstdout:\n%s\nstderr:\n%s", code, out, errb)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(data)
+	for _, want := range []string{
+		"<h1>Checks against my-tool</h1>", "2 checks · 1 passed · 1 failed · ", `<section class="card" id="SEC-02"`,
+		"Built for check SEC-02 with one change: alg set to none", "Tool response",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the report lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "<script") || strings.Contains(page, `id="CORE-01"`) {
+		t.Error("the report has a script, or details for a check that passed")
+	}
+}
+
 func TestTestJSON(t *testing.T) {
 	e := startTool(t)
 	code, out, errb := e.test("--json", "--check", "sec2")

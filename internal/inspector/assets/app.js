@@ -8,6 +8,10 @@
 (() => {
   "use strict";
 
+  // Controls that need this script, such as the copy buttons, show only
+  // when it runs (app.css), including in content htmx swaps in later.
+  document.documentElement.classList.add("js");
+
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => Array.from(document.querySelectorAll(selector));
   const apple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -380,9 +384,64 @@
     }
   });
 
+  // ---- Copy as curl, copy a token (UI-07) ----
+  // The text sits in the button's data-copy attribute. It goes to the
+  // clipboard as text and is never parsed or inserted into the page.
+
+  const announce = (text) => {
+    const el = $("#announce");
+    if (el) el.textContent = text;
+  };
+
+  // copyByCommand is the fallback where the Clipboard API is not offered,
+  // such as Greenroom reached with --allow-host over plain HTTP, which is
+  // not a secure context.
+  function copyByCommand(text) {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    area.remove();
+    return ok;
+  }
+
+  async function copy(button) {
+    const label = button.dataset.label || button.textContent;
+    button.dataset.label = label;
+    let ok = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy);
+        ok = true;
+      } catch {
+        ok = false;
+      }
+    }
+    if (!ok) ok = copyByCommand(button.dataset.copy);
+    button.textContent = ok ? "Copied" : "Could not copy";
+    announce(ok ? label.replace(/^Copy/, "Copied") + "." : "The browser did not allow copying here.");
+    setTimeout(() => {
+      button.textContent = label;
+    }, 1500);
+  }
+
   document.addEventListener("click", (ev) => {
     const el = ev.target instanceof Element ? ev.target : null;
     if (!el) return;
+    const copyButton = el.closest("button[data-copy]");
+    if (copyButton) {
+      copy(copyButton);
+      return;
+    }
     const opener = el.closest("[data-dialog]");
     if (opener) {
       if (opener.dataset.dialog === "palette") openPalette();

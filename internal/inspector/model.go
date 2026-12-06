@@ -3,6 +3,7 @@ package inspector
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"slices"
 	"strconv"
@@ -363,6 +364,46 @@ type Keys struct {
 	// DefaultKeep is how long a rotation keeps the replaced key unless told
 	// otherwise, such as "5m0s".
 	DefaultKeep string
+}
+
+// RunReport is a run of the checks as one self-contained HTML page, for a
+// bug report (UI-07).
+type RunReport struct {
+	Version string
+	// Scenario is where the scenario came from, such as its file.
+	Scenario string
+	Tool     string
+	// ToolURL is the tool's login URL.
+	ToolURL string
+	Started time.Time
+	// Summary is the run's summary line, as the command line prints it.
+	Summary string
+	OK      bool
+	// Registration are the values the tool is registered with, labelled.
+	Registration []Fact
+	Results      []ReportResult
+}
+
+// Fact is a labelled value.
+type Fact struct{ Label, Value string }
+
+// ReportResult is one check's result in a report, with, when it did not
+// pass, why it matters, how to fix it and the exchanges of its launches.
+type ReportResult struct {
+	Check     TestCheck
+	Why, Fix  string
+	Exchanges []events.Exchange
+	// Details is set for a result the report explains in its own section.
+	Details bool
+}
+
+// reportCSS is the inspector's stylesheet, which a report carries inline.
+func reportCSS() string {
+	css, err := fs.ReadFile(Assets(), "app.css")
+	if err != nil {
+		panic(err) // the embedded stylesheet always exists
+	}
+	return "<style>" + string(css) + "</style>"
 }
 
 // RetiringKey is a replaced key, published until Until.
