@@ -73,7 +73,7 @@ func TestOptionMistakes(t *testing.T) {
 		options map[string]any
 		want    string
 	}{
-		"typo":     {map[string]any{"token-lifetme": "30s"}, "s.yaml: options.token-lifetme: greenroom doctor, mcp, test and up have no --token-lifetme flag. Did you mean token-lifetime?"},
+		"typo":     {map[string]any{"token-lifetme": "30s"}, "s.yaml: options.token-lifetme: greenroom up, test, doctor and mcp have no --token-lifetme flag. Did you mean token-lifetime?"},
 		"init's":   {map[string]any{"out": "x.yaml"}, "have no --out flag"},
 		"scenario": {map[string]any{"scenario": "other.yaml"}, "a scenario cannot set --scenario"},
 		"nested":   {map[string]any{"allow-host": []any{[]any{"x"}}}, "is a list in a list"},
