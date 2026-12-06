@@ -39,10 +39,11 @@ func testScenario(toolURL, loginMethod string) *scenario.Scenario {
 			TargetLinkURI: toolURL + "/launch",
 			Deployments:   []string{"dep-1"},
 			Custom:        map[string]string{"theme": "dark"},
+			Scopes:        []string{"ags.score", "ags.lineitem.readonly"},
 		}},
 		Contexts: []scenario.Context{
 			{ID: "c1", Label: "C 1", Title: "Course One"},
-			{ID: "c2", Title: "Course Two", Links: []scenario.Link{{ID: "quiz", Title: "Quiz"}}},
+			{ID: "c2", Title: "Course Two", Links: []scenario.Link{{ID: "quiz", Title: "Quiz", ScoreMaximum: 10}}},
 		},
 		Users: []scenario.User{
 			{ID: "learner", Name: "Pat Learner", Roles: []string{"Student"}},
