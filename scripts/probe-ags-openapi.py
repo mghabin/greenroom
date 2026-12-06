@@ -21,15 +21,19 @@ for m in re.finditer(r'SwaggerUI|swagger_url|\burls?\s*:', text):
     config.append(text[max(0, m.start() - 300): m.start() + 700])
 notice("Config in the page", "\n----\n".join(config[:3]) or "none")
 
-candidates = set(re.findall(r'(?:url|href|src)\s*[:=]\s*["\']([^"\']+\.(?:json|ya?ml))["\']', text, re.I))
+# Drupal's swagger_ui formatter keeps each field's file in Drupal.settings, as
+# JSON with escaped slashes.
+for m in re.finditer(r'swagger_fields|file_name', text):
+    notice("Settings in the page", text[max(0, m.start() - 200): m.start() + 1200])
+    break
+unescaped = text.replace("\\/", "/")
+candidates = set(re.findall(r'["\']([^"\'\s]+\.(?:json|ya?ml))["\']', unescaped, re.I))
 for js in refs:
     if js.endswith(".js") and not re.search(r'bundle|standalone|swagger-ui\.js|jquery|min\.js$', js, re.I):
         try:
             _, _, body = get(urllib.parse.urljoin(final, js))
-            t = body.decode("utf-8", "replace")
-            for m in re.finditer(r'\burls?\s*:', t):
-                notice("Config in " + js[-60:], t[max(0, m.start() - 200): m.start() + 600])
-            candidates |= set(re.findall(r'["\']([^"\']+\.(?:json|ya?ml))["\']', t, re.I))
+            t = body.decode("utf-8", "replace").replace("\\/", "/")
+            candidates |= set(re.findall(r'["\']([^"\'\s]+\.(?:json|ya?ml))["\']', t, re.I))
         except Exception as e:
             notice("Could not read " + js[-60:], repr(e))
 
