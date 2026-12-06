@@ -47,6 +47,21 @@ The inspector is server-rendered with [templ](https://templ.guide) and [htmx](ht
 
   CI keeps `tests/ui/package-lock.json` in step with `package.json` on feature branches.
 
+## Releasing
+
+Maintainers release from `main` with a tag; `.github/workflows/release.yml` and GoReleaser do the rest (ADR-009).
+
+1. In `CHANGELOG.md`, rename `## [Unreleased]` to the version and date, such as `## [0.1.0] - 2026-12-20`, and start a new, empty `## [Unreleased]` above it. Merge that.
+2. Tag the merge commit and push the tag: `git tag v0.1.0 && git push origin v0.1.0`. A tag with a hyphen, such as `v0.1.0-rc.1`, makes a pre-release.
+3. The workflow then:
+   - publishes the binaries, checksums signed with cosign, an SBOM per archive, and the image `ghcr.io/mghabin/greenroom`;
+   - attests their provenance;
+   - for a release that is not a pre-release, moves the `v0` tag that workflows use the Action by.
+
+   Its notes are the version's section of `CHANGELOG.md`.
+
+Every change to `main` already builds a snapshot of all of this in CI, without signing or publishing.
+
 ## Pull requests
 
 - One change per pull request, with tests.

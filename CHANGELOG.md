@@ -1,0 +1,50 @@
+# Changelog
+
+Every release of Greenroom, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). A check's ID never changes meaning (ADR-008).
+
+A release's notes are its section here: tagging `vX.Y.Z` releases the section `## [X.Y.Z]`, and the release fails if there is none.
+
+## [Unreleased]
+
+What the first release, 0.1.0, will hold.
+
+### Launches
+
+- A mock LMS for LTI 1.3: OpenID Connect login initiation, signed ID tokens, and the registration values a tool needs. Courses, people and tools come from a YAML scenario, or from the built-in Greenroom Academy.
+- Launch as anyone in any course, in a browser tab or with Greenroom's own headless browser, which reports whether the tool accepted the launch.
+- Deep linking: requests with their own return URLs, and responses verified rule by rule, whose content items join the course.
+
+### Checks
+
+- `greenroom test` runs the check catalogue against a tool:
+  - valid launches it must accept;
+  - broken and forged launches it must reject;
+  - what it sends to the services.
+- Reports for people, JSON, JUnit and GitHub annotations. `greenroom explain` describes each check.
+- `greenroom doctor` judges the setup between Greenroom and a tool.
+
+### Services
+
+- A token endpoint: the client credentials grant with a JWT client assertion.
+- Assignment and Grade Services: line items, scores and results.
+- Names and Role Provisioning Services: the roster, paged and filtered.
+- Every call is recorded with each rule Greenroom applied.
+
+### Inspector
+
+- Every exchange appears live in a timeline: each step's checks, the HTTP messages, and the ID token decoded and explained.
+- Sections for Launches, Services, Tests, Gradebook, Roster, Keys and Scenario, with a stable URL for every view.
+- Keyboard first:
+  - `j` and `k` move, `Enter` opens;
+  - `/` searches every exchange, `f` shows failures only;
+  - `g` then a section's letter switches section, `?` lists the shortcuts;
+  - `Ctrl+K` opens a command palette.
+
+### For agents and CI
+
+- `greenroom mcp` gives AI coding agents seven tools, the scenario and the check catalogue as resources, and two prompts.
+- A GitHub Action runs the checks against a tool started earlier in the job.
+
+### Samples
+
+- Reference tools on LtiAdvantage (.NET) and PyLTI1p3 (Python) that pass every check, and a deliberately broken tool for seeing the security checks fail.
