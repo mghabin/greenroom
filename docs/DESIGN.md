@@ -44,8 +44,7 @@ greenroom/
 ├── schema/               greenroom.schema.json, and a package that embeds it in the binary
 ├── samples/
 │   ├── dotnet-tool/      built on LtiAdvantage
-│   ├── node-tool/        built on ltijs v7
-│   ├── python-tool/      built on pylti1.3
+│   ├── python-tool/      built on PyLTI1p3
 │   └── broken-tool/      deliberately vulnerable; local use only
 ├── tests/
 │   ├── e2e/              reference tools through testcontainers-go, no internet
@@ -62,7 +61,7 @@ greenroom/
 
 ## 3. Launch engine
 
-A launch is the OpenID Connect third-party-initiated flow. In the inspector a real browser carries the messages. In `greenroom test` and through MCP, Greenroom's built-in user agent plays the browser: it follows redirects, submits auto-posting forms and keeps cookies under browser SameSite rules [LCH-08]. Go's standard cookie jar doesn't apply SameSite rules, so Greenroom wraps it with them.
+A launch is the OpenID Connect third-party-initiated flow. In the inspector a real browser carries the messages. In `greenroom test` and through MCP, Greenroom's built-in user agent plays the browser: it follows redirects, submits auto-posting forms and keeps cookies under browser SameSite rules [LCH-08]. Go's standard cookie jar doesn't apply SameSite rules, so Greenroom wraps it with them. It runs no JavaScript: a page that moves on only in script, setting `window.location` as ltijs 7's login does after keeping its state in `localStorage`, stops the launch, and the launch says so and points to a browser tab. A real browser engine for such tools is LCH-10, for v0.2.
 
 ```mermaid
 sequenceDiagram
@@ -269,7 +268,7 @@ Stable URLs [UI-06]:
 
 - **Pull request, under 10 minutes:** `go vet`, golangci-lint and govulncheck; unit and golden-file tests with the race detector; a GoReleaser snapshot build for linux-amd64; E2E against the reference tools in containers with no internet; PERF gates; Playwright inspector tests with axe; docs drift check; CodeQL and dependency review.
 - **Nightly:** a GoReleaser snapshot for all four platforms, every check 50 times [REL-01] (`.github/workflows/nightly.yml`), OpenSSF Scorecard.
-- **End to end in containers:** `tests/e2e` builds Greenroom and `samples/broken-tool` from source and runs them with testcontainers-go on an internal Docker network, so nothing can reach the internet. Greenroom and the tool share a site (`lms.e2e.test`, `tool.e2e.test`), as an LMS and a tool on one domain would. The broken tool must fail exactly its four checks; `samples/dotnet-tool`, built on LtiAdvantage 4.1, must pass every check (CMP-05). Its `LtiTokenValidator` covers the token itself (signature, `iss`, `aud`, `azp`, `exp`, `iat`, version, deployment, nonce); the sample adds what each tool must do itself (state, message type, resource link, roles, `target_link_uri`), which is what its README teaches. Node (ltijs) and Python (pylti1.3) reference tools join the same test.
+- **End to end in containers:** `tests/e2e` builds Greenroom and `samples/broken-tool` from source and runs them with testcontainers-go on an internal Docker network, so nothing can reach the internet. Greenroom and the tool share a site (`lms.e2e.test`, `tool.e2e.test`), as an LMS and a tool on one domain would. The broken tool must fail exactly its four checks; `samples/dotnet-tool`, built on LtiAdvantage 4.1, must pass every check (CMP-05). Its `LtiTokenValidator` covers the token itself (signature, `iss`, `aud`, `azp`, `exp`, `iat`, version, deployment, nonce); the sample adds what each tool must do itself (state, message type, resource link, roles, `target_link_uri`), which is what its README teaches. `samples/python-tool`, built on PyLTI1p3 2.0, must pass every check too, the services suite and deep linking included: its scenario's actions read the roster and post a grade. PyLTI1p3 leaves `azp`, an `iat` in the future, single-use nonces and `target_link_uri` to the tool, and its README says so. ltijs 7 carries its login state through `localStorage`, with a page that continues only in JavaScript, which Greenroom's headless browser does not run; a Node reference tool waits for a browser engine for headless launches.
 - **GitHub Action** (`action.yml`, DST-04). A composite action: it builds Greenroom from the action's own source, then runs `greenroom test` with its inputs, which reach the script as environment variables, never as script text. The runner's Go builds it when it is 1.21 or later, which fetches the toolchain `go.mod` asks for in that step only, so the job's Go is left alone; only a runner without such a Go gets `actions/setup-go`. `--wait` covers the tool that an earlier step started in the background. `.github/workflows/action-test.yml` runs the action against two copies of `samples/broken-tool`: with its flaws off it must pass, and with them on it must fail exactly its four checks. CI runs it on Linux, macOS and Windows for every push. Once releases exist, the action downloads the release binary for its tag and checks its checksum instead of building; its inputs stay the same.
 - **Release (tag `v*`):** GoReleaser builds the four binaries, checksums, SBOM and cosign signatures, a signed multi-architecture image on GHCR, and the Homebrew, Scoop and winget packages; GitHub adds build provenance attestations; release notes come from the CHANGELOG; the `v0` Action tag moves forward.
 

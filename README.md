@@ -68,7 +68,7 @@ Files made by `greenroom init` start with a `yaml-language-server` comment, so e
 
 ## Launch without a browser
 
-Greenroom has its own headless browser for scripts and CI. It follows redirects, submits auto-posting forms and keeps cookies by the rules current browsers use, SameSite included, then decides whether your tool **accepted**, **rejected** or gave an **inconclusive** answer to the launch.
+Greenroom has its own headless browser for scripts and CI. It follows redirects, submits auto-posting forms and keeps cookies by the rules current browsers use, SameSite included, then decides whether your tool **accepted**, **rejected** or gave an **inconclusive** answer to the launch. It runs no JavaScript, so a tool whose login page moves on only in script, as ltijs 7's does, needs a browser tab; the launch says when that happened.
 
 ```sh
 curl -s localhost:7357/api/launches -H 'Content-Type: application/json' -d '{"user": "noor"}'
@@ -253,7 +253,7 @@ go test -race ./...
 go run ./cmd/greenroom up
 ```
 
-`internal/testtool` is a small, strict tool that the end-to-end tests launch into; [samples/broken-tool](samples/broken-tool) runs it with four security bugs switched on. [samples/dotnet-tool](samples/dotnet-tool) is a reference tool built on the LtiAdvantage library for .NET, which passes every check. The container tests run Greenroom against both tools on a Docker network with no internet access:
+`internal/testtool` is a small, strict tool that the end-to-end tests launch into; [samples/broken-tool](samples/broken-tool) runs it with four security bugs switched on. [samples/dotnet-tool](samples/dotnet-tool) is a reference tool built on the LtiAdvantage library for .NET, and [samples/python-tool](samples/python-tool) one built on PyLTI1p3, with actions that post a grade and read the roster; both pass every check they take. The container tests run Greenroom against both tools on a Docker network with no internet access:
 
 ```sh
 go test -tags e2e ./tests/e2e
