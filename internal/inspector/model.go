@@ -174,10 +174,18 @@ type TestCheck struct {
 	// Status is the latest result: passed, failed, inconclusive, skipped or
 	// error; running or queued while a run includes it; empty before any.
 	Status string
-	// Warning marks a result that does not fail a run: a failed or
-	// inconclusive check of severity warning.
+	// Blocks reports whether the result fails a run without --strict.
+	Blocks bool
+	// Warning marks a failed or inconclusive check of severity warning,
+	// which fails a run only with --strict.
 	Warning bool
-	Reason  string
+	// Expected marks a failed or inconclusive result the scenario's
+	// baseline expects, which does not fail a run (CHK-06).
+	Expected bool
+	Reason   string
+	// Baseline is what the baseline says of the result, such as that it
+	// expects the failure until a date, or that its entry can go.
+	Baseline string
 	// Exchanges are the event log entries of the check's launches.
 	Exchanges []string
 	// At is when the result came; zero for none.

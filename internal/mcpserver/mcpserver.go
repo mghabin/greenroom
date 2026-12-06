@@ -71,7 +71,8 @@ func build(h handlers, version string) *mcp.Server {
 		h.getExchange)
 	mcp.AddTool(s, tool("run_checks", "Run the checks", launches,
 		"Runs Greenroom's checks against the tool: valid launches it must accept, and broken or forged ones it must reject. "+
-			"Returns a summary and every check that did not pass, with why it matters and how to fix it."),
+			"Returns a summary and every check that did not pass, with why it matters and how to fix it, "+
+			"and what the scenario's baseline says of it."),
 		h.runChecks)
 	mcp.AddTool(s, tool("explain_check", "Explain a check", readOnly,
 		"A check's documentation: what it changes in the launch, why it matters, how to fix the tool, and the rule it comes from."),
@@ -302,6 +303,9 @@ type finding struct {
 	Status    string   `json:"status"`
 	Blocking  bool     `json:"blocking"`
 	Reason    string   `json:"reason"`
+	// Baseline is what the scenario's baseline says of the result, such as
+	// that it expects the failure until a date (CHK-06).
+	Baseline  string   `json:"baseline,omitempty"`
 	Why       string   `json:"why,omitempty"`
 	Fix       string   `json:"fix,omitempty"`
 	Exchanges []string `json:"exchanges,omitempty"`
@@ -311,6 +315,9 @@ type checksOutput struct {
 	OK       bool         `json:"ok"`
 	Counts   report.Tally `json:"counts"`
 	Failures []finding    `json:"failures"`
+	// RemoveFromBaseline lists the checks that pass although the scenario's
+	// baseline expects them to fail, so their entries can go (CHK-06).
+	RemoveFromBaseline []string `json:"remove_from_baseline,omitempty"`
 }
 
 func (h handlers) runChecks(ctx context.Context, _ *mcp.CallToolRequest, in checksInput) (*mcp.CallToolResult, any, error) {
@@ -325,7 +332,8 @@ func (h handlers) runChecks(ctx context.Context, _ *mcp.CallToolRequest, in chec
 	if len(plan.Checks) == 0 {
 		return nil, nil, errors.New("nothing to run: the selection has no checks, or skip leaves none")
 	}
-	runner := &checks.Runner{Launcher: h.srv.CheckLauncher(), Tool: tool, Strict: in.Strict}
+	runner := h.srv.CheckRunner(tool)
+	runner.Strict = in.Strict
 	rep := runner.Run(ctx, plan)
 	t := report.Count(rep)
 	out := checksOutput{OK: rep.OK(), Counts: t, Failures: []finding{}}
@@ -334,10 +342,15 @@ func (h handlers) runChecks(ctx context.Context, _ *mcp.CallToolRequest, in chec
 		summary += ". The tool could not be reached; the checks after that did not run."
 	}
 	for _, r := range rep.Results {
-		if r.Status == checks.Passed || r.Status == checks.Skipped {
+		if r.Unneeded() {
+			out.RemoveFromBaseline = append(out.RemoveFromBaseline, r.ID)
 			continue
 		}
-		f := finding{ID: r.ID, Status: string(r.Status), Blocking: r.Blocks(in.Strict), Reason: r.Reason}
+		// A pass is a finding only when its baseline entry ran out, which fails the run.
+		if (r.Status == checks.Passed && !r.Lapsed()) || r.Status == checks.Skipped {
+			continue
+		}
+		f := finding{ID: r.ID, Status: string(r.Status), Blocking: r.Blocks(in.Strict), Reason: r.Reason, Baseline: report.BaselineNote(r)}
 		if r.Check != nil {
 			f.Title, f.Why, f.Fix = r.Check.Title, r.Check.Why, r.Check.Fix
 		}
@@ -347,6 +360,9 @@ func (h handlers) runChecks(ctx context.Context, _ *mcp.CallToolRequest, in chec
 			}
 		}
 		out.Failures = append(out.Failures, f)
+	}
+	if len(out.RemoveFromBaseline) > 0 {
+		summary += ". These pass now, so their baseline entries can go: " + strings.Join(out.RemoveFromBaseline, ", ")
 	}
 	if len(out.Failures) == 0 {
 		return result(summary, out)

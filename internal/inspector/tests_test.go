@@ -29,10 +29,16 @@ func TestTestsView(t *testing.T) {
 
 	// Once the run ends the view stops polling, and results read as words.
 	tests.Run = &TestRun{Tool: "t1", Started: at, Finished: 3, Total: 3, Done: true, Summary: "3 checks · 1 passed · 1 failed · 0 inconclusive · 1 warning · 12 ms"}
-	tests.Suites[0].Checks[1] = TestCheck{ID: "CORE-02", Status: "failed", Reason: "Expected accepted, got rejected.", Exchanges: []string{"ex_2", "ex_3"}}
+	tests.Suites[0].Checks[1] = TestCheck{ID: "CORE-02", Status: "failed", Blocks: true, Reason: "Expected accepted, got rejected.", Exchanges: []string{"ex_2", "ex_3"}}
 	tests.Suites[0].Checks[2] = TestCheck{ID: "CORE-04", Status: "failed", Warning: true}
+	tests.Suites[0].Checks = append(tests.Suites[0].Checks, TestCheck{
+		ID: "CORE-05", Status: "failed", Expected: true, Baseline: "Expected to fail until 2027-03-31: The fix ships in March.",
+	})
 	out = render(t, TestsView(tests))
-	for _, want := range []string{"✗ Did not pass", "Last run at 09:30:00.000: 3 checks · 1 passed", "✗ Failed", "! Failed, warning", ">Launch 2</a>", `<tr class="fail">`} {
+	for _, want := range []string{
+		"✗ Did not pass", "Last run at 09:30:00.000: 3 checks · 1 passed", "✗ Failed", "! Failed, warning", ">Launch 2</a>", `<tr class="fail">`,
+		"~ Failed, expected", "Expected to fail until 2027-03-31: The fix ships in March.",
+	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("a finished view lacks %q:\n%s", want, out)
 		}
@@ -45,7 +51,7 @@ func TestTestsView(t *testing.T) {
 		t.Errorf("a finished view disables its buttons:\n%s", out)
 	}
 	if n := strings.Count(out, `<tr class="fail">`); n != 1 {
-		t.Errorf("%d rows marked as failing, want 1: a warning does not fail the run:\n%s", n, out)
+		t.Errorf("%d rows marked as failing, want 1: neither a warning nor an expected failure fails the run:\n%s", n, out)
 	}
 
 	busy := render(t, TestsView(Tests{Tool: "t2", Busy: "t1"}))
