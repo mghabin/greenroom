@@ -37,6 +37,14 @@ type LaunchRequest struct {
 	// Actions runs the tool's after_launch actions from the scenario once it
 	// accepts a resource link launch (CFG-08).
 	Actions bool `json:"actions,omitempty"`
+	// Claims set top-level claims of the ID token, or remove them with null,
+	// before Greenroom signs it (UI-08). The tool gets a token signed by the
+	// platform's key, as it would any other.
+	Claims map[string]any `json:"claims,omitempty"`
+
+	// replay makes the launch again with the claims as edited in the
+	// inspector; set by Replay.
+	replay *replayEdit
 }
 
 // checkRun is what a check adds to a launch. The zero value is an ordinary launch.
@@ -88,20 +96,24 @@ func (s *Server) RunLaunch(ctx context.Context, req LaunchRequest) (*LaunchResul
 // are applied when Greenroom signs the ID token; flow mutations change the
 // steps the agent takes (DESIGN section 4).
 func (s *Server) runLaunch(ctx context.Context, req LaunchRequest, chk checkRun) (*LaunchResult, error) {
-	q := url.Values{}
-	for k, v := range map[string]string{
-		"tool": req.Tool, "context": req.Context, "user": req.User, "role": req.Role,
-		"link": req.Link, "deployment": req.Deployment, "message_type": req.MessageType,
-	} {
-		if v != "" {
-			q.Set(k, v)
-		}
-	}
-	pl, bad := s.resolve(q)
+	pl, bad := s.resolve(req.query())
 	if bad != nil {
 		return nil, &BadLaunchError{*bad}
 	}
 	pl.check, pl.mutation = chk.id, chk.mutation
+	if req.replay != nil || len(req.Claims) > 0 {
+		if chk.mutation != nil {
+			return nil, errors.New("a check's launch takes no claim changes")
+		}
+		m, badClaims := req.claimsMutation()
+		if badClaims != nil {
+			return nil, &BadLaunchError{*badClaims}
+		}
+		pl.mutation = m
+		if req.replay != nil {
+			pl.replayOf = req.replay.of
+		}
+	}
 	expect := chk.expect
 	if expect == "" {
 		expect = launch.Accepted
@@ -419,12 +431,12 @@ func (s *Server) handleRunLaunch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req LaunchRequest
-	dec := json.NewDecoder(io.LimitReader(r.Body, 4096))
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxClaimsBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{
 			"error": "The body is not a launch request: " + err.Error() +
-				". Fields: tool, context, user, role, link, deployment (all optional).",
+				". Fields: tool, context, user, role, link, deployment, message_type, actions and claims (all optional).",
 		})
 		return
 	}

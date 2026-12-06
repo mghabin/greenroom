@@ -42,6 +42,9 @@ type pendingLaunch struct {
 	// replayToken, when set, is sent instead of a new ID token: an earlier
 	// launch's token, replayed in this login by check SEC-10.
 	replayToken string
+	// replayOf names the exchange this launch makes again, with the claims
+	// as edited in the inspector (UI-08).
+	replayOf string
 	// messageType is LtiResourceLinkRequest or LtiDeepLinkingRequest (LCH-05).
 	messageType string
 	// added is set when link is a resource link a tool added through deep
@@ -292,8 +295,11 @@ func newExchange(pl *pendingLaunch, now time.Time) events.Exchange {
 	if pl.deepLinking() {
 		title = fmt.Sprintf("%s adds content in %s (%s)", pl.user.Name, contextName(pl.context), pl.tool.Name)
 	}
-	if pl.check != "" {
+	switch {
+	case pl.check != "":
 		title = pl.check + ": " + title
+	case pl.replayOf != "":
+		title = "Replay of " + pl.replayOf + ": " + title
 	}
 	return events.Exchange{ID: pl.exchangeID, Kind: pl.messageType, Tool: pl.tool.Name, Started: now, Title: title}
 }
@@ -313,6 +319,9 @@ func launchSummary(pl *pendingLaunch) map[string]any {
 	if pl.check != "" {
 		w["check"] = pl.check
 	}
+	if pl.replayOf != "" {
+		w["replay_of"] = pl.replayOf
+	}
 	if m := pl.mutation; m != nil {
 		w["change"] = map[string]any{"stage": m.Stage, "change": m.Change}
 	}
@@ -321,7 +330,27 @@ func launchSummary(pl *pendingLaunch) map[string]any {
 
 // handleLaunch starts a third-party-initiated login at the tool (LCH-01).
 func (s *Server) handleLaunch(w http.ResponseWriter, r *http.Request) {
-	pl, bad := s.resolve(r.URL.Query())
+	q := r.URL.Query()
+	var req *LaunchRequest
+	if rid := q.Get("replay"); rid != "" {
+		// A replay from the inspector, made in this browser (UI-08).
+		waiting, ok := s.takeReplay(rid)
+		if !ok {
+			s.render(w, r, http.StatusNotFound, inspector.LaunchError("Greenroom could not start this replay", events.Check{
+				Param: "replay", Rule: "the replay is waiting for this browser, once, for five minutes", Got: rid,
+				Fix: "Open the exchange in the inspector and replay it again.",
+			}))
+			return
+		}
+		req, q = &waiting, waiting.query()
+	}
+	pl, bad := s.resolve(q)
+	if bad == nil && req != nil {
+		var m *mutate.Mutation
+		if m, bad = req.claimsMutation(); bad == nil {
+			pl.mutation, pl.replayOf = m, req.replay.of
+		}
+	}
 	if bad != nil {
 		s.render(w, r, http.StatusBadRequest, inspector.LaunchError("Greenroom could not start this launch", *bad))
 		return
@@ -454,10 +483,16 @@ func tokenStep(now time.Time, pl pendingLaunch, token, redirect string, out url.
 	var data map[string]any
 	if m := pl.mutation; m != nil {
 		detail = fmt.Sprintf("Built for check %s with one change: %s. %s", pl.check, m.Change, sent)
+		if pl.check == "" {
+			detail = fmt.Sprintf("Signed by Greenroom with the claims changed: %s. %s", m.Change, sent)
+		}
 		if pl.replayToken != "" {
 			detail = fmt.Sprintf("For check %s, this is the ID token from the launch the tool accepted, not a new one: its nonce belongs to that login. %s", pl.check, sent)
 		}
-		data = map[string]any{"check": pl.check, "stage": m.Stage, "change": m.Change}
+		data = map[string]any{"stage": m.Stage, "change": m.Change}
+		if pl.check != "" {
+			data["check"] = pl.check
+		}
 	}
 	step := events.Step{
 		At: now, Name: "ID token", OK: true, Detail: detail, Data: data,
