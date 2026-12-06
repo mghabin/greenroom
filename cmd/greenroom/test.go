@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -25,6 +26,7 @@ type testFlags struct {
 	strict   bool
 	junit    string
 	github   bool
+	wait     time.Duration
 }
 
 func newTestCmd(a *app) *cobra.Command {
@@ -47,7 +49,10 @@ run was interrupted.`,
   greenroom test --scenario greenroom.yaml --suite security --junit greenroom.xml
 
   # One check, typed loosely, against your tool on the demo platform
-  greenroom test --check sec10 --tool-login-url http://localhost:3000/login --tool-launch-url http://localhost:3000/launch`,
+  greenroom test --check sec10 --tool-login-url http://localhost:3000/login --tool-launch-url http://localhost:3000/launch
+
+  # In CI, with the tool still starting
+  greenroom test --scenario greenroom.yaml --wait 60s`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return runChecks(cmd.Context(), a, &f) },
 	}
@@ -61,6 +66,7 @@ run was interrupted.`,
 	fs.StringVar(&f.junit, "junit", "", "also write a JUnit XML report to this file")
 	fs.BoolVar(&f.github, "github", os.Getenv("GITHUB_ACTIONS") == "true",
 		"annotate the GitHub Actions run and write its job summary (on by default in GitHub Actions)")
+	fs.DurationVar(&f.wait, "wait", 0, "wait up to this long, such as 30s, for the tool to accept connections before the first check")
 	f.platform.register(fs, "the tested tool's")
 	return cmd
 }
@@ -94,6 +100,13 @@ func runChecks(ctx context.Context, a *app, f *testFlags) error {
 		return err
 	}
 	stop := p.background()
+	if f.wait > 0 {
+		// The platform is up first: a tool may fetch Greenroom's keys as it starts.
+		if err := waitForTool(ctx, "greenroom test", tool.LoginURL, f.wait, a.stderr); err != nil {
+			stop()
+			return err
+		}
+	}
 
 	about := report.Run{Version: version, Scenario: source, Tool: tool.Name, ToolURL: tool.LoginURL}
 	runner := &checks.Runner{Launcher: p.srv.CheckLauncher(), Tool: tool.Name, Strict: f.strict}
