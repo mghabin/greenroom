@@ -188,6 +188,10 @@ The file is parsed with goccy/go-yaml, whose errors point at the exact line and 
 
 - HTML is rendered on the server with templ components, which are type-checked and compiled to Go. htmx swaps page fragments for navigation and filters, and one server-sent events stream pushes new exchanges [UI-04].
 - The Tests section runs the checks against a tool in the background, as `greenroom test` does, through the same runner and launcher, one run at a time: a tool keeps state between launches. While a run is in progress the section polls a fragment of itself, so each check's result appears as it finishes and its launches stream into the timeline. Each check keeps its latest result per tool, in memory, so running one check again updates its row and leaves the rest. The home page shows the last run.
+- **Sharing** [UI-07]:
+  - Each request in an exchange copies as a curl command for a POSIX shell, and each token as it was sent. Tokens the event log shortened stay shortened (SAFE-09), except the step's own ID token, which the step shows in full anyway, so a launch's form post can be replayed. The buttons need the script, so they show only when it marks the page.
+  - An exchange downloads as JSON from `/api/exchanges/{id}`.
+  - A finished run downloads from `/tests/report` as one HTML file, built by `Server.WriteHTMLReport`, which `greenroom test --html` also uses. The file holds the run's summary, the tool's registration, every result, and every step of each check that did not pass. Its stylesheet is inline, it has no script, and its own Content-Security-Policy lets it load nothing, even opened from disk [UI-11].
 - The Services section is built from the same sources as the token endpoint and the launch claims: the token service's grants and the tool's key, and the functions that put each course's line items and roster URLs in launches, so it cannot show a URL or a key that launches and token requests would not use. Its tokens and calls refetch on every change the event stream reports, as the timeline does.
 - A few kilobytes of plain JavaScript add keyboard shortcuts and the command palette [UI-05]. There is no client framework and no Node build, and every asset is embedded in the binary with Go's `embed` package [UI-11]. The palette takes the sections and the timeline's exchanges from the page as it is when it opens, and the courses, tools and checks from a JSON block that full pages carry, so it offers every place without a request of its own. Controls that need the script start hidden, so a page without it shows nothing that does not work. Exchange titles reach the page from tools, so the script sets them only as text.
 - The timeline shows the newest hundred exchanges. Its search and its failures-only filter run on the server across the whole log, so a search finds an exchange that has scrolled off [PERF-07]; the timeline sends the filter's inputs with every fetch, so live refreshes keep it. The event log copies only the exchanges a view shows, so a full log costs the timeline no more than an empty one.
@@ -202,6 +206,7 @@ Stable URLs [UI-06]:
 | `/services` | How the tool gets a token, its scopes, each course's service URLs, and its tokens and calls |
 | `/tests` | Every check with its latest result against the tool, and the run in progress |
 | `/tests/{id}` | One check: what it does, why, how to pass it, its latest result |
+| `/tests/report` | The last run as one self-contained HTML file, to download |
 | `/gradebook/{context}` | Line items and scores |
 | `/roster/{context}` | Members and roles |
 | `/keys` | Platform keys and rotation |
