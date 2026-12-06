@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/mghabin/greenroom/schema/greenroom.schema.json",
   "title": "Greenroom scenario",
-  "description": "The LMS Greenroom pretends to be: platform, tools, contexts, users and memberships, and the options of the commands that run it. Synthetic data only.",
+  "description": "The LMS Greenroom pretends to be: platform, tools, contexts, users and memberships, with the checks expected to fail for now and the options of the commands that run it. Synthetic data only.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -472,6 +472,41 @@
             },
             "description": "Context roles.",
             "minItems": 1
+          }
+        }
+      }
+    },
+    "baseline": {
+      "type": "array",
+      "description": "Checks the project expects to fail for now, so it can adopt Greenroom one fix at a time. A failure an entry expects does not fail greenroom test. Once the entry's last day has ended, the entry fails the run whenever its check runs, until it is renewed or removed. A check that passes despite its entry is reported, so the entry can go.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "check",
+          "reason",
+          "until"
+        ],
+        "properties": {
+          "check": {
+            "type": "string",
+            "pattern": "^[A-Z]+-[0-9]+$",
+            "description": "The check's ID, such as SEC-10, as greenroom explain lists it."
+          },
+          "tool": {
+            "type": "string",
+            "description": "The tool the check is expected to fail for, by name. Leave it out to cover every tool."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Why the check fails and what will fix it."
+          },
+          "until": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "The last day the failure is expected, as YYYY-MM-DD, such as 2027-03-31. The entry expires when that day ends, in UTC."
           }
         }
       }
