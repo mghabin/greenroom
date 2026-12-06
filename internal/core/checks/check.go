@@ -39,7 +39,7 @@ func (s Suite) Intro() string {
 	case Security:
 		return "broken and forged launches your tool must reject"
 	case Services:
-		return "grades, rosters and deep linking"
+		return "the calls your tool makes to the platform's services"
 	}
 	return ""
 }
@@ -92,7 +92,25 @@ const (
 	// JudgeKeySet judges whether a deep linking response was signed with a
 	// key from the key set the tool publishes (CORE-06).
 	JudgeKeySet Judge = "key-set"
+	// JudgeAssertions judges the client assertions of the token requests
+	// behind the tool's service calls (SVC-01).
+	JudgeAssertions Judge = "client-assertions"
+	// JudgeScopes judges the scopes those token requests ask for (SVC-02).
+	JudgeScopes Judge = "scopes"
+	// JudgeMediaTypes judges the Accept and Content-Type headers of the
+	// tool's grade and roster calls (SVC-03).
+	JudgeMediaTypes Judge = "media-types"
+	// JudgeScores judges the scores the tool posts (SVC-04).
+	JudgeScores Judge = "scores"
 )
+
+// judged says what a judge requires of what the tool sends, for people.
+var judged = map[Judge]string{
+	JudgeAssertions: "every token request behind its service calls must have a valid client assertion",
+	JudgeScopes:     "those token requests must ask only for the tool's scopes",
+	JudgeMediaTypes: "its grade and roster calls must send the right media types",
+	JudgeScores:     "the scores it posts must be well-formed",
+}
 
 // Attempt is one launch a check makes.
 type Attempt struct {
@@ -103,17 +121,26 @@ type Attempt struct {
 	// Message is the LTI message type to send. Empty means a resource link
 	// launch; lti.MessageDeepLinkingRequest asks the tool for content.
 	Message string `json:"message,omitempty"`
-	// Judge, when set, also judges what the tool sends back: the attempt
-	// fails when that breaks a rule, even though the tool accepted the launch.
+	// Actions runs the scenario's after_launch actions once the tool accepts
+	// the launch, so that it calls the platform's services (CFG-08).
+	Actions bool `json:"actions,omitempty"`
+	// Judge, when set, also judges what the tool sends: its deep linking
+	// response, or the service calls its actions make. The attempt fails when
+	// that breaks a rule, even though the tool accepted the launch.
 	Judge Judge `json:"judge,omitempty"`
 }
 
 // Describe says what the attempt sends, for people: a valid launch, the one
-// change a mutation makes, or a deep linking request and what is judged.
+// change a mutation makes, or a deep linking request or the scenario's
+// actions and what is judged.
 func (a Attempt) Describe() string {
 	switch {
 	case a.Mutation != nil:
 		return a.Mutation.Change
+	case a.Actions && judged[a.Judge] != "":
+		return "a valid launch, then the scenario's actions; " + judged[a.Judge]
+	case a.Actions:
+		return "a valid launch, then the scenario's actions"
 	case a.Judge == JudgeKeySet:
 		return "a deep linking request; the key that signed the response must be in the tool's key set"
 	case a.Message == lti.MessageDeepLinkingRequest:
@@ -166,17 +193,18 @@ type Observation struct {
 	// ReachedTool is true when an ID token reached the tool's launch URL.
 	ReachedTool bool `json:"reached_tool"`
 	launch.Outcome
-	// Problems are the rules that what the tool sent back broke, as the
+	// Problems are the rules that what the tool sent broke, as the
 	// attempt's Judge saw them, such as "aud names the platform".
 	Problems []string `json:"problems,omitempty"`
 }
 
 // Launcher carries out one launch and classifies the tool's response. For
-// an attempt with a Judge, it also judges what the tool sent back.
+// an attempt with Actions, it runs the scenario's actions after an accepted
+// launch; for an attempt with a Judge, it also judges what the tool sent.
 //
 // It returns an *UnavailableError when the scenario cannot make the launch
-// (no user with the role, say) or the tool sent nothing back to judge, and a
-// *launch.UnreachableError when a request got no response.
+// (no user with the role, or no actions, say) or the tool sent nothing to
+// judge, and a *launch.UnreachableError when a request got no response.
 type Launcher interface {
 	Launch(ctx context.Context, req LaunchRequest) (Observation, error)
 }

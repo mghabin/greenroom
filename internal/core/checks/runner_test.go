@@ -16,7 +16,7 @@ import (
 type fakeTool struct {
 	verdicts map[string]launch.Verdict // key: check ID, or check ID + "|" + change
 	errs     map[string]error
-	problems map[string][]string // by check ID: what the tool sent back broke
+	problems map[string][]string // by check ID: what the tool sent broke
 	fallback launch.Verdict
 	calls    []LaunchRequest
 }
@@ -98,8 +98,14 @@ func TestRunnerStrictToolPasses(t *testing.T) {
 			t.Fatalf("%s: %+v", r.ID, r)
 		}
 	}
-	if res := rep.Results[len(rep.Results)-1]; res.ID != "SEC-17" || !strings.HasPrefix(res.Reason, "The tool rejected the launch.") {
-		t.Fatalf("reason: %q", res.Reason)
+	for _, res := range rep.Results {
+		want := "The tool accepted the launch."
+		if res.Check.Negative() {
+			want = "The tool rejected the launch."
+		}
+		if (len(res.Attempts) == 1) == !strings.HasPrefix(res.Reason, want) {
+			t.Errorf("%s reason: %q", res.ID, res.Reason)
+		}
 	}
 }
 
@@ -262,7 +268,7 @@ func TestRunnerJudgesWhatComesBack(t *testing.T) {
 	}
 	r := rep.Results[0]
 	if r.ID != "CORE-05" || r.Got != launch.Accepted || len(r.Attempts[0].Problems) != 2 ||
-		r.Reason != "The tool answered, but what it sent back failed: aud names the platform; nonce is present." {
+		r.Reason != "The tool accepted the launch, but what it sent failed: aud names the platform; nonce is present." {
 		t.Fatalf("result: %+v", r)
 	}
 	for _, call := range tool.calls {

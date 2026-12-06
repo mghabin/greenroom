@@ -103,6 +103,10 @@ type Server struct {
 	// awaiting holds the deep linking requests whose return URLs wait for
 	// the tool's response, by return ID (DL-02).
 	awaiting map[string]awaitedResponse
+	// checking holds the check whose launch runs against each tool, by tool
+	// name, so that the service calls the tool makes meanwhile carry the
+	// check's ID in their titles.
+	checking map[string]string
 }
 
 // New checks the configuration and builds a Server.
@@ -142,6 +146,7 @@ func New(cfg Config, key *keys.Key) (*Server, error) {
 		log:      events.NewLog(maxExchanges),
 		pending:  make(map[string]pendingLaunch),
 		awaiting: make(map[string]awaitedResponse),
+		checking: make(map[string]string),
 		added:    services.NewAddedLinks(),
 	}
 	s.origins = s.outboundOrigins()

@@ -21,6 +21,8 @@ var (
 	basisIG   = Basis{"IG", "LTI Advantage Implementation Guide", "https://www.imsglobal.org/spec/lti/v1p3/impl/"}
 	basisOIDC = Basis{"OIDC", "OpenID Connect Core 1.0", "https://openid.net/specs/openid-connect-core-1_0.html"}
 	basisJWT  = Basis{"RFC 8725", "JSON Web Token Best Current Practices", "https://www.rfc-editor.org/rfc/rfc8725"}
+	basisAGS  = Basis{"AGS", "LTI Assignment and Grade Services 2.0", "https://www.imsglobal.org/spec/lti-ags/v2p0/"}
+	basisNRPS = Basis{"NRPS", "LTI Names and Role Provisioning Services 2.0", "https://www.imsglobal.org/spec/lti-nrps/v2p0/"}
 )
 
 // otherClient is a client ID that belongs to some other tool.
@@ -50,6 +52,12 @@ func valid(as Role) Attempt { return Attempt{As: as} }
 // sends back judged.
 func deepLinking(j Judge) Attempt {
 	return Attempt{As: Instructor, Message: lti.MessageDeepLinkingRequest, Judge: j}
+}
+
+// serviceCalls is a valid launch as an instructor, then the scenario's
+// actions, with the service calls they make the tool send judged.
+func serviceCalls(j Judge) Attempt {
+	return Attempt{As: Instructor, Actions: true, Judge: j}
 }
 
 func changed(stage mutate.Stage, change string, edit func(*mutate.Token, mutate.Env)) Attempt {
@@ -333,6 +341,42 @@ var catalogue = []*Check{
 			changed(mutate.Claims, "target_link_uri set to https://attacker.example/launch",
 				mutate.SetClaim(lti.ClaimPrefix+"target_link_uri", "https://attacker.example/launch")),
 		},
+	},
+
+	// Services suite: what the tool sends. Each check launches the tool as an
+	// instructor and runs the scenario's actions (CFG-08), then judges the
+	// calls they made the tool send.
+	{
+		ID: "SVC-01", Title: "requests tokens with a valid client assertion", Suite: Services, Severity: Error,
+		Basis:  []Basis{basisSF},
+		What:   "Launches the tool as an instructor and runs the scenario's actions, then checks every token request behind the service calls they made, including one for a token the tool kept from earlier: the client credentials grant, an RS256 client assertion signed by the tool's key, iss and sub its client ID, aud the token endpoint, iat not in the future, exp in the future and at most an hour after iat, and a jti never used before.",
+		Why:    "A platform refuses a token for an assertion it cannot verify, and every grade and roster call after it fails. An assertion that lasts for hours can be replayed for hours by anyone who captures it.",
+		Fix:    "Sign a new assertion for each token request: iss and sub your client ID, aud the token endpoint, exp a few minutes after iat (five is typical), and a new random jti. The exchanges list each rule a request failed. The check is skipped when the scenario gives the tool no actions, or its actions made it ask for no token.",
+		Expect: launch.Accepted, Attempts: []Attempt{serviceCalls(JudgeAssertions)},
+	},
+	{
+		ID: "SVC-02", Title: "asks only for scopes it was granted", Suite: Services, Severity: Warning,
+		Basis:  []Basis{basisSF},
+		What:   "Runs the scenario's actions after a launch, then checks that the token requests behind the calls they made ask for at least one scope, and only for scopes in the tool's registration.",
+		Why:    "A platform grants a token only the scopes it registered for the tool, or refuses it. A tool that asks for more gets less than it expects, and its calls fail where it does not look for the cause.",
+		Fix:    "Ask for the scopes your calls need, from the scope list in the launch's service claims. The check is skipped when the scenario gives the tool no actions, or its actions made it ask for no token.",
+		Expect: launch.Accepted, Attempts: []Attempt{serviceCalls(JudgeScopes)},
+	},
+	{
+		ID: "SVC-03", Title: "sends the right media types in Accept and Content-Type", Suite: Services, Severity: Warning,
+		Basis:  []Basis{basisAGS, basisNRPS},
+		What:   "Runs the scenario's actions after a launch, then checks the Accept header of every grade and roster call they made the tool send, and the Content-Type of every body: the media types Assignment and Grade Services and Names and Role Provisioning Services define, such as application/vnd.ims.lis.v1.score+json for a score.",
+		Why:    "Greenroom reads other JSON anyway, but platforms may answer a call with the wrong media type with 406 or 415, or with a format the tool does not expect.",
+		Fix:    "Send Accept and Content-Type as the specifications say: application/vnd.ims.lis.v2.lineitemcontainer+json and application/vnd.ims.lis.v2.lineitem+json for line items, application/vnd.ims.lis.v1.score+json for scores, application/vnd.ims.lis.v2.resultcontainer+json for results, and application/vnd.ims.lti-nrps.v2.membershipcontainer+json for the roster. The check is skipped when the scenario gives the tool no actions, or its actions made no grade or roster call.",
+		Expect: launch.Accepted, Attempts: []Attempt{serviceCalls(JudgeMediaTypes)},
+	},
+	{
+		ID: "SVC-04", Title: "posts well-formed scores", Suite: Services, Severity: Error,
+		Basis:  []Basis{basisAGS},
+		What:   "Runs the scenario's actions after a launch, then checks every score they made the tool post: JSON with the userId of a member of the context, an ISO 8601 timestamp with a time zone and sub-second precision, activityProgress and gradingProgress from the AGS values, and scoreMaximum above 0 with any scoreGiven of 0 or more.",
+		Why:    "Platforms refuse a malformed score, and the learner's grade never arrives. Without sub-second precision, two updates in one second can be applied in the wrong order.",
+		Fix:    "Post each score as application/vnd.ims.lis.v1.score+json with userId, a timestamp such as 2026-12-01T09:00:00.000Z, activityProgress, gradingProgress, and scoreGiven with scoreMaximum. A score no newer than the last one is ignored, as on any platform, but does not count against the tool: sending the same score again is safe. The check is skipped when the scenario gives the tool no actions, or its actions made it post no score.",
+		Expect: launch.Accepted, Attempts: []Attempt{serviceCalls(JudgeScores)},
 	},
 }
 

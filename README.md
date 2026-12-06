@@ -2,7 +2,7 @@
 
 **A mock LMS for testing LTI® 1.3 tools.** Run it on your machine, point your tool at it, and launch. Greenroom shows every step of the exchange and tells you exactly which rule failed and how to fix it.
 
-> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end. The MCP server works for launches and checks, and tools can get service tokens, pass grades back, read the roster and add content through deep linking. Installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
+> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end, with the services suite under way. The MCP server works for launches and checks, and tools can get service tokens, pass grades back, read the roster and add content through deep linking. Installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
 
 ## Why
 
@@ -141,11 +141,11 @@ tools:
           expect: { status: 200 }
 ```
 
-Ask for them with `"actions": true` in `POST /api/launches` or the MCP tool `launch`. Each one becomes a step of the launch's exchange, next to the service calls it causes, and they stop at the first that fails. Paths are on the tool's own site: actions go nowhere else.
+Ask for them with `"actions": true` in `POST /api/launches` or the MCP tool `launch`. Each one becomes a step of the launch's exchange, next to the service calls it causes, and they stop at the first that fails. Paths are on the tool's own site: actions go nowhere else. The services checks run them too, after a launch as the scenario's first instructor.
 
 ## Run the checks
 
-`greenroom test` runs Greenroom's checks against your tool: valid launches it must accept, and broken or forged ones it must reject, such as a token signed by an unknown key, `alg: none`, the wrong audience or a replayed nonce. Each check changes one thing in an otherwise valid launch, so a failure points at one rule. When your tool has a `deep_linking_url`, CORE-05 also checks its answer to a deep linking request, and CORE-06 that it signs with a key published at its `jwks_url`. A tool that answers with a content picker skips them, as Greenroom's browser does not pick content.
+`greenroom test` runs Greenroom's checks against your tool: valid launches it must accept, and broken or forged ones it must reject, such as a token signed by an unknown key, `alg: none`, the wrong audience or a replayed nonce. Each check changes one thing in an otherwise valid launch, so a failure points at one rule. When your tool has a `deep_linking_url`, CORE-05 also checks its answer to a deep linking request, and CORE-06 that it signs with a key published at its `jwks_url`. A tool that answers with a content picker skips them, as Greenroom's browser does not pick content. With [actions](#call-the-services) in the scenario, the services suite judges the calls your tool makes: the client assertions of its token requests (SVC-01), the scopes it asks for (SVC-02), the media types of its grade and roster calls (SVC-03) and the scores it posts (SVC-04). Without actions, it is skipped.
 
 ```sh
 greenroom test --scenario greenroom.yaml                    # every check

@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/jws"
@@ -21,6 +22,9 @@ const tokenPath = "/token"
 
 // kindToken is the kind of a token request's exchange.
 const kindToken = "TokenRequest"
+
+// stepTokenRequest names the step that records a token request and its rules.
+const stepTokenRequest = "Token request"
 
 // newTokenService builds the token service for the scenario's tools.
 func (s *Server) newTokenService() (*services.TokenService, error) {
@@ -77,6 +81,7 @@ func (s *Server) fetchKeySet(ctx context.Context, rawURL string) ([]byte, error)
 // becomes an exchange with each rule Greenroom applied (TOK-02).
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	now := s.cfg.Now()
+	id := s.cfg.IDs.New("ex") // the grant keeps it, so the calls made with the token lead back here
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	var res *services.TokenResult
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -93,7 +98,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			Err: &services.OAuthError{Status: http.StatusBadRequest, Code: "invalid_request", Description: "The token request must be an application/x-www-form-urlencoded POST."},
 		}
 	} else {
-		res = s.tokens.Issue(r.Context(), r.PostForm)
+		res = s.tokens.Issue(r.Context(), id, r.PostForm)
 	}
 
 	status, body := http.StatusOK, any(res.Response)
@@ -106,15 +111,18 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	if res.Client != nil {
 		tool, title = res.Client.Tool, "Token request from "+res.Client.Tool
 	}
-	id := s.cfg.IDs.New("ex")
-	s.log.Start(events.Exchange{ID: id, Title: title, Tool: tool, Kind: kindToken, Started: now})
+	s.log.Start(events.Exchange{ID: id, Title: s.duringCheck(tool, title), Tool: tool, Kind: kindToken, Started: now})
 	request := events.Step{
-		At: now, Name: "Token request", OK: res.Err == nil, Checks: res.Checks, Token: res.Assertion,
+		At: now, Name: stepTokenRequest, OK: res.Err == nil, Checks: res.Checks, Token: res.Assertion,
 		Request: &events.Message{Method: r.Method, URL: requestURL(r), Params: shortenAssertion(r.PostForm)},
 	}
-	if res.Err != nil {
+	switch failed := failedChecks(res.Checks); {
+	case res.Err != nil:
 		request.Detail = "Refused: " + res.Err.Description
-	} else {
+	case len(failed) > 0:
+		request.Detail = fmt.Sprintf("Granted %s until %s. Failed without refusing the token: %s.",
+			plural(len(res.Grant.Scopes), "scope"), res.Grant.Expires.UTC().Format("15:04:05 MST"), strings.Join(failed, "; "))
+	default:
 		request.Detail = fmt.Sprintf("All %d checks passed. Granted %s until %s.", len(res.Checks),
 			plural(len(res.Grant.Scopes), "scope"), res.Grant.Expires.UTC().Format("15:04:05 MST"))
 	}

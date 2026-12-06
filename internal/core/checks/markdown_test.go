@@ -26,13 +26,12 @@ func TestMarkdown(t *testing.T) {
 		"**Rejects a replayed nonce.** Severity: error. The tool must reject every launch this check makes.\n",
 		"  2. As Instructor: the accepted launch's ID token sent in answer to a new login.\n",
 		"- **Based on:** [1EdTech Security Framework 1.0](https://www.imsglobal.org/spec/security/v1p0/)\n",
+		"## Services: the calls your tool makes to the platform's services\n",
+		"  1. As Instructor: a valid launch, then the scenario's actions; the scores it posts must be well-formed.\n",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page does not contain %q", want)
 		}
-	}
-	if strings.Contains(page, "## Services") {
-		t.Error("a suite with no checks has a heading")
 	}
 }
 

@@ -31,7 +31,7 @@ func (s *Server) nrpsEndpoint(t *scenario.Tool, c *scenario.Context) map[string]
 // exchange with each rule Greenroom applied.
 func (s *Server) handleMemberships(w http.ResponseWriter, r *http.Request) {
 	now := s.cfg.Now()
-	tool, auth, refused := s.authorize(w, r, []string{services.ScopeMemberships})
+	who, auth, refused := s.authorize(w, r, []string{services.ScopeMemberships})
 	var reply services.Reply
 	if refused != nil {
 		reply = *refused
@@ -40,5 +40,5 @@ func (s *Server) handleMemberships(w http.ResponseWriter, r *http.Request) {
 			Context: r.PathValue("context"), Query: r.URL.Query(), Accept: r.Header.Get("Accept"), URL: requestURL(r),
 		})
 	}
-	s.finishCall(w, r, kindNRPS, nil, withAuth(reply, auth, tool), tool, now)
+	s.finishCall(w, r, kindNRPS, nil, withAuth(reply, auth, who.tool), who, now)
 }

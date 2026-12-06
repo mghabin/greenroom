@@ -76,14 +76,14 @@ func (s *Server) agsHandler(op string) http.HandlerFunc {
 			call.Body = body
 		}
 
-		tool, auth, refused := s.authorize(w, r, call.Scopes())
+		who, auth, refused := s.authorize(w, r, call.Scopes())
 		var reply services.Reply
 		if refused != nil {
 			reply = *refused
 		} else {
-			call.Tool = tool
+			call.Tool = who.tool
 			reply = s.grades.Serve(call, now)
 		}
-		s.finishCall(w, r, kindAGS, call.Body, withAuth(reply, auth, tool), tool, now)
+		s.finishCall(w, r, kindAGS, call.Body, withAuth(reply, auth, who.tool), who, now)
 	}
 }

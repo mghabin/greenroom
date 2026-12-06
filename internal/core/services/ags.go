@@ -448,6 +448,11 @@ func (r Reply) refuse(status int, msg string) Reply {
 	return r
 }
 
+// RuleNewerScore is the rule that a score is newer than the user's last one.
+// A platform ignores a score that is not, by design: a tool may send the
+// same score again safely. So SVC-04 does not count it against the tool.
+const RuleNewerScore = "is later than the last score accepted for this user"
+
 // Score progress values (AGS 2.0, sections 3.4.7 and 3.4.8).
 var (
 	activityProgress = []string{"Initialized", "Started", "InProgress", "Submitted", "Completed"}
@@ -496,7 +501,7 @@ func (g *Gradebook) postScore(call AGSCall, ctx *scenario.Context, li *LineItem,
 			"Send the timestamp with milliseconds or finer, as AGS requires, so two updates in one second keep their order."))
 	}
 	if last, ok := li.Latest(sc.UserID); ok && !at.After(last.At) {
-		add(rule("timestamp", "is later than the last score accepted for this user", sc.Timestamp, "after "+last.Timestamp, false,
+		add(rule("timestamp", RuleNewerScore, sc.Timestamp, "after "+last.Timestamp, false,
 			"Send a later timestamp with every update: Greenroom, like any platform, ignores a score that is not newer than the last one."))
 		r.Status, r.Detail = http.StatusNoContent, "Ignored: the score is not newer than the last one accepted, at "+last.Timestamp+"."
 		return r

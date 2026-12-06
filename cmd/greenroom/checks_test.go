@@ -124,7 +124,9 @@ func TestTestPasses(t *testing.T) {
 		"Greenroom dev · scenario " + e.scenario + " · tool my-tool (" + e.toolURL + "/login)\n\n",
 		"  ✓ CORE-01  accepts an instructor resource-link launch  ",
 		"  ✓ SEC-17   ",
-		fmt.Sprintf("%d checks · %d passed · 0 failed · 0 inconclusive · ", total, total),
+		// The starter scenario has no actions, so the services suite is skipped.
+		fmt.Sprintf("%d checks · %d passed · 0 failed · 0 inconclusive · 4 skipped · ", total, total-4),
+		"  - SVC-01   requests tokens with a valid client assertion  ",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout does not contain %q:\n%s", want, out)
@@ -236,7 +238,6 @@ func TestTestUsageErrors(t *testing.T) {
 		{[]string{"--check", "SEC-99"}, `there is no check "SEC-99". Did you mean SEC-09?`},
 		{[]string{"--skip", "nope"}, `there is no check "nope"`},
 		{[]string{"--suite", "fast"}, `there is no suite "fast"`},
-		{[]string{"--suite", "services"}, "nothing to run"}, // no services checks yet
 		{[]string{"--check", "CORE-02", "--skip", "core-2"}, "nothing to run"},
 		{[]string{"--tool", "my-tol"}, `the scenario has no tool "my-tol". Did you mean "my-tool"?`},
 		{[]string{"--scenario", two}, "the scenario has 2 tools: my-tool, other-tool. Choose one with --tool."},

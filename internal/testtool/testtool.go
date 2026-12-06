@@ -5,7 +5,9 @@
 // issuer, audience, authorized party, issue and expiry times, nonce,
 // deployment, message type, version, resource link, roles and target link.
 // Given a key, it answers deep linking requests at once with content items
-// signed by that key, which it publishes at /jwks.
+// signed by that key, which it publishes at /jwks. With the same key it asks
+// the platform for access tokens: after a launch, POST /api/grade posts a
+// score and GET /api/roster reads the roster, as scenario actions ask.
 //
 // Flaws switch single checks off, so that Greenroom's own tests can show
 // each of its checks failing against a tool with exactly that bug.
@@ -49,6 +51,8 @@ type Config struct {
 	DeploymentID string
 	AuthURL      string
 	JWKSURL      string
+	// TokenURL is the platform's token endpoint. Empty means Issuer + "/token".
+	TokenURL string
 	// LaunchURL is this tool's redirect URI.
 	LaunchURL  string
 	HTTPClient *http.Client
@@ -62,8 +66,9 @@ type Config struct {
 	HomeAfterLaunch bool
 	// Flaws are the bugs this tool has. None by default.
 	Flaws []Flaw
-	// Key signs the tool's deep linking responses; /jwks publishes it.
-	// Without a key the tool refuses deep linking requests.
+	// Key signs the tool's deep linking responses and client assertions;
+	// /jwks publishes it. Without a key the tool refuses deep linking
+	// requests and calls no service.
 	Key *keys.Key
 	// ContentItems are what the tool sends back from a deep linking request.
 	// Nil sends a graded resource link, which launches at the tool's launch
@@ -139,6 +144,17 @@ const (
 	// UnnamedKey signs deep linking responses without a kid and publishes its
 	// key without one (fails CORE-06).
 	UnnamedKey Flaw = "unnamed-key"
+	// LongAssertion signs client assertions that last a day (fails SVC-01).
+	LongAssertion Flaw = "long-assertion"
+	// ExtraScope asks for a scope no platform registered for it, besides the
+	// one a call needs (fails SVC-02).
+	ExtraScope Flaw = "extra-scope"
+	// PlainJSON sends application/json as the Accept and Content-Type of its
+	// grade and roster calls (fails SVC-03).
+	PlainJSON Flaw = "plain-json"
+	// WholeSecondTimestamps sends score timestamps without fractions of a
+	// second (fails SVC-04).
+	WholeSecondTimestamps Flaw = "whole-second-timestamps"
 )
 
 // knownClaims is the closed list RejectUnknownClaims allows.
@@ -164,6 +180,7 @@ type Tool struct {
 	mu       sync.Mutex
 	nonces   map[string]string         // state -> nonce
 	sessions map[string]map[string]any // session cookie -> the launch's claims
+	tokens   map[string]keptToken      // scope -> access token
 }
 
 // New returns a test tool.
@@ -171,7 +188,10 @@ func New(cfg Config) *Tool {
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 5 * time.Second}
 	}
-	t := &Tool{cfg: cfg, nonces: make(map[string]string), sessions: make(map[string]map[string]any), flaws: map[Flaw]bool{}}
+	t := &Tool{
+		cfg: cfg, nonces: make(map[string]string), sessions: make(map[string]map[string]any),
+		tokens: make(map[string]keptToken), flaws: map[Flaw]bool{},
+	}
 	for _, f := range cfg.Flaws {
 		t.flaws[f] = true
 	}
@@ -179,13 +199,17 @@ func New(cfg Config) *Tool {
 }
 
 // Handler serves /login, /launch, where deep linking requests arrive too,
-// /jwks, and /api/session, which says who the session's launch was for.
+// /jwks, and, after a launch, /api/session, which says who the session's
+// launch was for, and /api/grade and /api/roster, which call the platform's
+// services.
 func (t *Tool) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("/login", t.login)
 	m.HandleFunc("POST /launch", t.launch)
 	m.HandleFunc("GET /jwks", t.jwks)
 	m.HandleFunc("GET /api/session", t.session)
+	m.HandleFunc("POST /api/grade", t.postGrade)
+	m.HandleFunc("GET /api/roster", t.readRoster)
 	m.HandleFunc("GET /home", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = io.WriteString(w, `<!doctype html><title>Course home</title><main data-greenroom="launched">Course home</main>`)

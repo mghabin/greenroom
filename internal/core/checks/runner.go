@@ -155,7 +155,7 @@ func (r *Runner) run(ctx context.Context, c *Check) Result {
 			if unclear < 0 {
 				unclear = i
 			}
-		default: // the opposite verdict, or what the tool sent back broke a rule
+		default: // the opposite verdict, or what the tool sent broke a rule
 			if failed < 0 {
 				failed = i
 			}
@@ -165,7 +165,7 @@ func (r *Runner) run(ctx context.Context, c *Check) Result {
 	case failed >= 0 && len(res.Attempts[failed].Problems) > 0:
 		a := res.Attempts[failed]
 		res.Status, res.Got = Failed, a.Verdict
-		res.Reason = fmt.Sprintf("The tool answered%s, but what it sent back failed: %s.", when(a), strings.Join(a.Problems, "; "))
+		res.Reason = fmt.Sprintf("The tool accepted the launch%s, but what it sent failed: %s.", when(a), strings.Join(a.Problems, "; "))
 	case failed >= 0:
 		a := res.Attempts[failed]
 		res.Status, res.Got = Failed, a.Verdict
