@@ -7,6 +7,7 @@ package jws
 
 import (
 	"crypto"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -34,7 +35,18 @@ type Token struct {
 
 // SignRS256 serialises the claims and signs them with RS256.
 func SignRS256(kid string, claims any, key *rsa.PrivateKey) (string, error) {
-	hb, err := json.Marshal(Header{Alg: "RS256", Typ: "JWT", Kid: kid})
+	input, err := SigningInput(Header{Alg: "RS256", Typ: "JWT", Kid: kid}, claims)
+	if err != nil {
+		return "", err
+	}
+	return FinishRS256(input, key)
+}
+
+// SigningInput serialises a header and claims as the JWS signing input,
+// BASE64URL(header) "." BASE64URL(claims). The header is used exactly as
+// given, so a caller can write any alg and kid, including wrong ones.
+func SigningInput(header Header, claims any) (string, error) {
+	hb, err := json.Marshal(header)
 	if err != nil {
 		return "", fmt.Errorf("encode header: %w", err)
 	}
@@ -42,13 +54,42 @@ func SignRS256(kid string, claims any, key *rsa.PrivateKey) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("encode claims: %w", err)
 	}
-	input := enc(hb) + "." + enc(cb)
+	return enc(hb) + "." + enc(cb), nil
+}
+
+// FinishRS256 signs a signing input with RS256 and returns the compact JWS.
+func FinishRS256(input string, key *rsa.PrivateKey) (string, error) {
 	sum := sha256.Sum256([]byte(input))
 	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
 	if err != nil {
 		return "", fmt.Errorf("sign: %w", err)
 	}
 	return input + "." + enc(sig), nil
+}
+
+// FinishHS256 signs a signing input with HMAC-SHA256 and returns the compact JWS.
+func FinishHS256(input string, secret []byte) string {
+	m := hmac.New(sha256.New, secret)
+	m.Write([]byte(input))
+	return input + "." + enc(m.Sum(nil))
+}
+
+// FinishUnsigned returns the compact form of an unsecured JWS: the signing
+// input followed by an empty signature (RFC 7515 appendix A.5).
+func FinishUnsigned(input string) string { return input + "." }
+
+// ReplacePayload swaps the claims of a compact JWS and keeps its header and
+// signature, which then no longer match.
+func ReplacePayload(compact string, claims any) (string, error) {
+	parts := strings.Split(compact, ".")
+	if len(parts) != 3 {
+		return "", fmt.Errorf("a compact JWS has 3 parts, this one has %d", len(parts))
+	}
+	cb, err := json.Marshal(claims)
+	if err != nil {
+		return "", fmt.Errorf("encode claims: %w", err)
+	}
+	return parts[0] + "." + enc(cb) + "." + parts[2], nil
 }
 
 // Parse splits and decodes a compact JWS without checking its signature.

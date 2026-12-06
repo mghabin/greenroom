@@ -3,6 +3,7 @@ package jws
 import (
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"strings"
@@ -105,5 +106,49 @@ func TestDecode(t *testing.T) {
 		if _, _, err := Decode(bad); err == nil {
 			t.Errorf("Decode(%q) did not fail", bad)
 		}
+	}
+}
+
+func TestWriterBuildsBrokenTokens(t *testing.T) {
+	k := newKey(t)
+	claims := map[string]any{"sub": "u1"}
+
+	in, err := SigningInput(Header{Alg: "none"}, claims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unsigned := FinishUnsigned(in)
+	tok, err := Parse(unsigned)
+	if err != nil || tok.Header.Alg != "none" || len(tok.Signature) != 0 {
+		t.Fatalf("unsigned: %+v %v", tok, err)
+	}
+
+	in, _ = SigningInput(Header{Alg: "HS256", Typ: "JWT", Kid: "k"}, claims)
+	hs := FinishHS256(in, []byte("secret"))
+	tok, err = Parse(hs)
+	if err != nil || tok.Header.Alg != "HS256" || len(tok.Signature) != sha256.Size {
+		t.Fatalf("HS256: %+v %v", tok, err)
+	}
+	if FinishHS256(in, []byte("secret")) != hs {
+		t.Fatal("HS256 is not deterministic")
+	}
+	if err := tok.VerifyRS256(&k.PublicKey); !errors.Is(err, ErrAlg) {
+		t.Fatalf("HS256 token passed RS256 verification: %v", err)
+	}
+
+	good, _ := SignRS256("k", claims, k)
+	edited, err := ReplacePayload(good, map[string]any{"sub": "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _ = Parse(edited)
+	if tok.Claims["sub"] != "admin" || strings.Split(edited, ".")[2] != strings.Split(good, ".")[2] {
+		t.Fatalf("ReplacePayload: %+v", tok)
+	}
+	if err := tok.VerifyRS256(&k.PublicKey); err == nil {
+		t.Fatal("an edited payload verified")
+	}
+	if _, err := ReplacePayload("a.b", claims); err == nil {
+		t.Fatal("ReplacePayload accepted a malformed token")
 	}
 }
