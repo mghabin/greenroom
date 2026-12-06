@@ -60,6 +60,11 @@ func serviceCalls(j Judge) Attempt {
 	return Attempt{As: Instructor, Actions: true, Judge: j}
 }
 
+// serviceCallsUnder is serviceCalls with the platform answering under a condition.
+func serviceCallsUnder(c Condition, j Judge) Attempt {
+	return Attempt{As: Instructor, Actions: true, Condition: c, Judge: j}
+}
+
 func changed(stage mutate.Stage, change string, edit func(*mutate.Token, mutate.Env)) Attempt {
 	return Attempt{As: Instructor, Mutation: &mutate.Mutation{Stage: stage, Change: change, Edit: edit}}
 }
@@ -377,6 +382,22 @@ var catalogue = []*Check{
 		Why:    "Platforms refuse a malformed score, and the learner's grade never arrives. Without sub-second precision, two updates in one second can be applied in the wrong order.",
 		Fix:    "Post each score as application/vnd.ims.lis.v1.score+json with userId, a timestamp such as 2026-12-01T09:00:00.000Z, activityProgress, gradingProgress, and scoreGiven with scoreMaximum. A score no newer than the last one is ignored, as on any platform, but does not count against the tool: sending the same score again is safe. The check is skipped when the scenario gives the tool no actions, or its actions made it post no score.",
 		Expect: launch.Accepted, Attempts: []Attempt{serviceCalls(JudgeScores)},
+	},
+	{
+		ID: "SVC-05", Title: `follows Link: rel="next" when it reads a roster that spans pages`, Suite: Services, Severity: Warning,
+		Basis:  []Basis{basisNRPS},
+		What:   `Runs the scenario's actions after a launch while Greenroom answers the roster one member per page, whatever limit the tool asks for, then checks that the tool requested every page a Link: rel="next" header pointed to.`,
+		Why:    "Platforms page large rosters at a size they choose. A tool that reads only the first page sees part of the class: the rest cannot be graded, invited or synced.",
+		Fix:    `After each roster page, request the URL in its Link header with rel="next", as given, until a page has none. The check is skipped when the scenario gives the tool no actions, its actions read no roster, or the roster has one member, so it fits on one page.`,
+		Expect: launch.Accepted, Attempts: []Attempt{serviceCallsUnder(PagedRoster, JudgePaging)},
+	},
+	{
+		ID: "SVC-06", Title: "calls only the service URLs the platform advertised", Suite: Services, Severity: Warning,
+		Basis:  []Basis{basisAGS, basisNRPS},
+		What:   "Runs the scenario's actions after a launch while every service URL Greenroom gives the tool has a query, as Moodle's line item URLs do: the launch's claims, line item IDs and next page links. Then checks that every grade and roster call kept that query, reached an endpoint Greenroom serves, and named a context and line item Greenroom gave the tool.",
+		Why:    "Each platform has its own URLs. A tool that builds them from a pattern, drops their query, or adds /scores after the query instead of to the path, works on one LMS and fails on the next.",
+		Fix:    "Use the URLs from the launch's claims and the platform's answers as they are. For scores and results, add /scores or /results to the line item URL's path and keep its query, as AGS requires. The check is skipped when the scenario gives the tool no actions, or its actions made no grade or roster call.",
+		Expect: launch.Accepted, Attempts: []Attempt{serviceCallsUnder(QueryInServiceURLs, JudgeServiceURLs)},
 	},
 }
 

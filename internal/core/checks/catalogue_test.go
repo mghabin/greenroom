@@ -20,7 +20,7 @@ var wantIDs = []string{
 	"CORE-01", "CORE-02", "CORE-03", "CORE-04", "CORE-05", "CORE-06",
 	"SEC-01", "SEC-02", "SEC-03", "SEC-04", "SEC-05", "SEC-06", "SEC-07", "SEC-08", "SEC-09",
 	"SEC-10", "SEC-11", "SEC-12", "SEC-13", "SEC-14", "SEC-15", "SEC-16", "SEC-17",
-	"SVC-01", "SVC-02", "SVC-03", "SVC-04",
+	"SVC-01", "SVC-02", "SVC-03", "SVC-04", "SVC-05", "SVC-06",
 }
 
 func TestCatalogueMetadata(t *testing.T) {
@@ -75,6 +75,9 @@ func TestCatalogueMetadata(t *testing.T) {
 			}
 			if a.Actions && (a.Message != "" || a.Mutation != nil || c.Suite != Services) || (c.Suite == Services) != a.Actions {
 				t.Errorf("%s attempt %d: actions in the %s suite, with message %q", c.ID, j, c.Suite, a.Message)
+			}
+			if a.Condition != "" && (!a.Actions || under[a.Condition] == "") {
+				t.Errorf("%s attempt %d: condition %q without actions, or undescribed", c.ID, j, a.Condition)
 			}
 			if a.Judge != "" && !strings.Contains(a.Describe(), "; ") {
 				t.Errorf("%s attempt %d: %q does not say what is judged", c.ID, j, a.Describe())
