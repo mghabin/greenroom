@@ -38,7 +38,9 @@ const maxPage = 100
 
 // LineItem is a column in a context's gradebook, owned by one tool.
 type LineItem struct {
-	ID             string
+	ID string
+	// URL is the line item's URL, which is also its id in AGS.
+	URL            string
 	Tool           string
 	Context        string
 	Label          string
@@ -134,6 +136,7 @@ func NewGradebook(sc *scenario.Scenario, base string) *Gradebook {
 func (g *Gradebook) add(li *LineItem) {
 	g.next++
 	li.ID = strconv.Itoa(g.next)
+	li.URL = g.LineItemsURL(li.Context) + "/" + li.ID
 	li.Scores = map[string][]Score{}
 	g.items = append(g.items, li)
 }
@@ -143,10 +146,6 @@ func (g *Gradebook) LineItemsURL(context string) string {
 	return g.base + "/" + url.PathEscape(context) + "/lineitems"
 }
 
-// LineItemURL is a line item's URL, which is also its id.
-func (g *Gradebook) LineItemURL(li *LineItem) string {
-	return g.LineItemsURL(li.Context) + "/" + li.ID
-}
 
 // LinkLineItem returns the URL of the tool's only line item for a resource
 // link, for the launch's endpoint claim; "" when there is none or several.
@@ -165,7 +164,7 @@ func (g *Gradebook) LinkLineItem(tool, context, link string) string {
 	if found == nil {
 		return ""
 	}
-	return g.LineItemURL(found)
+	return found.URL
 }
 
 // Snapshot is a copy of a context's line items, for the gradebook view.
@@ -296,7 +295,7 @@ func problem(msg string) map[string]string { return map[string]string{"error": m
 func (g *Gradebook) render(li *LineItem) lineItemJSON {
 	maximum := li.ScoreMaximum
 	return lineItemJSON{
-		ID: g.LineItemURL(li), ScoreMaximum: &maximum, Label: li.Label, ResourceLinkID: li.ResourceLinkID,
+		ID: li.URL, ScoreMaximum: &maximum, Label: li.Label, ResourceLinkID: li.ResourceLinkID,
 		ResourceID: li.ResourceID, Tag: li.Tag, StartDateTime: li.StartDateTime, EndDateTime: li.EndDateTime, GradesReleased: li.GradesReleased,
 	}
 }
@@ -389,7 +388,7 @@ func (g *Gradebook) writeItem(call AGSCall, ctx *scenario.Context, li *LineItem)
 		}
 	}
 	if li != nil {
-		add(rule("id", "is left out or is the line item's URL", in.ID, g.LineItemURL(li), in.ID == "" || in.ID == g.LineItemURL(li),
+		add(rule("id", "is left out or is the line item's URL", in.ID, li.URL, in.ID == "" || in.ID == li.URL,
 			"Leave id out of a PUT, or send the URL you PUT to."))
 		add(rule("resourceLinkId", "does not change", in.ResourceLinkID, li.ResourceLinkID, in.ResourceLinkID == "" || in.ResourceLinkID == li.ResourceLinkID,
 			"Send the resourceLinkId the line item has, or leave it out: a tool must not move a line item to another link."))
@@ -412,7 +411,7 @@ func (g *Gradebook) writeItem(call AGSCall, ctx *scenario.Context, li *LineItem)
 	r.Status, r.ContentType, r.Body, r.Applied = http.StatusOK, MediaLineItem, g.render(li), true
 	r.Detail = "Replaced the line item " + li.Label + "."
 	if created {
-		r.Status, r.Detail = http.StatusCreated, "Created the line item "+li.Label+" as "+g.LineItemURL(li)+"."
+		r.Status, r.Detail = http.StatusCreated, "Created the line item "+li.Label+" as "+li.URL+"."
 	}
 	return r
 }
@@ -486,13 +485,18 @@ func describeScore(sc Score, li *LineItem) string {
 	if sc.ScoreGiven == nil {
 		return fmt.Sprintf("no score (%s, %s); a score held before is cleared", sc.ActivityProgress, sc.GradingProgress)
 	}
+	v, _ := li.Scaled(sc)
 	return fmt.Sprintf("%s of %s, which is %s of %s in the gradebook (%s, %s)",
-		trim(*sc.ScoreGiven), trim(*sc.ScoreMaximum), trim(scaled(sc, li)), trim(li.ScoreMaximum), sc.ActivityProgress, sc.GradingProgress)
+		trim(*sc.ScoreGiven), trim(*sc.ScoreMaximum), trim(v), trim(li.ScoreMaximum), sc.ActivityProgress, sc.GradingProgress)
 }
 
-// scaled is a score on the line item's scale.
-func scaled(sc Score, li *LineItem) float64 {
-	return *sc.ScoreGiven / *sc.ScoreMaximum * li.ScoreMaximum
+// Scaled returns a score on the line item's scale, as the gradebook shows
+// it, or false when the score has no scoreGiven.
+func (li *LineItem) Scaled(sc Score) (float64, bool) {
+	if sc.ScoreGiven == nil || sc.ScoreMaximum == nil || *sc.ScoreMaximum <= 0 {
+		return 0, false
+	}
+	return *sc.ScoreGiven / *sc.ScoreMaximum * li.ScoreMaximum, true
 }
 
 // getResults answers GET on a line item's results: each user's current
@@ -509,12 +513,12 @@ func (g *Gradebook) getResults(call AGSCall, li *LineItem) AGSReply {
 			continue
 		}
 		sc, _ := li.Latest(u)
-		if sc.ScoreGiven == nil {
+		v, ok := li.Scaled(sc)
+		if !ok {
 			continue // AGS 3.3.5: users with an empty result may be left out
 		}
-		v := scaled(sc, li)
 		results = append(results, resultJSON{
-			ID: g.LineItemURL(li) + "/results/" + url.PathEscape(u), ScoreOf: g.LineItemURL(li), UserID: u,
+			ID: li.URL + "/results/" + url.PathEscape(u), ScoreOf: li.URL, UserID: u,
 			ResultScore: &v, ResultMaximum: li.ScoreMaximum, Comment: sc.Comment,
 		})
 	}

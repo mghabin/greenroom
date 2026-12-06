@@ -48,6 +48,8 @@ func TestInspectorPages(t *testing.T) {
 		{"/exchanges/ex_nope", http.StatusNotFound, []string{"No exchange ex_nope"}},
 		{"/roster/c2", http.StatusOK, []string{"Roster: Course Two", "Kim Teacher", "membership#Instructor", "institution/person#Faculty"}},
 		{"/roster/nope", http.StatusNotFound, []string{"no context nope"}},
+		{"/gradebook/c2", http.StatusOK, []string{"Gradebook: Course Two", "Quiz", "t1 · out of 10", "Kim Teacher", "Lou Other", ">none<"}},
+		{"/gradebook/c1", http.StatusOK, []string{"Gradebook: Course One", "No line items in this course yet"}},
 		{"/keys", http.StatusOK, []string{"Key ID (kid)", "RS256", "/.well-known/jwks.json"}},
 		{"/scenario", http.StatusOK, []string{"Scenario", "t1", "client-1", "Course One", "Pat Learner"}},
 		{"/fragments/timeline", http.StatusOK, []string{`id="timeline"`, ex.ID}},
@@ -75,7 +77,13 @@ func TestInspectorPages(t *testing.T) {
 	if _, page := get(t, e.platform+"/keys", map[string]string{"HX-Request": "true", "HX-Target": "detail", "HX-History-Restore-Request": "true"}); !strings.Contains(page, "<html") {
 		t.Fatal("history restore did not get the full page")
 	}
-	// /roster goes to the first context.
+	// /gradebook and /roster go to the first context.
+	if resp, _ := get(t, e.platform+"/gradebook", nil); resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/gradebook/c1" {
+		t.Fatalf("/gradebook: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if _, page := get(t, e.platform+"/gradebook", htmxDetail); !strings.Contains(page, "Gradebook: Course One") {
+		t.Fatal("/gradebook fragment does not show the first context")
+	}
 	if resp, _ := get(t, e.platform+"/roster", nil); resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/roster/c1" {
 		t.Fatalf("/roster: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 	}

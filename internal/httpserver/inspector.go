@@ -51,6 +51,7 @@ func (s *Server) shell(section inspector.Section, title string) inspector.Shell 
 		Nav: []inspector.NavItem{
 			{Section: inspector.SectionLaunches, Label: "Launches", Href: "/"},
 			{Section: inspector.SectionRoster, Label: "Roster", Href: "/roster"},
+			{Section: inspector.SectionGradebook, Label: "Gradebook", Href: "/gradebook"},
 			{Section: inspector.SectionKeys, Label: "Keys", Href: "/keys"},
 			{Section: inspector.SectionScenario, Label: "Scenario", Href: "/scenario"},
 		},
