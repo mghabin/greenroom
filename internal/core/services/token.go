@@ -232,7 +232,7 @@ func (s *TokenService) Issue(ctx context.Context, form url.Values) *TokenResult 
 	add(rule("jti", "is present and not used before", claims.Jti, "a new unique value", claims.Jti != "" && !replayed,
 		"Give every assertion a new random jti; Greenroom refuses one it has seen, so a captured assertion cannot be replayed."))
 	if r.Client != nil {
-		add(s.verify(ctx, r.Client, parsed))
+		add(verifyWith(ctx, r.Client.Keys, r.Client.Tool, parsed))
 	}
 
 	granted := s.scopes(r, form.Get("scope"))
@@ -256,11 +256,6 @@ func (s *TokenService) Issue(ctx context.Context, form url.Values) *TokenResult 
 		ExpiresIn: int(math.Round(s.cfg.Lifetime.Seconds())), Scope: strings.Join(granted, " "),
 	}
 	return r
-}
-
-// verify checks the assertion's signature with the tool's key.
-func (s *TokenService) verify(ctx context.Context, c *Client, parsed *jose.JSONWebSignature) events.Check {
-	return verifyWith(ctx, c.Keys, c.Tool, parsed)
 }
 
 // scopes records the scope rules and returns the scopes to grant: those both
