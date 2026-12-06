@@ -329,6 +329,10 @@
               ]
             },
             "description": "Institution roles, or system roles written as system:<name>."
+          },
+          "private": {
+            "type": "boolean",
+            "description": "Keeps the user's name and email from tools, as an LMS privacy setting does: launches and the roster leave them out."
           }
         }
       }

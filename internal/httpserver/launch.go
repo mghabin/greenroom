@@ -461,10 +461,6 @@ func (s *Server) launchClaims(now time.Time, nonce string, pl pendingLaunch) map
 		"iat":         now.Unix(),
 		"exp":         now.Add(5 * time.Minute).Unix(),
 		"nonce":       nonce,
-		"name":        u.Name,
-		"given_name":  u.GivenName,
-		"family_name": u.FamilyName,
-		"email":       u.Email,
 
 		claimPrefix + "message_type":    "LtiResourceLinkRequest",
 		claimPrefix + "version":         "1.3.0",
@@ -484,8 +480,14 @@ func (s *Server) launchClaims(now time.Time, nonce string, pl pendingLaunch) map
 			"document_target": "window", "return_url": s.cfg.Issuer + "/",
 		},
 	}
+	if !u.Private { // a private user's name and email stay with the LMS (NRPS-02)
+		claims["name"], claims["given_name"], claims["family_name"], claims["email"] = u.Name, u.GivenName, u.FamilyName, u.Email
+	}
 	if len(t.Custom) > 0 {
 		claims[claimPrefix+"custom"] = t.Custom
+	}
+	if ep := s.nrpsEndpoint(t, c); ep != nil {
+		claims[nrpsClaim] = ep
 	}
 	if ep := s.agsEndpoint(t, c, pl.link); ep != nil {
 		claims[agsClaim] = ep
