@@ -66,6 +66,7 @@ Launches the tool as a user of the scenario, with Greenroom's headless browser, 
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `actions` | boolean | no | also run the tool's after_launch actions from the scenario once it accepts the launch, to make it call grade passback or the roster |
 | `context` | string | no | the course's ID in the scenario, such as bio-101 |
 | `deployment` | string | no | the deployment ID; default: the tool's first |
 | `link` | string | no | the resource link's ID in the context, or the ID of one a tool added through deep linking |
