@@ -86,7 +86,7 @@ Recent exchanges (launches), newest first, with their ID, title, whether they su
 
 ### run_checks
 
-Runs Greenroom's checks against the tool: valid launches it must accept, and broken or forged ones it must reject. Returns a summary and every check that did not pass, with why it matters and how to fix it.
+Runs Greenroom's checks against the tool: valid launches it must accept, and broken or forged ones it must reject. Returns a summary and every check that did not pass, with why it matters and how to fix it, and what the scenario's baseline says of it.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|

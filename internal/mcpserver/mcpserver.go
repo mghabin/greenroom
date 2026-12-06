@@ -298,11 +298,11 @@ type checksInput struct {
 }
 
 type finding struct {
-	ID        string   `json:"id"`
-	Title     string   `json:"title"`
-	Status    string   `json:"status"`
-	Blocking  bool     `json:"blocking"`
-	Reason    string   `json:"reason"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Status   string `json:"status"`
+	Blocking bool   `json:"blocking"`
+	Reason   string `json:"reason"`
 	// Baseline is what the scenario's baseline says of the result, such as
 	// that it expects the failure until a date (CHK-06).
 	Baseline  string   `json:"baseline,omitempty"`
