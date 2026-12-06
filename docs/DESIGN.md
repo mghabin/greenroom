@@ -178,6 +178,7 @@ The file is parsed with goccy/go-yaml, whose errors point at the exact line and 
 ## 8. Inspector
 
 - HTML is rendered on the server with templ components, which are type-checked and compiled to Go. htmx swaps page fragments for navigation and filters, and one server-sent events stream pushes new exchanges [UI-04].
+- The Tests section runs the checks against a tool in the background, as `greenroom test` does, through the same runner and launcher, one run at a time: a tool keeps state between launches. While a run is in progress the section polls a fragment of itself, so each check's result appears as it finishes and its launches stream into the timeline. Each check keeps its latest result per tool, in memory, so running one check again updates its row and leaves the rest. The home page shows the last run.
 - A few kilobytes of plain JavaScript add keyboard shortcuts and the command palette [UI-05]. There is no client framework and no Node build, and every asset is embedded in the binary with Go's `embed` package [UI-11].
 - Every state-changing action (launch, key rotation, replay) is a POST that only Greenroom's own pages can send: Go's `http.CrossOriginProtection` rejects requests whose `Sec-Fetch-Site` or `Origin` header shows another site, so no anti-forgery token is needed. The `Host` allow list blocks DNS rebinding [SAFE-02].
 
@@ -188,7 +189,8 @@ Stable URLs [UI-06]:
 | `/` | Scenario summary, launch buttons and the last run |
 | `/launches` | Launch history |
 | `/exchanges/{id}` | One exchange in full |
-| `/runs/{id}` | One test run |
+| `/tests` | Every check with its latest result against the tool, and the run in progress |
+| `/tests/{id}` | One check: what it does, why, how to pass it, its latest result |
 | `/gradebook/{context}` | Line items and scores |
 | `/roster/{context}` | Members and roles |
 | `/keys` | Platform keys and rotation |

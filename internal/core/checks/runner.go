@@ -13,6 +13,9 @@ import (
 // DefaultLaunchTimeout bounds one launch, end to end.
 const DefaultLaunchTimeout = 30 * time.Second
 
+// SkippedByChoice is the reason of a check the selection skipped, as with --skip.
+const SkippedByChoice = "Skipped with --skip."
+
 // Observer follows a run as it happens, for live output (CLI-05). Every
 // check in the plan gets CheckStarted, then CheckDone. Calls come from the
 // goroutine that called Run, in order.
@@ -89,7 +92,7 @@ func (r *Runner) Run(ctx context.Context, plan *Plan) *Report {
 	}
 	for _, c := range plan.Skipped {
 		r.started(c)
-		res := Result{Check: c, ID: c.ID, Status: Skipped, Reason: "Skipped with --skip."}
+		res := Result{Check: c, ID: c.ID, Status: Skipped, Reason: SkippedByChoice}
 		rep.Results = append(rep.Results, res)
 		r.done(res)
 	}

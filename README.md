@@ -177,7 +177,7 @@ Greenroom 0.1.0 · scenario greenroom.yaml · tool my-tool (http://localhost:300
 18 checks · 17 passed · 1 failed · 0 inconclusive · 1.4 s
 ```
 
-Each check shows as it finishes; then each one that did not pass is explained. A security check counts only if the valid launch, CORE-01, passed in the same run, so a tool that rejects everything cannot pass the security suite. Every check is described in the [check reference](docs/reference/checks.md), generated from the catalogue the runner uses.
+The inspector's **Tests** section runs the same checks, every check, a suite or one at a time, and keeps each check's latest result with links to its launches. On the command line, each check shows as it finishes; then each one that did not pass is explained, and checks skipped for a reason, such as a scenario without actions, are listed under that reason, once. A security check counts only if the valid launch, CORE-01, passed in the same run, so a tool that rejects everything cannot pass the security suite. Every check is described in the [check reference](docs/reference/checks.md), generated from the catalogue the runner uses.
 
 `greenroom doctor` makes one valid launch and says what stands in the way, and what to fix first: a login URL that does not answer, an untrusted certificate, an authentication request with an unregistered redirect URI, a tool that rejects a valid launch (and the cookie that stayed behind), a clock that disagrees with Greenroom's, or a key set that cannot be read.
 
