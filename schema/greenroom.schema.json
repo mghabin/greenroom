@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/mghabin/greenroom/schema/greenroom.schema.json",
   "title": "Greenroom scenario",
-  "description": "The LMS Greenroom pretends to be: platform, tools, contexts, users and memberships. Synthetic data only.",
+  "description": "The LMS Greenroom pretends to be: platform, tools, contexts, users and memberships, and the options of the commands that run it. Synthetic data only.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -474,6 +474,35 @@
             "minItems": 1
           }
         }
+      }
+    },
+    "options": {
+      "type": "object",
+      "description": "Options for the commands that load this scenario, by flag name, such as token-lifetime: 30s or suite: [core, security]. A flag or a GREENROOM_* environment variable beats them. Each names a flag of greenroom up, test, doctor or mcp; scenario, help and version come only from the command line.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          }
+        ]
       }
     }
   }

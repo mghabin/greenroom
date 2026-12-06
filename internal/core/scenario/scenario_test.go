@@ -404,3 +404,21 @@ func TestActionProblems(t *testing.T) {
 		t.Errorf("%d problems, want 9: %v", len(got), got)
 	}
 }
+
+// A scenario may set the options of the commands that load it (CFG-06):
+// strings, numbers, booleans and lists of them, by flag name.
+func TestOptions(t *testing.T) {
+	s, err := Parse("s.yaml", []byte(minimal+"options:\n  token-lifetime: 30s\n  seed: 42\n  suite: [core, security]\n  verbose: true\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Options) != 4 || s.Options["token-lifetime"] != "30s" || s.Options["verbose"] != true {
+		t.Fatalf("options: %#v", s.Options)
+	}
+	if p := problems(t, minimal+"options:\n  token-lifetime: { nested: 1 }\n"); len(p) != 1 || !strings.Contains(p[0].Path, "options") {
+		t.Errorf("an option that is a mapping: %+v", p)
+	}
+	if p := problems(t, minimal+"options:\n  Token Lifetime: 30s\n"); len(p) != 1 || !strings.Contains(p[0].Path, "options") {
+		t.Errorf("an option no flag could be named: %+v", p)
+	}
+}

@@ -14,6 +14,15 @@ What the first release, 0.1.0, will hold.
 - Launch as anyone in any course, in a browser tab or with Greenroom's own headless browser, which reports whether the tool accepted the launch.
 - Deep linking: requests with their own return URLs, and responses verified rule by rule, whose content items join the course.
 
+### Install
+
+- Binaries for Linux, macOS and Windows on amd64 and arm64, with checksums signed with cosign, an SBOM per archive and build provenance.
+- A container image, `ghcr.io/mghabin/greenroom`, that runs `greenroom up` by default: `docker run --rm -p 127.0.0.1:7357:7357 ghcr.io/mghabin/greenroom`.
+
+### Configuration
+
+- Every flag can also come from a `GREENROOM_*` environment variable, such as `GREENROOM_ADDR` for `--addr`, or from the scenario's `options`. A flag beats a variable, which beats the scenario.
+
 ### Checks
 
 - `greenroom test` runs the check catalogue against a tool:

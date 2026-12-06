@@ -225,7 +225,7 @@ jobs:
             echo "::error title=GoReleaser::${problems}"
           fi
           exit "$status"
-      - name: The image runs, within its budget (PERF-09)
+      - name: The image serves, within its budget (PERF-09)
         run: |
           image=$(docker image ls ghcr.io/mghabin/greenroom --format '{{.Repository}}:{{.Tag}}' | grep -- '-amd64$' | head -1)
           if [ -z "$image" ]; then
@@ -234,6 +234,15 @@ jobs:
             exit 1
           fi
           docker run --rm "$image" version
+          # With no arguments the image serves greenroom up on a published port.
+          docker run -d --name greenroom -p 127.0.0.1:7357:7357 "$image"
+          for _ in $(seq 50); do curl -fsS -o /dev/null http://127.0.0.1:7357/healthz && break; sleep 0.2; done
+          if ! curl -fsS -o /dev/null http://localhost:7357/healthz; then
+            docker logs greenroom
+            echo "::error title=Release snapshot::The image does not serve greenroom up on its published port."
+            exit 1
+          fi
+          docker rm -f greenroom
           bytes=$(docker save "$image" | gzip -c | wc -c)
           mb=$(awk -v b="$bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
           archives=$(ls dist/*.tar.gz dist/*.zip | wc -l)
