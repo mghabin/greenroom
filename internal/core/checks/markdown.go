@@ -55,11 +55,7 @@ func writeCheck(b *strings.Builder, c *Check) {
 	fmt.Fprintf(b, "- **How to fix it:** %s\n", c.Fix)
 	b.WriteString("- **Launches:**\n")
 	for i, a := range c.Attempts {
-		change := "a valid launch"
-		if d := a.Mutation.Describe(); d != "" {
-			change = d
-		}
-		fmt.Fprintf(b, "  %d. As %s: %s.\n", i+1, a.As, change)
+		fmt.Fprintf(b, "  %d. As %s: %s.\n", i+1, a.As, a.Describe())
 	}
 	if len(c.Basis) > 0 {
 		var links []string

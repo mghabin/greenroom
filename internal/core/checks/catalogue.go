@@ -17,6 +17,7 @@ import (
 var (
 	basisCore = Basis{"Core", "LTI Core 1.3", "https://www.imsglobal.org/spec/lti/v1p3/"}
 	basisSF   = Basis{"SF", "1EdTech Security Framework 1.0", "https://www.imsglobal.org/spec/security/v1p0/"}
+	basisDL   = Basis{"DL", "LTI Deep Linking 2.0", "https://www.imsglobal.org/spec/lti-dl/v2p0/"}
 	basisIG   = Basis{"IG", "LTI Advantage Implementation Guide", "https://www.imsglobal.org/spec/lti/v1p3/impl/"}
 	basisOIDC = Basis{"OIDC", "OpenID Connect Core 1.0", "https://openid.net/specs/openid-connect-core-1_0.html"}
 	basisJWT  = Basis{"RFC 8725", "JSON Web Token Best Current Practices", "https://www.rfc-editor.org/rfc/rfc8725"}
@@ -44,6 +45,12 @@ const (
 )
 
 func valid(as Role) Attempt { return Attempt{As: as} }
+
+// deepLinking is a deep linking request as an instructor, with what the tool
+// sends back judged.
+func deepLinking(j Judge) Attempt {
+	return Attempt{As: Instructor, Message: lti.MessageDeepLinkingRequest, Judge: j}
+}
 
 func changed(stage mutate.Stage, change string, edit func(*mutate.Token, mutate.Env)) Attempt {
 	return Attempt{As: Instructor, Mutation: &mutate.Mutation{Stage: stage, Change: change, Edit: edit}}
@@ -125,6 +132,22 @@ var catalogue = []*Check{
 				t.Claims[vendorListClaim] = []string{"beta-gradebook", "dark-mode"}
 			}),
 		},
+	},
+	{
+		ID: "CORE-05", Title: "answers a deep-linking request with a valid signed response", Suite: Core, Severity: Error,
+		Basis:  []Basis{basisDL},
+		What:   "Sends the tool a deep linking request as an instructor, then checks the response it posts to the request's return URL: its signature, iss, aud, nonce, deployment, message type, version, the data sent back unchanged, and every content item.",
+		Why:    "Deep linking is how teachers add a tool's content to a course. A response the platform cannot verify, or with content it does not accept, adds nothing, and the teacher sees an error after picking.",
+		Fix:    "Sign the response with your key, set iss to your client ID and aud to the platform's issuer, send back data from deep_linking_settings unchanged, and send only the content item types it accepts. The exchange lists each rule the response failed. The check is skipped when the tool has no deep_linking_url, or answers with a page such as a content picker instead of a response, as Greenroom's browser does not pick content.",
+		Expect: launch.Accepted, Attempts: []Attempt{deepLinking(JudgeResponse)},
+	},
+	{
+		ID: "CORE-06", Title: "publishes a JWKS with the key it signs its messages with", Suite: Core, Severity: Error,
+		Basis:  []Basis{basisSF},
+		What:   "Sends the tool a deep linking request, then checks that its response is signed with RS256 by a key from the key set at the tool's jwks_url.",
+		Why:    "Platforms verify what a tool signs, its deep linking responses and its token requests, with the keys it publishes. A key missing from the set, or an old one left after a rotation, fails every one of them.",
+		Fix:    "Publish your current public key at your key set URL, with the kid you put in the JWT header, and keep the previous key there while you rotate. The check is skipped when the scenario gives the tool's key as public_key instead of jwks_url.",
+		Expect: launch.Accepted, Attempts: []Attempt{deepLinking(JudgeKeySet)},
 	},
 
 	// Security suite: the tool must reject.

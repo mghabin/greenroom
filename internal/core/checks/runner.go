@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/mghabin/greenroom/internal/core/launch"
@@ -148,19 +149,23 @@ func (r *Runner) run(ctx context.Context, c *Check) Result {
 		}
 		res.Attempts = append(res.Attempts, ar)
 		i := len(res.Attempts) - 1
-		switch o.Verdict {
-		case c.Expect:
-		case launch.Inconclusive:
+		switch {
+		case o.Verdict == c.Expect && len(o.Problems) == 0:
+		case o.Verdict == launch.Inconclusive:
 			if unclear < 0 {
 				unclear = i
 			}
-		default:
+		default: // the opposite verdict, or what the tool sent back broke a rule
 			if failed < 0 {
 				failed = i
 			}
 		}
 	}
 	switch {
+	case failed >= 0 && len(res.Attempts[failed].Problems) > 0:
+		a := res.Attempts[failed]
+		res.Status, res.Got = Failed, a.Verdict
+		res.Reason = fmt.Sprintf("The tool answered%s, but what it sent back failed: %s.", when(a), strings.Join(a.Problems, "; "))
 	case failed >= 0:
 		a := res.Attempts[failed]
 		res.Status, res.Got = Failed, a.Verdict
