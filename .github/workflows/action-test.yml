@@ -2,8 +2,8 @@ name: action-test
 
 # Tests action.yml as a workflow uses it: against two copies of
 # samples/broken-tool that an earlier step started. With its flaws off the
-# tool must pass; with them on it must fail exactly its four checks. Called by
-# ci.yml on Linux for every push, and by cross-platform.yml on macOS and Windows.
+# tool must pass; with them on it must fail exactly its four checks. ci.yml
+# calls it on Linux, macOS and Windows for every push.
 on:
   workflow_call:
     inputs:
