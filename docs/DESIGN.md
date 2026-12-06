@@ -163,6 +163,8 @@ memberships:
   - { context: bio-101, user: noor, roles: [Learner] }
 ```
 
+Actions [CFG-08] are the user's clicks after a launch: requests Greenroom's headless browser sends to the tool, with the launch's cookies, so the tool calls the platform's services as it would for a person. They run only when a headless launch asks for them (`"actions": true`) and the tool accepted it, in order, and stop at the first that does not get its expected status (any 2xx by default). Each is a `fetch` from the tool's own page, never a navigation, to a path on the origin of the tool's `target_link_uri`, so actions cannot reach anywhere else (SAFE-03); Greenroom sets `Cookie`, `Host`, `Content-Type` and `Content-Length` itself. Each action is a step of the launch's exchange with its request and the first 2 KB of the response.
+
 The file is parsed with goccy/go-yaml, whose errors point at the exact line and column, then validated against the JSON Schema [CFG-01]. Short role names and scope aliases expand to full URIs in every message [LCH-06]. The schema also gives completion in any editor that reads the `yaml-language-server` comment.
 
 ## 7. State and data
