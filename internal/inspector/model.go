@@ -35,6 +35,8 @@ type NavItem struct {
 	Section Section
 	Label   string
 	Href    string
+	// Key is the letter that, after g, switches to the section (UI-05).
+	Key string
 }
 
 // Shell is what every full page shares: the top bar, the sections and the
@@ -49,6 +51,18 @@ type Shell struct {
 	Section Section
 	// Timeline lists exchanges, newest first.
 	Timeline []events.Exchange
+	// Palette is where the command palette can go besides the sections, the
+	// exchanges in the timeline and its own actions. Only full pages carry
+	// it (UI-05).
+	Palette []PaletteItem
+}
+
+// PaletteItem is a place the command palette can go.
+type PaletteItem struct {
+	Label string `json:"label"`
+	// Group says what kind of place it is, as in "Course" or "Check".
+	Group string `json:"group"`
+	Href  string `json:"href"`
 }
 
 // Home is the Launches section: launch buttons, registration values and the

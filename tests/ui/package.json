@@ -1,0 +1,13 @@
+{
+  "name": "greenroom-ui-tests",
+  "private": true,
+  "description": "The inspector in a real browser: the keyboard (UI-05) and automated WCAG 2.2 AA checks (A11Y-01).",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2"
+  }
+}

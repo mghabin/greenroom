@@ -18,10 +18,6 @@ import (
 	"github.com/mghabin/greenroom/internal/inspector"
 )
 
-// timelineLength is how many exchanges the timeline shows (PERF-05 keeps
-// the page small; the API returns them all).
-const timelineLength = 100
-
 // page answers an inspector GET. A plain request gets the full page; an htmx
 // navigation into the detail pane gets only the new content (ADR-002).
 func (s *Server) page(w http.ResponseWriter, r *http.Request, status int, section inspector.Section, title string, content templ.Component) {
@@ -31,6 +27,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, status int, sectio
 		s.render(w, r, status, inspector.Fragment(sh, content))
 		return
 	}
+	sh.Palette = s.palette()
 	s.render(w, r, status, inspector.Page(sh, content))
 }
 
@@ -43,21 +40,17 @@ func isFragment(r *http.Request) bool {
 }
 
 func (s *Server) shell(section inspector.Section, title string) inspector.Shell {
-	list := s.log.List()
-	if len(list) > timelineLength {
-		list = list[:timelineLength]
-	}
 	return inspector.Shell{
 		Title: title, Version: s.cfg.Version, Platform: s.sc.Platform.Name,
-		Section: section, Timeline: list,
+		Section: section, Timeline: s.timeline(timelineFilter{}),
 		Nav: []inspector.NavItem{
-			{Section: inspector.SectionLaunches, Label: "Launches", Href: "/"},
-			{Section: inspector.SectionServices, Label: "Services", Href: "/services"},
-			{Section: inspector.SectionTests, Label: "Tests", Href: "/tests"},
-			{Section: inspector.SectionGradebook, Label: "Gradebook", Href: "/gradebook"},
-			{Section: inspector.SectionRoster, Label: "Roster", Href: "/roster"},
-			{Section: inspector.SectionKeys, Label: "Keys", Href: "/keys"},
-			{Section: inspector.SectionScenario, Label: "Scenario", Href: "/scenario"},
+			{Section: inspector.SectionLaunches, Label: "Launches", Href: "/", Key: "l"},
+			{Section: inspector.SectionServices, Label: "Services", Href: "/services", Key: "s"},
+			{Section: inspector.SectionTests, Label: "Tests", Href: "/tests", Key: "t"},
+			{Section: inspector.SectionGradebook, Label: "Gradebook", Href: "/gradebook", Key: "g"},
+			{Section: inspector.SectionRoster, Label: "Roster", Href: "/roster", Key: "r"},
+			{Section: inspector.SectionKeys, Label: "Keys", Href: "/keys", Key: "k"},
+			{Section: inspector.SectionScenario, Label: "Scenario", Href: "/scenario", Key: "c"},
 		},
 	}
 }
@@ -115,7 +108,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 			LaunchURL: reg.ToolLaunchURL, RedirectURIs: reg.RedirectURIs,
 		})
 	}
-	if list := s.log.List(); len(list) > 0 {
+	if list := s.log.Latest(1, nil); len(list) > 0 {
 		h.Last = &list[0]
 	}
 	h.LastRun = s.lastRun()
@@ -236,15 +229,6 @@ func (s *Server) handleScenario(w http.ResponseWriter, r *http.Request) {
 	s.page(w, r, http.StatusOK, inspector.SectionScenario, "Scenario", inspector.ScenarioPage(inspector.ScenarioView{
 		Source: s.cfg.ScenarioSource, Issuer: s.cfg.Issuer, Scenario: s.sc,
 	}))
-}
-
-// handleTimeline is GET /fragments/timeline, which the timeline refetches on every change.
-func (s *Server) handleTimeline(w http.ResponseWriter, r *http.Request) {
-	list := s.log.List()
-	if len(list) > timelineLength {
-		list = list[:timelineLength]
-	}
-	s.render(w, r, http.StatusOK, inspector.Timeline(list))
 }
 
 // handleRunFromInspector is POST /launches/run: a headless launch started from

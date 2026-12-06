@@ -33,7 +33,7 @@ func TestServicesView(t *testing.T) {
 		"<code>client-1</code>", "the key set at http://localhost:9/jwks", "1 hour (expires_in 3600)",
 		"ags.score in the scenario", "Post scores to a line item.",
 		"http://localhost:7357/ags/bio/lineitems", "Not sent: needs the contextmembership.readonly scope.",
-		`hx-get="/fragments/services?tool=t1"`, `hx-trigger="gr:exchange from:body throttle:250ms"`,
+		`hx-get="/fragments/services?tool=t1"`, `hx-trigger="gr:exchange from:body" hx-sync="this:replace" hx-swap="outerHTML" hx-disinherit="*"`,
 		"10:30:00.000", "score, lineitem", "<td>2</td>", `href="/exchanges/ex_1"`,
 		`<span class="muted">expired</span>`, "No longer in the log", "And 3 older.",
 		`href="/exchanges/ex_2"`, "POST score to Quiz (t1)", "✓ Passed", `href="/tests?tool=t1#suite-services"`,

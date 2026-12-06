@@ -90,3 +90,47 @@ func TestSubscribeAndSince(t *testing.T) {
 		t.Fatal("subscribing to a closed log must return a closed channel")
 	}
 }
+
+func TestLatestAndScan(t *testing.T) {
+	l := NewLog(10)
+	now := time.Unix(0, 0)
+	for i := 0; i < 5; i++ {
+		id := fmt.Sprint("ex", i)
+		l.Start(Exchange{ID: id, Kind: "launch", Started: now})
+		l.Add(id, Step{Name: "s", OK: i%2 == 0})
+	}
+	ids := func(list []Exchange) string {
+		var out []string
+		for _, e := range list {
+			out = append(out, e.ID)
+		}
+		return fmt.Sprint(out)
+	}
+	if got := ids(l.Latest(2, nil)); got != "[ex4 ex3]" {
+		t.Errorf("the newest two: %s", got)
+	}
+	failed := func(e *Exchange) bool { return !e.OK() }
+	if got := ids(l.Latest(-1, failed)); got != "[ex3 ex1]" {
+		t.Errorf("every failure: %s", got)
+	}
+	if got := ids(l.Latest(1, failed)); got != "[ex3]" {
+		t.Errorf("the newest failure: %s", got)
+	}
+	if got := l.Latest(0, nil); len(got) != 0 {
+		t.Errorf("none: %+v", got)
+	}
+	list := l.Latest(1, nil)
+	list[0].Steps[0].Name = "changed"
+	if e, _ := l.Get("ex4"); e.Steps[0].Name != "s" {
+		t.Error("Latest returned shared step storage")
+	}
+
+	var seen []string
+	l.Scan(func(e *Exchange) bool {
+		seen = append(seen, e.ID)
+		return len(seen) < 3
+	})
+	if fmt.Sprint(seen) != "[ex4 ex3 ex2]" {
+		t.Errorf("Scan visits newest first and stops when told: %v", seen)
+	}
+}

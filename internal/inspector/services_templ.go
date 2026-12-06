@@ -377,7 +377,7 @@ func ServicesActivity(v Services) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "\" hx-trigger=\"gr:exchange from:body throttle:250ms\" hx-swap=\"outerHTML\"><h2>Tokens</h2>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "\" hx-trigger=\"gr:exchange from:body\" hx-sync=\"this:replace\" hx-swap=\"outerHTML\" hx-disinherit=\"*\"><h2>Tokens</h2>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

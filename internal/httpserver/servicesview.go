@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/scenario"
 	"github.com/mghabin/greenroom/internal/core/services"
 	"github.com/mghabin/greenroom/internal/inspector"
@@ -66,21 +67,21 @@ func (s *Server) servicesView(t *scenario.Tool) inspector.Services {
 		})
 	}
 
-	// The calls made with each token, while the log holds them.
+	// The latest calls, and the calls made with each token while the log
+	// holds them; the count copies nothing.
+	isCall := func(ex *events.Exchange) bool { return isServiceCall(*ex, t.Name) }
+	v.Calls = s.log.Latest(servicesListLength, isCall)
 	used := map[string]int{}
-	for _, ex := range s.log.List() {
-		if !isServiceCall(ex, t.Name) {
-			continue
-		}
-		if len(v.Calls) < servicesListLength {
-			v.Calls = append(v.Calls, ex)
-		}
-		if step, ok := firstStep(ex, stepServiceCall); ok {
-			if id, _ := step.Data[dataTokenRequest].(string); id != "" {
-				used[id]++
+	s.log.Scan(func(ex *events.Exchange) bool {
+		if isCall(ex) {
+			if step, ok := firstStep(*ex, stepServiceCall); ok {
+				if id, _ := step.Data[dataTokenRequest].(string); id != "" {
+					used[id]++
+				}
 			}
 		}
-	}
+		return true
+	})
 	now := s.cfg.Now()
 	grants := s.tokens.Grants(t.Name)
 	if len(grants) > servicesListLength {

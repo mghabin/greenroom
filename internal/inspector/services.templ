@@ -92,7 +92,7 @@ templ ServicesView(v Services) {
 // refetches itself when the event stream reports a change, as the timeline
 // does, so a tool's token requests and calls appear as they happen.
 templ ServicesActivity(v Services) {
-	<div id="services-activity" hx-get={ servicesActivityURL(v.Tool) } hx-trigger="gr:exchange from:body throttle:250ms" hx-swap="outerHTML">
+	<div id="services-activity" hx-get={ servicesActivityURL(v.Tool) } hx-trigger="gr:exchange from:body" hx-sync="this:replace" hx-swap="outerHTML" hx-disinherit="*">
 		<h2>Tokens</h2>
 		if len(v.Tokens) == 0 {
 			<p class="muted">Greenroom has issued { v.Tool } no tokens yet.</p>
