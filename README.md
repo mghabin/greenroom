@@ -2,7 +2,7 @@
 
 **A mock LMS for testing LTI® 1.3 tools.** Run it on your machine, point your tool at it, and launch. Greenroom shows every step of the exchange and tells you exactly which rule failed and how to fix it.
 
-> **Status: pre-alpha.** Scenarios, resource link launches and headless launches with a verdict work end to end. Check suites, services (AGS, NRPS, deep linking), the MCP server and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
+> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end. Services (AGS, NRPS, deep linking), the MCP server and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
 
 ## Why
 
@@ -10,7 +10,7 @@ Testing an LTI tool today means a hosted test site, a tunnel, and a real LMS you
 
 - **Fast feedback.** One command, no accounts, no tunnel, nothing to deploy.
 - **Clear failures.** When your tool sends a bad authentication request, Greenroom names the parameter, what it got, what it expected and how to fix it.
-- **Security checks in CI** *(coming in v0.1)*. Replayed nonces, `alg: none`, wrong audiences, unknown deployments: the attacks your tool must reject, as a test suite with permanent IDs.
+- **Security checks in CI.** Replayed nonces, `alg: none`, wrong audiences, unknown deployments: the attacks your tool must reject, as a test suite with permanent IDs.
 - **Built for coding agents** *(coming in v0.1)*. An MCP server lets an AI coding agent launch your tool, read the exchange and run the checks, using synthetic data only.
 
 ## Quick start
@@ -99,11 +99,46 @@ tools:
 
 With an accepted marker set, a 200 page without it is inconclusive, so an error page served with status 200 never passes. The headless browser only sends requests to Greenroom and the URLs of the tools in your scenario, never to link-local or cloud metadata addresses, and gives up on a request after 10 seconds.
 
+## Run the checks
+
+`greenroom test` runs Greenroom's checks against your tool: valid launches it must accept, and broken or forged ones it must reject, such as a token signed by an unknown key, `alg: none`, the wrong audience or a replayed nonce. Each check changes one thing in an otherwise valid launch, so a failure points at one rule.
+
+```sh
+greenroom test --scenario greenroom.yaml                    # every check
+greenroom test --scenario greenroom.yaml --suite security   # one suite
+greenroom test --scenario greenroom.yaml --check sec10      # one check, typed loosely
+greenroom explain SEC-10                                    # what a check does, and how to pass it
+```
+
+```text
+Greenroom 0.1.0 · scenario greenroom.yaml · tool my-tool (http://localhost:3000/login)
+
+  ✓ CORE-01  accepts an instructor resource-link launch (control)      38 ms
+  ✓ SEC-01   rejects a token signed by an unknown key                  21 ms
+  …
+  ✗ SEC-10   rejects a replayed nonce                                  17 ms
+  …
+
+  ✗ SEC-10   rejects a replayed nonce
+             expected  rejected
+             got       accepted: HTTP 200 from http://localhost:3000/launch
+             when      the accepted launch's ID token sent in answer to a new login
+             why       Anyone who captures one launch can replay it as that user.
+             fix       Check that the token's nonce is the one you issued for this login, …
+             more      greenroom explain SEC-10
+
+18 checks · 17 passed · 1 failed · 0 inconclusive · 1.4 s
+```
+
+Each check shows as it finishes; then each one that did not pass is explained. A security check counts only if the valid launch, CORE-01, passed in the same run, so a tool that rejects everything cannot pass the security suite.
+
+In CI, `--junit FILE` writes JUnit XML and `--json` prints the whole run as JSON. In GitHub Actions, each check that did not pass becomes an annotation and the run gets a job summary (`--github=false` turns that off). `--strict` makes warnings fail the run.
+
 ## Command line
 
-`greenroom --help` lists the commands, and each command's `--help` starts with examples. A mistyped command or flag gets a suggestion. `--json` makes a command print JSON for scripts; `greenroom up --json` prints one line, with the URL and each tool's registration values, once it serves.
+`greenroom --help` lists the commands, and each command's `--help` starts with examples. A mistyped command, flag or check ID gets a suggestion. `--json` makes a command print JSON for scripts; `greenroom up --json` prints one line, with the URL and each tool's registration values, once it serves. Colour appears only on a terminal, and never with `NO_COLOR` set or `--no-color`.
 
-Exit codes: `0` success, `2` a usage or scenario error, `3` an environment problem, such as a port already in use.
+Exit codes: `0` success, `1` a check failed, `2` a usage or scenario error, `3` an environment problem, such as a tool that cannot be reached or a port already in use, and `130` interrupted.
 
 ## Reproducible runs
 
