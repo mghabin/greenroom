@@ -15,9 +15,9 @@ import (
 )
 
 var (
-	keyOnce          sync.Once
-	platform, other  *keys.Key
-	errKey           error
+	keyOnce         sync.Once
+	platform, other *keys.Key
+	errKey          error
 )
 
 func testKeys(t *testing.T) Keys {

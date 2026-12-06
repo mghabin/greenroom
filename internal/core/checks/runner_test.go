@@ -132,12 +132,12 @@ func TestRunnerPositiveControl(t *testing.T) {
 
 func TestRunnerVerdicts(t *testing.T) {
 	tool := strictTool()
-	tool.verdicts["SEC-05"] = launch.Accepted                                         // a vulnerable tool
-	tool.verdicts["SEC-06"] = launch.Inconclusive                                     // unclear page
-	tool.verdicts["SEC-11|ID token posted with no login first"] = launch.Accepted     // one of two attempts fails
-	tool.verdicts["SEC-13|version set to 1.1.0"] = launch.Inconclusive                // a warning, unclear
-	tool.verdicts["SEC-16"] = launch.Accepted                                         // a warning, failed
-	tool.verdicts["CORE-02"] = launch.Inconclusive                                    // positive, unclear
+	tool.verdicts["SEC-05"] = launch.Accepted                                     // a vulnerable tool
+	tool.verdicts["SEC-06"] = launch.Inconclusive                                 // unclear page
+	tool.verdicts["SEC-11|ID token posted with no login first"] = launch.Accepted // one of two attempts fails
+	tool.verdicts["SEC-13|version set to 1.1.0"] = launch.Inconclusive            // a warning, unclear
+	tool.verdicts["SEC-16"] = launch.Accepted                                     // a warning, failed
+	tool.verdicts["CORE-02"] = launch.Inconclusive                                // positive, unclear
 	rep, _ := run(t, tool, Selection{}, false)
 	st := statuses(rep)
 	want := map[string]Status{
