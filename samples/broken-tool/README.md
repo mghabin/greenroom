@@ -1,12 +1,13 @@
 # broken-tool
 
-A deliberately vulnerable LTI 1.3 tool, for seeing Greenroom's security checks fail the way they would against a real bug. It is Greenroom's own strict test tool (`internal/testtool`) with four common bugs switched on: it accepts an unsigned token (SEC-02), does not check the audience (SEC-06) or the nonce (SEC-10), and accepts an unknown deployment (SEC-12).
+A deliberately vulnerable LTI 1.3 tool, for seeing Greenroom's security checks fail the way they would against a real bug. It is Greenroom's own strict test tool (`internal/testtool`) with four common bugs switched on: it accepts an unsigned token (SEC-02), does not check the audience (SEC-06) or the nonce (SEC-10), and accepts an unknown deployment (SEC-12). It answers deep linking requests at once, with a graded resource link and a link, signed by a key it makes when it starts and publishes at `/jwks`, so CORE-05 and CORE-06 pass.
 
 **It accepts forged launches by design. Run it on your machine or in CI, never where anyone else can reach it.**
 
 ```sh
 GREENROOM_ISSUER=http://localhost:7357 TOOL_URL=http://localhost:3000 go run ./samples/broken-tool
-greenroom init --name broken-tool --login-url http://localhost:3000/login --launch-url http://localhost:3000/launch
+greenroom init --name broken-tool --login-url http://localhost:3000/login --launch-url http://localhost:3000/launch \
+  --deep-linking-url http://localhost:3000/deep-link --jwks-url http://localhost:3000/jwks
 greenroom test --scenario greenroom.yaml --suite security
 ```
 

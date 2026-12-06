@@ -8,6 +8,8 @@ tools:
   - name: broken-tool
     login_url: http://tool.e2e.test:3000/login
     target_link_uri: http://tool.e2e.test:3000/launch
+    deep_linking_url: http://tool.e2e.test:3000/deep-link
+    jwks_url: http://tool.e2e.test:3000/jwks
     deployments: [dep-1]
 
 contexts:

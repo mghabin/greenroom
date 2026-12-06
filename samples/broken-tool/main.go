@@ -1,7 +1,8 @@
 // Command broken-tool is a deliberately vulnerable LTI 1.3 tool, for seeing
 // Greenroom's security checks fail the way they would against a real bug.
 // It is Greenroom's own strict test tool with flaws switched on; each flaw
-// makes exactly one check fail.
+// makes exactly one check fail. It answers deep linking requests at once,
+// signed with a key it makes when it starts and publishes at /jwks.
 //
 // It accepts forged launches by design. Run it on your machine or in CI,
 // never where anyone else can reach it.
@@ -17,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/testtool"
 )
 
@@ -45,6 +47,10 @@ func run() error {
 			}
 		}
 	}
+	key, err := keys.Generate()
+	if err != nil {
+		return fmt.Errorf("cannot make the tool's signing key: %w", err)
+	}
 	tool := testtool.New(testtool.Config{
 		Issuer:       issuer,
 		ClientID:     env("CLIENT_ID", "broken-tool"),
@@ -53,6 +59,7 @@ func run() error {
 		JWKSURL:      issuer + "/.well-known/jwks.json",
 		LaunchURL:    toolURL + "/launch",
 		Flaws:        flaws,
+		Key:          key,
 	})
 	addr := env("ADDR", ":3000")
 	ln, err := net.Listen("tcp", addr)
