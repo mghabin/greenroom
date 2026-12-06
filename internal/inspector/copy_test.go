@@ -36,7 +36,7 @@ func TestCurlCommand(t *testing.T) {
 			"curl -X PUT 'http://localhost:7357/ags/c1/lineitems/1?x=1' \\\n  -H 'Authorization: Bearer abcdefghijkl…stuvwxyz' \\\n  -H 'Content-Type: application/json' \\\n  --data-raw '{}'",
 		},
 		"empty POST": {events.Message{Method: "POST", URL: "http://localhost:3000/x"}, "curl -X POST 'http://localhost:3000/x'"},
-		"a response": {events.Message{Status: 200, Body: "ok"}, ""},
+		"a response":  {events.Message{Status: 200, Body: "ok"}, ""},
 	} {
 		if got := curlCommand(c.m, tok); got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", name, got, c.want)
@@ -82,7 +82,7 @@ func TestReport(t *testing.T) {
 		},
 	}))
 	for _, want := range []string{
-		"<!doctype html>", `content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;`, "<style>/* Greenroom inspector", "<h1>Checks against my-tool</h1>",
+		"<!doctype html>", `content="default-src 'none'; style-src 'unsafe-inline'`, "<style>/* Greenroom inspector", "<h1>Checks against my-tool</h1>",
 		"2026-12-06 09:30:00 UTC", "✗ Did not pass", `<a href="#SEC-10">`, `<section class="card" id="SEC-10"`, "Store each nonce.",
 		"Pat in BIO 101 (my-tool)", "Authentication request", "~ Failed, expected", "Expected to fail until 2027-03-31: later.",
 	} {

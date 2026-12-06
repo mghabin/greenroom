@@ -54,14 +54,16 @@ func curlCommand(m events.Message, token *events.Token) string {
 	}
 	hasData := len(form) > 0 || m.Body != ""
 
-	parts := []string{"curl"}
+	// The first line is curl and the URL, as browsers copy it; each header
+	// and field gets a line of its own.
+	head := "curl"
 	switch {
 	case m.Method == http.MethodGet && !hasData, m.Method == http.MethodPost && hasData:
 		// curl's default for the request
 	default:
-		parts = append(parts, "-X "+m.Method)
+		head += " -X " + m.Method
 	}
-	parts = append(parts, shellQuote(target))
+	parts := []string{head + " " + shellQuote(target)}
 	for _, k := range sortedKeys(m.Header) {
 		if curlHeadersLeftOut[http.CanonicalHeaderKey(k)] {
 			continue
@@ -80,7 +82,7 @@ func curlCommand(m events.Message, token *events.Token) string {
 }
 
 // shellQuote quotes s for a POSIX shell: in single quotes, each single quote
-// written as '\”.
+// written as '\''.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
