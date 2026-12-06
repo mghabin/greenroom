@@ -10,6 +10,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -105,7 +106,7 @@ func (f *platformFlags) override(sc *scenario.Scenario, t *scenario.Tool) error 
 		t.LoginURL = f.login
 	}
 	if f.launch != "" {
-		if len(t.RedirectURIs) == 1 && t.RedirectURIs[0] == t.TargetLinkURI {
+		if slices.Equal(t.RedirectURIs, t.DefaultRedirectURIs()) {
 			t.RedirectURIs = nil // re-derived from the new launch URL
 		}
 		t.TargetLinkURI = f.launch

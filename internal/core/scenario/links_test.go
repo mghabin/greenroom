@@ -20,3 +20,19 @@ func TestGradedLinks(t *testing.T) {
 		t.Errorf("a negative maximum: %+v", p)
 	}
 }
+
+func TestDefaultRedirectURIs(t *testing.T) {
+	yml := strings.Replace(minimal, "    target_link_uri: http://localhost:3000/launch\n",
+		"    target_link_uri: http://localhost:3000/launch\n    deep_linking_url: http://localhost:3000/deep-link\n", 1)
+	s, err := Parse("s.yaml", []byte(yml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Tools[0].RedirectURIs; len(got) != 2 || got[0] != "http://localhost:3000/launch" || got[1] != "http://localhost:3000/deep-link" {
+		t.Errorf("redirect URIs %v", got)
+	}
+	same := Tool{TargetLinkURI: "http://localhost:3000/lti", DeepLinkingURL: "http://localhost:3000/lti"}
+	if got := same.DefaultRedirectURIs(); len(got) != 1 {
+		t.Errorf("one URL for both: %v", got)
+	}
+}

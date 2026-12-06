@@ -101,6 +101,18 @@ type Membership struct {
 	Roles   []string `yaml:"roles" json:"roles"`
 }
 
+// DefaultRedirectURIs are the redirect URIs a tool gets when the scenario
+// lists none: its launch URL, and its deep linking URL when it has one.
+func (t *Tool) DefaultRedirectURIs() []string {
+	var out []string
+	for _, u := range []string{t.TargetLinkURI, t.DeepLinkingURL} {
+		if u != "" && !contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
 // Tool returns the tool with the given name.
 func (s *Scenario) Tool(name string) (*Tool, bool) {
 	for i := range s.Tools {
@@ -178,8 +190,8 @@ func (s *Scenario) normalize() {
 		if t.LoginMethod == "" {
 			t.LoginMethod = "get"
 		}
-		if len(t.RedirectURIs) == 0 && t.TargetLinkURI != "" {
-			t.RedirectURIs = []string{t.TargetLinkURI}
+		if len(t.RedirectURIs) == 0 {
+			t.RedirectURIs = t.DefaultRedirectURIs()
 		}
 		if len(t.Deployments) == 0 {
 			t.Deployments = []string{"1"}
