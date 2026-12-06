@@ -186,3 +186,53 @@ func TestLinkLocalBlocked(t *testing.T) {
 		t.Fatalf("metadata address: %v, want the link-local block", err)
 	}
 }
+
+// Fetch sends one request from inside a page, with the session's cookies.
+func TestFetch(t *testing.T) {
+	var got struct {
+		method, contentType, cookie, extra, body string
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /launch", func(w http.ResponseWriter, _ *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "session", Value: "s1", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		_, _ = io.WriteString(w, "launched")
+	})
+	mux.HandleFunc("/api/grade", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		c, _ := r.Cookie("session")
+		got.method, got.contentType, got.extra, got.body = r.Method, r.Header.Get("Content-Type"), r.Header.Get("X-Course"), string(b)
+		if c != nil {
+			got.cookie = c.Value
+		}
+		http.Redirect(w, r, "/elsewhere", http.StatusSeeOther)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	a := NewAgent(Options{})
+	if _, err := a.Navigate(context.Background(), http.MethodGet, srv.URL+"/launch", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	hop, err := a.Fetch(context.Background(), FetchRequest{
+		Method: http.MethodPost, URL: srv.URL + "/api/grade", Header: http.Header{"X-Course": {"bio"}},
+		Body: []byte(`{"score":9}`), ContentType: "application/json",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != (struct{ method, contentType, cookie, extra, body string }{http.MethodPost, "application/json", "s1", "bio", `{"score":9}`}) {
+		t.Errorf("the tool got %+v", got)
+	}
+	// The redirect is the response: a fetch follows nothing.
+	if hop.Via != "fetch" || hop.Status != http.StatusSeeOther || hop.Location != "/elsewhere" || len(hop.Sent) != 1 {
+		t.Errorf("hop: %+v", hop)
+	}
+
+	deny := NewAgent(Options{Allow: func(*url.URL) error { return errors.New("not the tool") }})
+	if _, err := deny.Fetch(context.Background(), FetchRequest{Method: http.MethodGet, URL: srv.URL + "/api/grade"}); err == nil || !strings.Contains(err.Error(), "not the tool") {
+		t.Errorf("a fetch the agent may not send: %v", err)
+	}
+	if _, err := a.Fetch(context.Background(), FetchRequest{Method: http.MethodGet, URL: "file:///etc/passwd"}); err == nil {
+		t.Error("a file URL was fetched")
+	}
+}

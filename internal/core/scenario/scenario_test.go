@@ -340,3 +340,66 @@ func TestStarterHasSchemaLine(t *testing.T) {
 		t.Fatalf("accepted text was escaped:\n%s", out)
 	}
 }
+
+func TestActions(t *testing.T) {
+	yml := strings.Replace(minimal, "    target_link_uri: http://localhost:3000/launch\n", `    target_link_uri: http://localhost:3000/launch
+    actions:
+      after_launch:
+        - name: post a grade
+          request: { method: post, path: /api/grade, json: { score: 9, passed: true } }
+          expect: { status: 201 }
+        - name: read the roster
+          request: { path: "/api/roster?all=1", headers: { X-Course: bio } }
+`, 1)
+	s, err := Parse("s.yaml", []byte(yml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := s.Tools[0].AfterLaunch()
+	if len(a) != 2 || a[0].Request.Method != "POST" || a[1].Request.Method != "GET" || a[0].Expect.Status != 201 || a[1].Expect != nil {
+		t.Fatalf("actions: %+v", a)
+	}
+	if body, ok := a[0].Request.JSON.(map[string]any); !ok || body["passed"] != true || a[1].Request.Headers["X-Course"] != "bio" {
+		t.Fatalf("action bodies: %+v", a)
+	}
+	var none Tool
+	if none.AfterLaunch() != nil {
+		t.Error("a tool without actions has some")
+	}
+}
+
+func TestActionProblems(t *testing.T) {
+	yml := strings.Replace(minimal, "    target_link_uri: http://localhost:3000/launch\n", `    target_link_uri: http://localhost:3000/launch
+    actions:
+      after_launch:
+        - name: twice
+          request: { method: trace, path: "https://elsewhere.example/api" }
+        - name: twice
+          request: { path: /api, json: { a: 1 }, form: { b: "2" }, headers: { Cookie: "s=1" } }
+          expect: { status: 42 }
+        - request: { path: "//evil.example/x" }
+`, 1)
+	got := map[string]bool{}
+	for _, p := range problems(t, yml) {
+		got[p.Path+": "+p.Message] = true
+	}
+	const at = "tools[0].actions.after_launch"
+	for _, want := range []string{
+		at + `[0].request.method: "TRACE" is not a method an action can send`,
+		at + `[0].request.path: "https://elsewhere.example/api" is not a path on the tool's site`,
+		at + `[1].name: action "twice" is defined twice`,
+		at + "[1].request: json and form are both set",
+		at + "[1].request: a GET action has a body",
+		at + `[1].request.headers: header "Cookie" cannot be set`,
+		at + "[1].expect.status: 42 is not an HTTP status code",
+		at + "[2].name: is required",
+		at + `[2].request.path: "//evil.example/x" is not a path on the tool's site`,
+	} {
+		if !got[want] {
+			t.Errorf("missing problem %q in %v", want, got)
+		}
+	}
+	if len(got) != 9 {
+		t.Errorf("%d problems, want 9: %v", len(got), got)
+	}
+}

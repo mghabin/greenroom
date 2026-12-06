@@ -8,6 +8,7 @@ package scenario
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 )
 
@@ -44,6 +45,9 @@ type Tool struct {
 	Scopes      []string          `yaml:"scopes,omitempty" json:"scopes,omitempty"`
 	Custom      map[string]string `yaml:"custom,omitempty" json:"custom,omitempty"`
 	Markers     *Markers          `yaml:"markers,omitempty" json:"markers,omitempty"`
+	// Actions are requests Greenroom sends to the tool after a launch, in the
+	// launch's browser session, to make it call the platform's services (CFG-08).
+	Actions *Actions `yaml:"actions,omitempty" json:"actions,omitempty"`
 }
 
 // Markers tell Greenroom how to recognise the tool's response to a launch (LCH-07).
@@ -60,6 +64,48 @@ type Marker struct {
 	// Header is "Name: value"; the value is matched as a substring.
 	Header     string `yaml:"header,omitempty" json:"header,omitempty"`
 	RedirectTo string `yaml:"redirect_to,omitempty" json:"redirect_to,omitempty"`
+}
+
+// Actions are what Greenroom does in the tool after a launch (CFG-08).
+type Actions struct {
+	// AfterLaunch run in order after a launch the tool accepted, with the
+	// launch's cookies, as the user's next clicks would.
+	AfterLaunch []Action `yaml:"after_launch" json:"after_launch"`
+}
+
+// Action is one request to the tool, such as the click that posts a grade.
+type Action struct {
+	Name    string        `yaml:"name" json:"name"`
+	Request ActionRequest `yaml:"request" json:"request"`
+	// Expect is the response the action needs; without it, any 2xx will do.
+	Expect *ActionExpect `yaml:"expect,omitempty" json:"expect,omitempty"`
+}
+
+// ActionRequest is the request an action sends.
+type ActionRequest struct {
+	// Method is GET, POST, PUT, PATCH or DELETE; GET when left out.
+	Method string `yaml:"method,omitempty" json:"method,omitempty"`
+	// Path is a path on the tool's own origin, the scheme, host and port of
+	// its target_link_uri, such as /api/grade, with an optional query.
+	Path string `yaml:"path" json:"path"`
+	// JSON or Form is the body: JSON is sent as application/json, Form as
+	// application/x-www-form-urlencoded.
+	JSON    any               `yaml:"json,omitempty" json:"json,omitempty"`
+	Form    map[string]string `yaml:"form,omitempty" json:"form,omitempty"`
+	Headers map[string]string `yaml:"headers,omitempty" json:"headers,omitempty"`
+}
+
+// ActionExpect is the response an action needs.
+type ActionExpect struct {
+	Status int `yaml:"status" json:"status"`
+}
+
+// AfterLaunch returns the actions to run after the tool accepts a launch.
+func (t *Tool) AfterLaunch() []Action {
+	if t.Actions == nil {
+		return nil
+	}
+	return t.Actions.AfterLaunch
 }
 
 // Context is a course or other group that tools are launched from.
@@ -195,6 +241,13 @@ func (s *Scenario) normalize() {
 		}
 		if len(t.Deployments) == 0 {
 			t.Deployments = []string{"1"}
+		}
+		for j := range t.AfterLaunch() {
+			r := &t.Actions.AfterLaunch[j].Request
+			r.Method = strings.ToUpper(r.Method)
+			if r.Method == "" {
+				r.Method = http.MethodGet
+			}
 		}
 	}
 	for i := range s.Contexts {

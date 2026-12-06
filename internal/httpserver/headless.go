@@ -34,6 +34,9 @@ type LaunchRequest struct {
 	// MessageType is LtiDeepLinkingRequest for a deep linking request. Empty
 	// means a resource link launch.
 	MessageType string `json:"message_type,omitempty"`
+	// Actions runs the tool's after_launch actions from the scenario once it
+	// accepts a resource link launch (CFG-08).
+	Actions bool `json:"actions,omitempty"`
 }
 
 // checkRun is what a check adds to a launch. The zero value is an ordinary launch.
@@ -57,6 +60,9 @@ type LaunchResult struct {
 	// DeepLinking is what came back from a deep linking request; nil for a
 	// resource link launch.
 	DeepLinking *DeepLinkingOutcome `json:"deep_linking,omitempty"`
+	// Actions are what the tool's after_launch actions got, when the
+	// request asked for them and the tool accepted the launch.
+	Actions []ActionResult `json:"actions,omitempty"`
 }
 
 // BadLaunchError means a LaunchRequest names something the scenario does not have.
@@ -184,6 +190,9 @@ func (s *Server) runLaunch(ctx context.Context, req LaunchRequest, chk checkRun)
 	}
 	s.conclude(res, trace, at, pl)
 	s.recordOutcome(res, pl, expect)
+	if req.Actions && res.Verdict == launch.Accepted && !pl.deepLinking() {
+		res.Actions = s.runActions(ctx, agent, pl.tool, res.Exchange)
+	}
 	return res, nil
 }
 
