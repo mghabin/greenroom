@@ -224,12 +224,17 @@ func decisive(r checks.Result) (checks.AttemptResult, bool) {
 }
 
 // got describes a response for people, such as
-// "accepted: HTTP 200 from http://localhost:3000/launch".
+// "accepted: HTTP 200 from http://localhost:3000/launch", with the rules
+// that what the tool sent back broke, when a check judged it.
 func got(a checks.AttemptResult) string {
-	if a.Evidence.Status == 0 {
-		return string(a.Verdict)
+	s := string(a.Verdict)
+	if a.Evidence.Status != 0 {
+		s = fmt.Sprintf("%s: HTTP %d from %s", a.Verdict, a.Evidence.Status, a.Evidence.URL)
 	}
-	return fmt.Sprintf("%s: HTTP %d from %s", a.Verdict, a.Evidence.Status, a.Evidence.URL)
+	if len(a.Problems) > 0 {
+		s += "; what it sent back failed: " + strings.Join(a.Problems, "; ")
+	}
+	return s
 }
 
 // explainCommand is how to read a check's documentation.

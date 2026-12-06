@@ -42,6 +42,16 @@ func toolKey(t *testing.T) *keys.Key {
 	return toolKeyOnce.key
 }
 
+// toolPublicKey is toolKey's public half as PEM, for a scenario's public_key.
+func toolPublicKey(t *testing.T) string {
+	t.Helper()
+	der, err := x509.MarshalPKIXPublicKey(&toolKey(t).Private.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+}
+
 type tokenEnv struct {
 	srv      *httpserver.Server
 	platform string
@@ -72,11 +82,7 @@ func startTokenEnv(t *testing.T, inline bool) *tokenEnv {
 		Deployments: []string{"dep-1"}, Scopes: []string{"ags.score", "nrps.membership.readonly"},
 	}
 	if inline {
-		der, err := x509.MarshalPKIXPublicKey(&key.Private.PublicKey)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t1.PublicKey = string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+		t1.PublicKey = toolPublicKey(t)
 	} else {
 		t1.JWKSURL = tool.URL + "/jwks"
 	}

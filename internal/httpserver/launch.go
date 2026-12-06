@@ -13,6 +13,7 @@ import (
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/jws"
 	"github.com/mghabin/greenroom/internal/core/keys"
+	"github.com/mghabin/greenroom/internal/core/lti"
 	"github.com/mghabin/greenroom/internal/core/mutate"
 	"github.com/mghabin/greenroom/internal/core/scenario"
 	"github.com/mghabin/greenroom/internal/core/services"
@@ -53,7 +54,7 @@ type pendingLaunch struct {
 
 // deepLinking reports whether the launch is a deep linking request.
 func (pl *pendingLaunch) deepLinking() bool {
-	return pl.messageType == services.MessageDeepLinkingRequest
+	return pl.messageType == lti.MessageDeepLinkingRequest
 }
 
 // targetLinkURI is where the launch takes the user: the tool's deep linking
@@ -86,13 +87,13 @@ func (s *Server) resolve(q url.Values) (*pendingLaunch, *events.Check) {
 	pl := &pendingLaunch{messageType: q.Get("message_type")}
 	switch pl.messageType {
 	case "":
-		pl.messageType = services.MessageResourceLinkRequest
-	case services.MessageResourceLinkRequest, services.MessageDeepLinkingRequest:
+		pl.messageType = lti.MessageResourceLinkRequest
+	case lti.MessageResourceLinkRequest, lti.MessageDeepLinkingRequest:
 	default:
 		return nil, &events.Check{
 			Param: "message_type", Rule: "the message type is one Greenroom sends", Got: pl.messageType,
-			Want: services.MessageResourceLinkRequest + " or " + services.MessageDeepLinkingRequest,
-			Fix:  "Leave message_type out for a resource link launch, or set it to " + services.MessageDeepLinkingRequest + " for a deep linking request.",
+			Want: lti.MessageResourceLinkRequest + " or " + lti.MessageDeepLinkingRequest,
+			Fix:  "Leave message_type out for a resource link launch, or set it to " + lti.MessageDeepLinkingRequest + " for a deep linking request.",
 		}
 	}
 

@@ -1,9 +1,7 @@
 package httpserver_test
 
 import (
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"net/http"
 	"slices"
 	"testing"
@@ -13,13 +11,10 @@ import (
 )
 
 func TestRosterService(t *testing.T) {
-	der, err := x509.MarshalPKIXPublicKey(&toolKey(t).Private.PublicKey)
-	if err != nil {
-		t.Fatal(err)
-	}
+	public := toolPublicKey(t)
 	e := startWith(t, "get", func(sc *scenario.Scenario) {
 		sc.Tools[0].Scopes = append(sc.Tools[0].Scopes, "nrps.membership.readonly")
-		sc.Tools[0].PublicKey = string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+		sc.Tools[0].PublicKey = public
 		sc.Users[1].Private = true // Kim Teacher
 	})
 
