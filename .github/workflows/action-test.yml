@@ -60,6 +60,7 @@ jobs:
           tool: broken-tool
           suite: security
           junit: reports/broken-tool.xml
+          html: reports/broken-tool.html
 
       - name: Only the broken tool's four flaws fail
         env:
@@ -69,6 +70,14 @@ jobs:
           echo "Step outcome: $OUTCOME. Failed: $failed"
           if [ "$OUTCOME" != failure ] || [ "$failed" != "SEC-02 SEC-06 SEC-10 SEC-12 " ]; then
             echo "::error title=GitHub Action::The broken tool must fail SEC-02, SEC-06, SEC-10 and SEC-12, and only those. It failed: ${failed:-nothing}; step outcome: $OUTCOME."
+            exit 1
+          fi
+
+      - name: The HTML report explains each of the four flaws
+        run: |
+          sections=$(grep -o '<section class="card" id="SEC-[0-9]*"' reports/broken-tool.html | sort | tr '\n' ' ')
+          if [ "$sections" != '<section class="card" id="SEC-02" <section class="card" id="SEC-06" <section class="card" id="SEC-10" <section class="card" id="SEC-12" ' ]; then
+            echo "::error title=GitHub Action::The HTML report must explain SEC-02, SEC-06, SEC-10 and SEC-12. It has: ${sections:-nothing}."
             exit 1
           fi
 
