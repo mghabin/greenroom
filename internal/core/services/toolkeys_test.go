@@ -142,9 +142,9 @@ func TestToolKeysBadSets(t *testing.T) {
 		body []byte
 		want string
 	}{
-		"too large":    {[]byte(`{"keys":[]}` + strings.Repeat(" ", maxKeySet)), "is over 64 KB"},
-		"not JSON":     {[]byte("<html>"), "is not a JSON Web Key Set"},
-		"no RSA key":   {ecSet, "has no RSA signing key"},
+		"too large":      {[]byte(`{"keys":[]}` + strings.Repeat(" ", maxKeySet)), "is over 64 KB"},
+		"not JSON":       {[]byte("<html>"), "is not a JSON Web Key Set"},
+		"no RSA key":     {ecSet, "has no RSA signing key"},
 		"for encrypting": {encSet, "has no RSA signing key"},
 	} {
 		now, _ := clockAt()

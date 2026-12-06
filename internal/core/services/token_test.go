@@ -144,7 +144,11 @@ func TestIssueRefuses(t *testing.T) {
 		code   string
 		failed string // the failed rules, joined by "; "
 	}{
-		{"password grant", func() url.Values { f := form(signed(func(map[string]any) {}), scopeScore); f.Set("grant_type", "password"); return f }(),
+		{"password grant", func() url.Values {
+			f := form(signed(func(map[string]any) {}), scopeScore)
+			f.Set("grant_type", "password")
+			return f
+		}(),
 			400, "unsupported_grant_type", "grant_type is client_credentials"},
 		{"client secret", func() url.Values {
 			f := form(signed(func(map[string]any) {}), scopeScore)

@@ -33,17 +33,17 @@ type Tool struct {
 	ClientID string `yaml:"client_id,omitempty" json:"client_id"`
 	LoginURL string `yaml:"login_url" json:"login_url"`
 	// LoginMethod is how login initiation reaches the tool: "get" (a redirect) or "post" (an auto-submitting form).
-	LoginMethod    string            `yaml:"login_method,omitempty" json:"login_method"`
-	TargetLinkURI  string            `yaml:"target_link_uri" json:"target_link_uri"`
-	RedirectURIs   []string          `yaml:"redirect_uris,omitempty" json:"redirect_uris"`
-	DeepLinkingURL string            `yaml:"deep_linking_url,omitempty" json:"deep_linking_url,omitempty"`
-	JWKSURL        string            `yaml:"jwks_url,omitempty" json:"jwks_url,omitempty"`
+	LoginMethod    string   `yaml:"login_method,omitempty" json:"login_method"`
+	TargetLinkURI  string   `yaml:"target_link_uri" json:"target_link_uri"`
+	RedirectURIs   []string `yaml:"redirect_uris,omitempty" json:"redirect_uris"`
+	DeepLinkingURL string   `yaml:"deep_linking_url,omitempty" json:"deep_linking_url,omitempty"`
+	JWKSURL        string   `yaml:"jwks_url,omitempty" json:"jwks_url,omitempty"`
 	// PublicKey is the tool's RSA public key in PEM, for a tool with no key set URL (KEY-03).
-	PublicKey      string            `yaml:"public_key,omitempty" json:"public_key,omitempty"`
-	Deployments    []string          `yaml:"deployments,omitempty" json:"deployments"`
-	Scopes         []string          `yaml:"scopes,omitempty" json:"scopes,omitempty"`
-	Custom         map[string]string `yaml:"custom,omitempty" json:"custom,omitempty"`
-	Markers        *Markers          `yaml:"markers,omitempty" json:"markers,omitempty"`
+	PublicKey   string            `yaml:"public_key,omitempty" json:"public_key,omitempty"`
+	Deployments []string          `yaml:"deployments,omitempty" json:"deployments"`
+	Scopes      []string          `yaml:"scopes,omitempty" json:"scopes,omitempty"`
+	Custom      map[string]string `yaml:"custom,omitempty" json:"custom,omitempty"`
+	Markers     *Markers          `yaml:"markers,omitempty" json:"markers,omitempty"`
 }
 
 // Markers tell Greenroom how to recognise the tool's response to a launch (LCH-07).
