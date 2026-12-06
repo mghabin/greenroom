@@ -235,4 +235,5 @@ def grade():
 
 @app.get("/jwks")
 def jwks():
-    return jsonify(keys=TOOL_CONF.get_jwks())
+    # get_jwks() with no issuer returns no keys: the key belongs to a registration.
+    return jsonify(TOOL_CONF.get_jwks(iss=ISSUER))
