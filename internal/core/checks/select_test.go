@@ -80,14 +80,3 @@ func TestSelectErrors(t *testing.T) {
 		t.Errorf("Find: %v", err)
 	}
 }
-
-func TestDistance(t *testing.T) {
-	for _, c := range []struct {
-		a, b string
-		d    int
-	}{{"", "", 0}, {"SEC-01", "SEC-01", 0}, {"SEC-1", "SEC-01", 1}, {"kitten", "sitting", 3}, {"", "abc", 3}} {
-		if got := distance(c.a, c.b); got != c.d {
-			t.Errorf("distance(%q, %q) = %d, want %d", c.a, c.b, got, c.d)
-		}
-	}
-}

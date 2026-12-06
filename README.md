@@ -99,6 +99,12 @@ tools:
 
 With an accepted marker set, a 200 page without it is inconclusive, so an error page served with status 200 never passes. The headless browser only sends requests to Greenroom and the URLs of the tools in your scenario, never to link-local or cloud metadata addresses, and gives up on a request after 10 seconds.
 
+## Command line
+
+`greenroom --help` lists the commands, and each command's `--help` starts with examples. A mistyped command or flag gets a suggestion. `--json` makes a command print JSON for scripts; `greenroom up --json` prints one line, with the URL and each tool's registration values, once it serves.
+
+Exit codes: `0` success, `2` a usage or scenario error, `3` an environment problem, such as a port already in use.
+
 ## Reproducible runs
 
 For snapshot tests and bug reports, make every message come out byte for byte the same:

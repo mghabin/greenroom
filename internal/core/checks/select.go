@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/mghabin/greenroom/internal/suggest"
 )
 
 // Selection picks checks to run (CHK-02). Suites and Checks add checks to
@@ -56,7 +58,7 @@ func Find(id string) (*Check, error) {
 	if c, ok := Lookup(Canonical(id)); ok {
 		return c, nil
 	}
-	return nil, &SelectionError{fmt.Sprintf("there is no check %q.%s Run \"greenroom explain\" to list them.", id, suggest(Canonical(id)))}
+	return nil, &SelectionError{fmt.Sprintf("there is no check %q.%s Run \"greenroom explain\" to list them.", id, didYouMean(Canonical(id)))}
 }
 
 // Select builds a plan from a selection.
@@ -134,18 +136,18 @@ func splitList(in []string) []string {
 	return out
 }
 
-// suggest names the check ID closest to id, for "did you mean" (CLI-02):
+// didYouMean names the check ID closest to id, for "did you mean" (CLI-02):
 // the fewest edits away, and among those the nearest number in the same
 // family, so "SEC-18" suggests SEC-17.
-func suggest(id string) string {
+func didYouMean(id string) string {
 	type candidate struct {
 		id         string
 		dist, near int
 	}
 	var best *candidate
 	for _, c := range catalogue {
-		d := distance(id, c.ID)
-		if d > 2 {
+		d := suggest.Distance(id, c.ID)
+		if d > suggest.MaxEdits {
 			continue
 		}
 		cand := candidate{c.ID, d, numberGap(id, c.ID)}
@@ -172,25 +174,4 @@ func numberGap(a, b string) int {
 		return na - nb
 	}
 	return nb - na
-}
-
-// distance is the Levenshtein distance between two strings.
-func distance(a, b string) int {
-	prev := make([]int, len(b)+1)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		cur := make([]int, len(b)+1)
-		cur[0] = i
-		for j := 1; j <= len(b); j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
-		}
-		prev = cur
-	}
-	return prev[len(b)]
 }

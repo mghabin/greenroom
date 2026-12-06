@@ -37,7 +37,8 @@ greenroom/
 │   ├── httpserver/       platform endpoints and inspector handlers
 │   ├── inspector/        templ components, htmx, CSS, embedded assets
 │   ├── mcpserver/        MCP tools, resources and prompts
-│   └── report/           pretty, JUnit, JSON and GitHub reporters
+│   ├── report/           pretty, JUnit, JSON and GitHub reporters
+│   └── suggest/          "did you mean" for commands, flags and check IDs
 ├── schema/greenroom.schema.json
 ├── samples/
 │   ├── dotnet-tool/      built on LtiAdvantage
@@ -196,13 +197,22 @@ Stable URLs [UI-06]:
 
 - In stdio mode, stdout carries only protocol messages and logs go to stderr [CLI-04]. The HTTP transport binds to loopback and checks the `Host` header [MCP-06].
 
-## 10. Performance
+## 10. Command line
+
+`cmd/greenroom` wires cobra commands to the engine. It holds flags and output, no logic of its own.
+
+- **Commands.** Commands that run the platform share one set of flags (`--scenario`, `--addr`, `--issuer`, `--tool-login-url`, `--tool-launch-url`, `--allow-host`, `--key`, `--clock`, `--seed`, `--verbose`) and one start-up path. Cobra's shell completion works but is hidden from the command list (CLI-01, CLI-07).
+- **Output.** stdout carries results; stderr carries messages and logs. `--json` is a global flag; with it, stdout holds only JSON. `up --json` prints one line once it serves, for scripts that start Greenroom in the background.
+- **Errors.** A command returns an error that carries its exit code, and `main` prints it the same way for every command (USE-02). Cobra's own errors (an unknown command, flag or argument) are usage errors, with the nearest command or flag as "did you mean" (CLI-02). A long flag typed with one dash, such as `-scenario`, gets its two-dash spelling.
+- **Exit codes** (CLI-03): 0 success; 2 usage or scenario error; 3 environment problem, such as a busy port or an unwritable file.
+
+## 11. Performance
 
 - One static binary (ADR-001): built with `CGO_ENABLED=0`, `-trimpath` and stripped symbols. The HTTP server is the standard library's `net/http`; there is no web framework and no reflection-heavy dependency.
 - The Phase 0 spike builds a skeleton with every dependency for all four platforms and records binary size, start time and memory. Those numbers set the final PERF budgets.
 - `tests/perf` measures every PERF budget in CI: process start to first response, per-exchange overhead from internal timers, inspector timings with Playwright, memory with 10,000 synthetic exchanges, and artifact sizes.
 
-## 11. Security model
+## 12. Security model
 
 | Threat | Mitigation | Requirement |
 |---|---|---|
@@ -214,7 +224,7 @@ Stable URLs [UI-06]:
 | Attack checks aimed at someone else's system | Targets come only from the scenario; the docs cover authorised testing. | SAFE-06 |
 | The deliberately broken sample deployed by mistake | It binds to loopback only, refuses to start anywhere else and says so on every page. | — |
 
-## 12. Decisions
+## 13. Decisions
 
 | ADR | Decision | Why | Rejected |
 |---|---|---|---|
@@ -229,20 +239,20 @@ Stable URLs [UI-06]:
 | 009 | Release with GoReleaser | One config builds the four platforms, checksums, SBOM, signatures, the multi-architecture image and the Homebrew, Scoop and winget packages | Hand-written release workflows |
 | 010 | Browser tests with Playwright and axe, in TypeScript | The most complete browser automation and accessibility checks; only CI needs Node | chromedp |
 
-## 13. CI and releases
+## 14. CI and releases
 
 - **Pull request, under 10 minutes:** `go vet`, golangci-lint and govulncheck; unit and golden-file tests with the race detector; a GoReleaser snapshot build for linux-amd64; E2E against the reference tools in containers with no internet; PERF gates; Playwright inspector tests with axe; docs drift check; CodeQL and dependency review.
 - **Nightly:** a GoReleaser snapshot for all four platforms, every check 50 times [REL-01], OpenSSF Scorecard.
 - **Release (tag `v*`):** GoReleaser builds the four binaries, checksums, SBOM and cosign signatures, a signed multi-architecture image on GHCR, and the Homebrew, Scoop and winget packages; GitHub adds build provenance attestations; release notes come from the CHANGELOG; the `v0` Action tag moves forward.
 
-## 14. Dependencies
+## 15. Dependencies
 
 | Module or tool | Used for |
 |---|---|
 | `github.com/modelcontextprotocol/go-sdk` | MCP server |
 | `github.com/a-h/templ` | Inspector templates |
 | htmx (vendored and embedded) | Partial page updates |
-| `github.com/spf13/cobra`, `github.com/charmbracelet/lipgloss` | Command line, shell completions, reference docs and terminal styling |
+| `github.com/spf13/cobra` | Command line, shell completions and reference docs |
 | `github.com/goccy/go-yaml` | Scenario parsing with line-and-column errors |
 | `github.com/santhosh-tekuri/jsonschema/v6` | Scenario validation (or `github.com/google/jsonschema-go`, which the MCP SDK already uses; the Phase 0 spike decides) |
 | `github.com/go-jose/go-jose/v4` | Validating the tool's JWTs |

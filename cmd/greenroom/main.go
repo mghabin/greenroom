@@ -3,26 +3,20 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
-	"log/slog"
-	"math"
-	"net"
-	"net/http"
 	"os"
 	"os/signal"
-	"strconv"
+	"runtime"
 	"strings"
 	"syscall"
-	"time"
 
-	"github.com/mghabin/greenroom/internal/core/clock"
-	"github.com/mghabin/greenroom/internal/core/keys"
-	"github.com/mghabin/greenroom/internal/core/scenario"
-	"github.com/mghabin/greenroom/internal/httpserver"
-	"github.com/mghabin/greenroom/internal/logging"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	"github.com/mghabin/greenroom/internal/suggest"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -35,271 +29,164 @@ func main() {
 	os.Exit(code)
 }
 
-const usage = `Greenroom: a mock LMS for testing LTI 1.3 tools.
-
-Usage:
-  greenroom up [--scenario FILE] [flags]   start the platform and the inspector
-  greenroom init --login-url URL --launch-url URL [flags]
-                                           write a starter scenario for your tool
-  greenroom version
-
-With no scenario, "greenroom up" starts the built-in demo, Greenroom Academy.
-Run "greenroom <command> -h" to see every flag.
-`
-
-// Exit codes.
+// Exit codes (CLI-03).
 const (
-	exitOK     = 0
-	exitFailed = 1
-	exitUsage  = 2 // bad flags or an invalid scenario (CFG-01)
+	exitOK          = 0
+	exitUsage       = 2 // bad flags or arguments, or an invalid scenario (CFG-01)
+	exitEnvironment = 3 // a port, file or the tool could not be reached (REL-03)
 )
 
+func init() {
+	// Commands are listed in the order a new user needs them, not alphabetically.
+	cobra.EnableCommandSorting = false
+}
+
+// app is what every command shares: where output goes, and the global flags.
+type app struct {
+	stdout, stderr io.Writer
+	// json asks for machine-readable output on stdout (CLI-04).
+	json bool
+}
+
+// exitError ends a command with an exit code. Commands write their own
+// messages, so each can say what happened and what to do next (USE-02); the
+// message is printed to standard error as it is.
+type exitError struct {
+	code int
+	msg  string
+}
+
+func (e *exitError) Error() string { return e.msg }
+
+// usage is an error in what the user asked for: flags, arguments or the scenario.
+func usage(msg string) error { return &exitError{exitUsage, msg} }
+
+// environment is a problem outside the user's request: a busy port, an
+// unwritable file, a tool that cannot be reached.
+func environment(msg string) error { return &exitError{exitEnvironment, msg} }
+
+// run is the whole command line, with its streams passed in for tests. It
+// returns the exit code.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		fmt.Fprint(stderr, usage)
-		return exitUsage
+	a := &app{stdout: stdout, stderr: stderr}
+	root := newRoot(a)
+	if args == nil {
+		args = []string{} // nil would make cobra read os.Args
 	}
-	switch args[0] {
-	case "up":
-		return up(ctx, args[1:], stdout, stderr)
-	case "init":
-		return initCmd(args[1:], stdout, stderr)
-	case "version", "--version":
-		fmt.Fprintln(stdout, "greenroom", version)
+	root.SetArgs(args)
+	cmd, err := root.ExecuteContextC(ctx)
+	if err == nil {
 		return exitOK
-	case "help", "-h", "--help":
-		fmt.Fprint(stdout, usage)
-		return exitOK
-	default:
-		fmt.Fprintf(stderr, "greenroom: unknown command %q\n\n%s", args[0], usage)
-		return exitUsage
 	}
+	var ee *exitError
+	if errors.As(err, &ee) {
+		if ee.msg != "" {
+			fmt.Fprintln(stderr, ee.msg)
+		}
+		return ee.code
+	}
+	// Cobra's own errors: an unknown command, flag or argument.
+	if cmd == nil {
+		cmd = root
+	}
+	msg := strings.TrimRight(err.Error(), "\n")
+	gap := ""
+	if strings.Contains(msg, "\n") {
+		gap = "\n"
+	}
+	fmt.Fprintf(stderr, "Error: %s\n%sRun '%s --help' for usage.\n", msg, gap, cmd.CommandPath())
+	return exitUsage
 }
 
-type listFlag []string
+func newRoot(a *app) *cobra.Command {
+	root := &cobra.Command{
+		Use:   "greenroom",
+		Short: "A mock LMS for testing LTI 1.3 tools",
+		Long: `Greenroom is a mock LMS for testing LTI 1.3 tools. It launches your tool as a
+teacher or a student, and its inspector shows every message of every launch.`,
+		Example: `  # Start the demo platform and the inspector
+  greenroom up
 
-func (l *listFlag) String() string     { return strings.Join(*l, ",") }
-func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
-
-func parse(fs *flag.FlagSet, args []string) (done bool, code int) {
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return true, exitOK
-		}
-		return true, exitUsage
+  # Write a scenario for your tool, then start Greenroom with it
+  greenroom init --login-url http://localhost:3000/login --launch-url http://localhost:3000/launch
+  greenroom up --scenario greenroom.yaml`,
+		Version:       version,
+		SilenceErrors: true, // run prints errors, the same way for every command
+		SilenceUsage:  true,
 	}
-	if fs.NArg() > 0 {
-		fmt.Fprintf(fs.Output(), "%s: unexpected argument %q\n", fs.Name(), fs.Arg(0))
-		return true, exitUsage
-	}
-	return false, 0
+	root.SetOut(a.stdout)
+	root.SetErr(a.stderr)
+	root.SetVersionTemplate("greenroom {{.Version}}\n")
+	// Shell completion works, but is not one of the six commands (CLI-01, CLI-07).
+	root.CompletionOptions.HiddenDefaultCmd = true
+	root.SetFlagErrorFunc(flagError)
+	root.PersistentFlags().BoolVar(&a.json, "json", false, "print machine-readable JSON on standard output")
+	root.AddCommand(newUpCmd(a), newInitCmd(a), newVersionCmd(a))
+	return root
 }
 
-func up(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("greenroom up", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	file := fs.String("scenario", "", "scenario file (default: the built-in Greenroom Academy demo)")
-	addr := fs.String("addr", "127.0.0.1:7357", "address to listen on (loopback by default)")
-	issuer := fs.String("issuer", "", "issuer and base URL (default: the scenario's, else http://localhost:<port>)")
-	login := fs.String("tool-login-url", "", "override the first tool's login URL")
-	launch := fs.String("tool-launch-url", "", "override the first tool's launch URL (target_link_uri)")
-	var hosts listFlag
-	fs.Var(&hosts, "allow-host", "an extra Host header value to accept; repeat for more")
-	keyFile := fs.String("key", "", "sign with this RSA private key (PEM) instead of a new in-memory key")
-	clockFlag := fs.String("clock", "", "freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it")
-	seedFlag := fs.String("seed", "", "make exchange IDs and message hints follow a fixed sequence, for reproducible runs")
-	verbose := fs.Bool("verbose", false, "log every request, with tokens in full")
-	if done, code := parse(fs, args); done {
-		return code
+// noArgs rejects positional arguments.
+func noArgs(_ *cobra.Command, args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("unexpected argument %q", args[0])
 	}
-	logger := logging.New(stderr, *verbose)
+	return nil
+}
 
-	// Generating an RSA key is the slowest part of start-up, so it runs while
-	// the scenario loads and the port opens.
-	type keyResult struct {
-		key *keys.Key
-		err error
-	}
-	keyc := make(chan keyResult, 1)
-	go func() {
-		if *keyFile != "" {
-			k, err := keys.Load(*keyFile)
-			keyc <- keyResult{k, err}
-			return
+// flagError adds "did you mean" to an unknown flag (CLI-02). A long flag
+// typed with one dash, such as -scenario, gets its two-dash spelling.
+func flagError(cmd *cobra.Command, err error) error {
+	msg := err.Error()
+	typed, ok := strings.CutPrefix(msg, "unknown flag: --")
+	if !ok {
+		i := strings.LastIndex(msg, " in -")
+		if !strings.HasPrefix(msg, "unknown shorthand flag:") || i < 0 {
+			return err
 		}
-		k, err := keys.Generate()
-		keyc <- keyResult{k, err}
-	}()
+		typed = msg[i+len(" in -"):]
+	}
+	typed, _, _ = strings.Cut(typed, "=")
+	var names []string
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if !f.Hidden {
+			names = append(names, f.Name)
+		}
+	})
+	if s, ok := suggest.Closest(typed, names); ok {
+		return fmt.Errorf("%w\n\nDid you mean this?\n\t--%s", err, s)
+	}
+	return err
+}
 
-	cfg := httpserver.Config{AllowedHosts: hosts, Version: version, Logger: logger}
-	if *clockFlag != "" {
-		at, err := clock.Parse(*clockFlag)
-		if err != nil {
-			fmt.Fprintln(stderr, "greenroom up: --clock:", err)
-			return exitUsage
-		}
-		cfg.Now = clock.Frozen(at)
+// writeJSON prints v as indented JSON.
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return environment(fmt.Sprintf("greenroom: cannot write the output: %v", err))
 	}
-	if *seedFlag != "" {
-		seed, err := strconv.ParseUint(*seedFlag, 10, 64)
-		if err != nil {
-			fmt.Fprintf(stderr, "greenroom up: --seed: %q is not a whole number from 0 to %d\n", *seedFlag, uint64(math.MaxUint64))
-			return exitUsage
-		}
-		cfg.IDs = clock.Seeded(seed)
-	}
+	return nil
+}
 
-	var sc *scenario.Scenario
-	name := scenario.DemoName
-	if *file == "" {
-		sc = scenario.Demo()
-	} else {
-		var err error
-		if sc, err = scenario.Load(*file); err != nil {
-			fmt.Fprintln(stderr, err)
-			return exitUsage
-		}
-		name = *file
-	}
-	if *login != "" || *launch != "" {
-		t := &sc.Tools[0]
-		if *login != "" {
-			t.LoginURL = *login
-		}
-		if *launch != "" {
-			if len(t.RedirectURIs) == 1 && t.RedirectURIs[0] == t.TargetLinkURI {
-				t.RedirectURIs = nil // re-derived from the new launch URL
+func newVersionCmd(a *app) *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print Greenroom's version",
+		// --version prints the same; the command stays for scripts and for --json.
+		Hidden: true,
+		Args:   noArgs,
+		RunE: func(*cobra.Command, []string) error {
+			if a.json {
+				return writeJSON(a.stdout, struct {
+					Version string `json:"version"`
+					Go      string `json:"go"`
+					OS      string `json:"os"`
+					Arch    string `json:"arch"`
+				}{version, runtime.Version(), runtime.GOOS, runtime.GOARCH})
 			}
-			t.TargetLinkURI = *launch
-		}
-		if err := sc.Validate("command-line flags"); err != nil {
-			fmt.Fprintln(stderr, err)
-			return exitUsage
-		}
+			fmt.Fprintln(a.stdout, "greenroom", version)
+			return nil
+		},
 	}
-
-	ln, err := net.Listen("tcp", *addr)
-	if err != nil {
-		fmt.Fprintf(stderr, "greenroom up: cannot listen on %s: %v\n", *addr, err)
-		return exitFailed
-	}
-	if *issuer == "" {
-		*issuer = sc.Platform.Issuer
-	}
-	if *issuer == "" {
-		*issuer = fmt.Sprintf("http://localhost:%d", ln.Addr().(*net.TCPAddr).Port)
-	}
-	if host, _, _ := net.SplitHostPort(*addr); host != "127.0.0.1" && host != "localhost" && host != "::1" {
-		fmt.Fprintf(stderr, "Warning: listening on %s, which other machines may reach. Use synthetic test tools only.\n", *addr)
-	}
-
-	kr := <-keyc
-	if kr.err != nil {
-		ln.Close()
-		fmt.Fprintln(stderr, "greenroom up:", kr.err)
-		if *keyFile != "" {
-			return exitUsage
-		}
-		return exitFailed
-	}
-	cfg.Issuer, cfg.Scenario, cfg.ScenarioSource = *issuer, sc, name
-	srv, err := httpserver.New(cfg, kr.key)
-	if err != nil {
-		ln.Close()
-		fmt.Fprintln(stderr, "greenroom up:", err)
-		return exitUsage
-	}
-	defer srv.Close()
-
-	hs := &http.Server{
-		Handler:           srv.Handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       2 * time.Minute,
-		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
-	}
-	hs.RegisterOnShutdown(srv.Close) // ends live event streams so shutdown can finish
-	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = hs.Shutdown(shutdown)
-	}()
-
-	regs := srv.Registrations()
-	fmt.Fprintf(stdout, "Greenroom %s is running at %s\n\n", version, *issuer)
-	fmt.Fprintf(stdout, "  Scenario         %s\n                   %s\n", name, sc)
-	fmt.Fprintf(stdout, "  Inspector        %s/\n\n", *issuer)
-	for _, r := range regs {
-		fmt.Fprintf(stdout, "Register Greenroom in %s with:\n", r.Tool)
-		fmt.Fprintf(stdout, "  Issuer           %s\n", r.Issuer)
-		fmt.Fprintf(stdout, "  Client ID        %s\n", r.ClientID)
-		fmt.Fprintf(stdout, "  Deployment ID    %s\n", strings.Join(r.DeploymentIDs, ", "))
-		fmt.Fprintf(stdout, "  Auth URL         %s\n", r.AuthURL)
-		fmt.Fprintf(stdout, "  Key set URL      %s\n", r.JWKSURL)
-		fmt.Fprintf(stdout, "  Start a launch   %s\n\n", r.StartURL)
-	}
-	fmt.Fprintln(stdout, "Press Ctrl+C to stop.")
-
-	if err := hs.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		fmt.Fprintln(stderr, "greenroom up:", err)
-		return exitFailed
-	}
-	return exitOK
-}
-
-func initCmd(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("greenroom init", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	var o scenario.StarterOptions
-	fs.StringVar(&o.ToolName, "name", "my-tool", "tool name, also the default client ID")
-	fs.StringVar(&o.LoginURL, "login-url", "", "your tool's OIDC login initiation URL (required)")
-	fs.StringVar(&o.LaunchURL, "launch-url", "", "your tool's launch URL (required)")
-	fs.StringVar(&o.DeepLinkingURL, "deep-linking-url", "", "your tool's deep linking URL")
-	fs.StringVar(&o.JWKSURL, "jwks-url", "", "your tool's public key set URL")
-	fs.StringVar(&o.AcceptedText, "accepted-text", "", "text your tool shows only after a successful launch")
-	out := fs.String("out", "greenroom.yaml", "file to write, or - for standard output")
-	force := fs.Bool("force", false, "overwrite the file if it exists")
-	if done, code := parse(fs, args); done {
-		return code
-	}
-	if o.LoginURL == "" || o.LaunchURL == "" {
-		fmt.Fprintln(stderr, "greenroom init: --login-url and --launch-url are required.")
-		fmt.Fprintln(stderr, "Example: greenroom init --login-url http://localhost:3000/login --launch-url http://localhost:3000/launch")
-		return exitUsage
-	}
-	data, err := scenario.Starter(o)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return exitUsage
-	}
-	if *out == "-" {
-		_, _ = stdout.Write(data)
-		return exitOK
-	}
-	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
-	if *force {
-		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
-	}
-	f, err := os.OpenFile(*out, flags, 0o644)
-	if err != nil {
-		if errors.Is(err, os.ErrExist) {
-			fmt.Fprintf(stderr, "greenroom init: %s already exists. Use --force to overwrite it, or --out to pick another file.\n", *out)
-			return exitUsage
-		}
-		fmt.Fprintln(stderr, "greenroom init:", err)
-		return exitFailed
-	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		fmt.Fprintln(stderr, "greenroom init:", err)
-		return exitFailed
-	}
-	if err := f.Close(); err != nil {
-		fmt.Fprintln(stderr, "greenroom init:", err)
-		return exitFailed
-	}
-	fmt.Fprintf(stdout, "Wrote %s. Start Greenroom with:\n\n  greenroom up --scenario %s\n", *out, *out)
-	return exitOK
 }
