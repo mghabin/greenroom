@@ -249,7 +249,8 @@ Stable URLs [UI-06]:
 ## 14. CI and releases
 
 - **Pull request, under 10 minutes:** `go vet`, golangci-lint and govulncheck; unit and golden-file tests with the race detector; a GoReleaser snapshot build for linux-amd64; E2E against the reference tools in containers with no internet; PERF gates; Playwright inspector tests with axe; docs drift check; CodeQL and dependency review.
-- **Nightly:** a GoReleaser snapshot for all four platforms, every check 50 times [REL-01], OpenSSF Scorecard.
+- **Nightly:** a GoReleaser snapshot for all four platforms, every check 50 times [REL-01] (`.github/workflows/nightly.yml`), OpenSSF Scorecard.
+- **End to end in containers:** `tests/e2e` builds Greenroom and `samples/broken-tool` from source and runs them with testcontainers-go on an internal Docker network, so nothing can reach the internet. Greenroom and the tool share a site (`lms.e2e.test`, `tool.e2e.test`), as an LMS and a tool on one domain would. The broken tool must fail exactly its four checks. Reference tools built on LTI libraries join this test as they arrive (CMP-05).
 - **Release (tag `v*`):** GoReleaser builds the four binaries, checksums, SBOM and cosign signatures, a signed multi-architecture image on GHCR, and the Homebrew, Scoop and winget packages; GitHub adds build provenance attestations; release notes come from the CHANGELOG; the `v0` Action tag moves forward.
 
 ## 15. Dependencies
