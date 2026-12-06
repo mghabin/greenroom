@@ -269,13 +269,15 @@ func (s *Server) returnPage(a awaitedResponse, res *services.DeepLinkingResult, 
 func (s *Server) concludeDeepLinking(res *LaunchResult, trace *launch.Trace, at int, pl *pendingLaunch) bool {
 	res.DeepLinking = &DeepLinkingOutcome{}
 	back := s.returnURL(pl.returnID)
-	for _, h := range trace.Hops[at+1:] {
+	for i := at + 1; i < len(trace.Hops); i++ {
+		h := trace.Hops[i]
 		if h.Method != http.MethodPost || h.URL != back {
 			continue
 		}
 		out := res.DeepLinking
 		out.Responded = true
-		res.Outcome = launch.Outcome{Verdict: launch.Accepted, Evidence: launch.Evidence{URL: h.URL, Status: h.Status}}
+		page := trace.Hops[i-1] // the tool's page that posted the response
+		res.Outcome = launch.Outcome{Verdict: launch.Accepted, Evidence: launch.Evidence{URL: page.URL, Status: page.Status}}
 		step, ok := s.lastStep(res.Exchange, stepDeepLinkingResponse)
 		if !ok {
 			res.Verdict = launch.Inconclusive

@@ -11,6 +11,13 @@ const ClaimPrefix = "https://purl.imsglobal.org/spec/lti/claim/"
 // DeepLinkingPrefix starts every claim name that LTI Deep Linking 2.0 adds.
 const DeepLinkingPrefix = "https://purl.imsglobal.org/spec/lti-dl/claim/"
 
+// LTI message types (LTI Core 1.3 section 5.3.1, Deep Linking 2.0 section 4.3).
+const (
+	MessageResourceLinkRequest = "LtiResourceLinkRequest"
+	MessageDeepLinkingRequest  = "LtiDeepLinkingRequest"
+	MessageDeepLinkingResponse = "LtiDeepLinkingResponse"
+)
+
 const (
 	coreSpec = "https://www.imsglobal.org/spec/lti/v1p3/"
 	agsSpec  = "https://www.imsglobal.org/spec/lti-ags/v2p0/"

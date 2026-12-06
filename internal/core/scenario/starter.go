@@ -70,7 +70,7 @@ tools:
     # deep_linking_url: http://localhost:3000/deep-link
 {{- end}}
 {{- if .JWKSURL}}
-    jwks_url: {{q .JWKSURL}}             # your tool's public keys, for client assertions
+    jwks_url: {{q .JWKSURL}}             # your tool's public keys: they verify its token requests and deep linking responses
 {{- else}}
     # jwks_url: http://localhost:3000/.well-known/jwks.json
 {{- end}}

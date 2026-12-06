@@ -72,6 +72,7 @@ func startHeadless(t *testing.T, o headlessOpts) *headlessEnv {
 	}
 	sc := testScenario(tURL, o.loginMethod)
 	sc.Tools[0].Markers = o.markers
+	deepLinkingTool(sc) // the strict tool takes deep linking requests, for CORE-05 and CORE-06
 	if o.ownJWKS {
 		sc.Tools[0].JWKSURL = pURL + "/.well-known/jwks.json"
 	}
@@ -86,7 +87,7 @@ func startHeadless(t *testing.T, o headlessOpts) *headlessEnv {
 	tool := testtool.New(testtool.Config{
 		Issuer: pURL, ClientID: "client-1", DeploymentID: "dep-1",
 		AuthURL: pURL + "/auth", JWKSURL: pURL + "/.well-known/jwks.json", LaunchURL: launchURL,
-		StateSameSite: o.sameSite, StateSecure: o.secure, HomeAfterLaunch: o.home, Flaws: o.flaws,
+		StateSameSite: o.sameSite, StateSecure: o.secure, HomeAfterLaunch: o.home, Flaws: o.flaws, Key: toolKey(t),
 	})
 	pts.Config.Handler = srv.Handler()
 	tts.Config.Handler = tool.Handler()

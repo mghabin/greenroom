@@ -9,9 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mghabin/greenroom/internal/core/checks"
+	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/scenario"
 	"github.com/mghabin/greenroom/internal/testtool"
 )
@@ -40,7 +42,13 @@ func freeAddr(t *testing.T) string {
 // writeScenario writes a starter scenario for a tool at toolURL.
 func writeScenario(t *testing.T, toolURL string) string {
 	t.Helper()
-	data, err := scenario.Starter(scenario.StarterOptions{ToolName: "my-tool", LoginURL: toolURL + "/login", LaunchURL: toolURL + "/launch"})
+	return writeStarterScenario(t, scenario.StarterOptions{ToolName: "my-tool", LoginURL: toolURL + "/login", LaunchURL: toolURL + "/launch"})
+}
+
+// writeStarterScenario writes a starter scenario made with the options.
+func writeStarterScenario(t *testing.T, o scenario.StarterOptions) string {
+	t.Helper()
+	data, err := scenario.Starter(o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +59,22 @@ func writeScenario(t *testing.T, toolURL string) string {
 	return path
 }
 
+// toolKeys is the test tool's own signing key, made once: RSA keys are slow to make.
+var toolKeys struct {
+	once sync.Once
+	key  *keys.Key
+	err  error
+}
+
 func startTool(t *testing.T, flaws ...testtool.Flaw) toolEnv {
+	t.Helper()
+	return startToolEnv(t, false, flaws...)
+}
+
+// startToolEnv starts the strict test tool. With deepLinking, its scenario
+// gives it a deep_linking_url and a jwks_url, and it answers deep linking
+// requests signed with its own key, so every check can run.
+func startToolEnv(t *testing.T, deepLinking bool, flaws ...testtool.Flaw) toolEnv {
 	t.Helper()
 	// Outside GitHub Actions, unless a test says otherwise.
 	t.Setenv("GITHUB_ACTIONS", "false")
@@ -63,16 +86,26 @@ func startTool(t *testing.T, flaws ...testtool.Flaw) toolEnv {
 	// The tool is on localhost too, so the launch's form post is same-site
 	// and the tool's SameSite=Lax state cookie comes with it.
 	toolURL := strings.Replace("http://"+ts.Listener.Addr().String(), "127.0.0.1", "localhost", 1)
-	tool := testtool.New(testtool.Config{
+	cfg := testtool.Config{
 		Issuer: issuer, ClientID: "my-tool", DeploymentID: "dep-1",
 		AuthURL: issuer + "/auth", JWKSURL: issuer + "/.well-known/jwks.json", LaunchURL: toolURL + "/launch",
 		Flaws: flaws,
-	})
+	}
+	opts := scenario.StarterOptions{ToolName: "my-tool", LoginURL: toolURL + "/login", LaunchURL: toolURL + "/launch"}
+	if deepLinking {
+		toolKeys.once.Do(func() { toolKeys.key, toolKeys.err = keys.Generate() })
+		if toolKeys.err != nil {
+			t.Fatal(toolKeys.err)
+		}
+		cfg.Key = toolKeys.key
+		opts.DeepLinkingURL, opts.JWKSURL = toolURL+"/deep-link", toolURL+"/jwks"
+	}
+	tool := testtool.New(cfg)
 	ts.Config.Handler = tool.Handler()
 	ts.Start()
 	t.Cleanup(ts.Close)
 	key, _ := keyFile(t)
-	return toolEnv{scenario: writeScenario(t, toolURL), addr: addr, key: key, toolURL: toolURL}
+	return toolEnv{scenario: writeStarterScenario(t, opts), addr: addr, key: key, toolURL: toolURL}
 }
 
 func (e toolEnv) test(extra ...string) (code int, stdout, stderr string) {
@@ -80,7 +113,7 @@ func (e toolEnv) test(extra ...string) (code int, stdout, stderr string) {
 }
 
 func TestTestPasses(t *testing.T) {
-	e := startTool(t)
+	e := startToolEnv(t, true)
 	junit := filepath.Join(t.TempDir(), "reports", "greenroom.xml")
 	code, out, errb := e.test("--junit", junit)
 	total := len(checks.All())

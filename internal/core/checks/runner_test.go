@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mghabin/greenroom/internal/core/launch"
+	"github.com/mghabin/greenroom/internal/core/lti"
 )
 
 // fakeTool answers every launch from a table: by check ID and attempt
@@ -15,6 +16,7 @@ import (
 type fakeTool struct {
 	verdicts map[string]launch.Verdict // key: check ID, or check ID + "|" + change
 	errs     map[string]error
+	problems map[string][]string // by check ID: what the tool sent back broke
 	fallback launch.Verdict
 	calls    []LaunchRequest
 }
@@ -33,7 +35,8 @@ func (f *fakeTool) Launch(_ context.Context, req LaunchRequest) (Observation, er
 			v = got
 		}
 	}
-	return Observation{Exchange: "ex-" + req.Check, ReachedTool: true, Outcome: launch.Outcome{Verdict: v, Reason: "fake " + string(v) + "."}}, nil
+	return Observation{Exchange: "ex-" + req.Check, ReachedTool: true, Outcome: launch.Outcome{Verdict: v, Reason: "fake " + string(v) + "."},
+		Problems: f.problems[req.Check]}, nil
 }
 
 // strictTool accepts valid launches and rejects changed ones: a well-behaved tool.
@@ -247,4 +250,24 @@ type launcherFunc func(context.Context, LaunchRequest) (Observation, error)
 
 func (f launcherFunc) Launch(ctx context.Context, req LaunchRequest) (Observation, error) {
 	return f(ctx, req)
+}
+
+// What the tool sends back can fail a check the tool's verdict passes.
+func TestRunnerJudgesWhatComesBack(t *testing.T) {
+	tool := strictTool()
+	tool.problems = map[string][]string{"CORE-05": {"aud names the platform", "nonce is present"}}
+	rep, _ := run(t, tool, Selection{Checks: []string{"CORE-05", "CORE-06"}}, false)
+	if st := statuses(rep); st["CORE-05"] != Failed || st["CORE-06"] != Passed || rep.OK() {
+		t.Fatalf("statuses %v, OK %v", st, rep.OK())
+	}
+	r := rep.Results[0]
+	if r.ID != "CORE-05" || r.Got != launch.Accepted || len(r.Attempts[0].Problems) != 2 ||
+		r.Reason != "The tool answered, but what it sent back failed: aud names the platform; nonce is present." {
+		t.Fatalf("result: %+v", r)
+	}
+	for _, call := range tool.calls {
+		if call.Message != lti.MessageDeepLinkingRequest || call.Judge == "" {
+			t.Errorf("%s asked for %q judged by %q", call.Check, call.Message, call.Judge)
+		}
+	}
 }

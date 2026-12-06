@@ -15,11 +15,9 @@ import (
 )
 
 // The IDs in the catalogue. Changing this list means renumbering, which
-// ADR-008 forbids: add new checks with new IDs instead. CORE-05 (deep
-// linking) and CORE-06 (the tool's JWKS) are reserved: they arrive with
-// deep linking and the token service.
+// ADR-008 forbids: add new checks with new IDs instead.
 var wantIDs = []string{
-	"CORE-01", "CORE-02", "CORE-03", "CORE-04",
+	"CORE-01", "CORE-02", "CORE-03", "CORE-04", "CORE-05", "CORE-06",
 	"SEC-01", "SEC-02", "SEC-03", "SEC-04", "SEC-05", "SEC-06", "SEC-07", "SEC-08", "SEC-09",
 	"SEC-10", "SEC-11", "SEC-12", "SEC-13", "SEC-14", "SEC-15", "SEC-16", "SEC-17",
 }
@@ -67,6 +65,10 @@ func TestCatalogueMetadata(t *testing.T) {
 		for j, a := range c.Attempts {
 			if a.As != Instructor && a.As != Learner {
 				t.Errorf("%s attempt %d: role %q", c.ID, j, a.As)
+			}
+			// Only a deep linking request has something sent back to judge.
+			if (a.Judge != "") != (a.Message == lti.MessageDeepLinkingRequest) || (a.Message != "" && a.Message != lti.MessageDeepLinkingRequest) {
+				t.Errorf("%s attempt %d: message %q with judge %q", c.ID, j, a.Message, a.Judge)
 			}
 			// A negative check changes exactly one thing (CHK-03).
 			if c.Negative() && (a.Mutation == nil || a.Mutation.Change == "" || a.Mutation.Stage == "") {

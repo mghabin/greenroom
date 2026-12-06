@@ -12,6 +12,7 @@ import (
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/launch"
+	"github.com/mghabin/greenroom/internal/core/lti"
 	"github.com/mghabin/greenroom/internal/core/scenario"
 	"github.com/mghabin/greenroom/internal/core/services"
 	"github.com/mghabin/greenroom/internal/inspector"
@@ -145,7 +146,7 @@ func (s *Server) course(c scenario.Context, tool *scenario.Tool, withTool bool) 
 		out.Links = append(out.Links, cl)
 	}
 	if tool.DeepLinkingURL != "" {
-		out.DeepLinking = launches("", services.MessageDeepLinkingRequest)
+		out.DeepLinking = launches("", lti.MessageDeepLinkingRequest)
 	}
 	return out
 }

@@ -58,10 +58,11 @@ func TestBrokenToolFailsExactlyItsFlaws(t *testing.T) {
 	expect(t, rep, map[string]string{"SEC-02": "failed", "SEC-06": "failed", "SEC-10": "failed", "SEC-12": "failed"})
 }
 
-// The .NET reference tool, built on LtiAdvantage, passes every check (CMP-05).
+// The .NET reference tool, built on LtiAdvantage, passes every check (CMP-05)
+// it can: it does no deep linking yet, so CORE-05 and CORE-06 are skipped.
 func TestDotnetToolPassesEveryCheck(t *testing.T) {
 	code, rep, logs := runChecks(t, "samples/dotnet-tool/Dockerfile", "Now listening on", "dotnet.yaml")
-	expect(t, rep, nil)
+	expect(t, rep, map[string]string{"CORE-05": "skipped", "CORE-06": "skipped"})
 	if code != 0 {
 		t.Fatalf("exit code %d, want 0. Logs:\n%s", code, logs)
 	}

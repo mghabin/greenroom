@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/mghabin/greenroom/internal/core/launch"
+	"github.com/mghabin/greenroom/internal/core/lti"
 	"github.com/mghabin/greenroom/internal/core/mutate"
 )
 
@@ -79,12 +80,46 @@ const (
 	Learner    Role = "Learner"
 )
 
+// Judge names what a check judges in what the tool sends back, besides the
+// verdict on the launch.
+type Judge string
+
+// The judges.
+const (
+	// JudgeResponse judges a deep linking response by every rule Greenroom
+	// applies to it (CORE-05).
+	JudgeResponse Judge = "deep-linking-response"
+	// JudgeKeySet judges whether a deep linking response was signed with a
+	// key from the key set the tool publishes (CORE-06).
+	JudgeKeySet Judge = "key-set"
+)
+
 // Attempt is one launch a check makes.
 type Attempt struct {
 	// As picks the user: the first membership with this role, in scenario file order.
 	As Role `json:"as"`
 	// Mutation is the one change from a valid launch; nil for a valid launch.
 	Mutation *mutate.Mutation `json:"mutation,omitempty"`
+	// Message is the LTI message type to send. Empty means a resource link
+	// launch; lti.MessageDeepLinkingRequest asks the tool for content.
+	Message string `json:"message,omitempty"`
+	// Judge, when set, also judges what the tool sends back: the attempt
+	// fails when that breaks a rule, even though the tool accepted the launch.
+	Judge Judge `json:"judge,omitempty"`
+}
+
+// Describe says what the attempt sends, for people: a valid launch, the one
+// change a mutation makes, or a deep linking request and what is judged.
+func (a Attempt) Describe() string {
+	switch {
+	case a.Mutation != nil:
+		return a.Mutation.Change
+	case a.Judge == JudgeKeySet:
+		return "a deep linking request; the key that signed the response must be in the tool's key set"
+	case a.Message == lti.MessageDeepLinkingRequest:
+		return "a deep linking request; the response must pass every check"
+	}
+	return "a valid launch"
 }
 
 // Check is one entry in the catalogue (CHK-01).
@@ -131,13 +166,17 @@ type Observation struct {
 	// ReachedTool is true when an ID token reached the tool's launch URL.
 	ReachedTool bool `json:"reached_tool"`
 	launch.Outcome
+	// Problems are the rules that what the tool sent back broke, as the
+	// attempt's Judge saw them, such as "aud names the platform".
+	Problems []string `json:"problems,omitempty"`
 }
 
-// Launcher carries out one launch and classifies the tool's response.
+// Launcher carries out one launch and classifies the tool's response. For
+// an attempt with a Judge, it also judges what the tool sent back.
 //
 // It returns an *UnavailableError when the scenario cannot make the launch
-// (no user with the role, say), and a *launch.UnreachableError when a
-// request got no response.
+// (no user with the role, say) or the tool sent nothing back to judge, and a
+// *launch.UnreachableError when a request got no response.
 type Launcher interface {
 	Launch(ctx context.Context, req LaunchRequest) (Observation, error)
 }

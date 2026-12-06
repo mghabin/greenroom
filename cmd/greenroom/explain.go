@@ -86,11 +86,7 @@ func explainCheck(a *app, id string) error {
 	section(w, "How to fix it", c.Fix)
 	fmt.Fprintf(w, "\nLaunches\n")
 	for i, at := range c.Attempts {
-		change := "a valid launch"
-		if d := at.Mutation.Describe(); d != "" {
-			change = d
-		}
-		fmt.Fprintln(w, wrap(fmt.Sprintf("%d. As %s: %s", i+1, at.As, change), 78, "  "))
+		fmt.Fprintln(w, wrap(fmt.Sprintf("%d. As %s: %s", i+1, at.As, at.Describe()), 78, "  "))
 	}
 	if len(c.Basis) > 0 {
 		fmt.Fprintf(w, "\nBased on\n")
