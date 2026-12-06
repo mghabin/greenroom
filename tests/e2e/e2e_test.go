@@ -37,7 +37,7 @@ type report struct {
 	Format     string  `json:"format"`
 	OK         bool    `json:"ok"`
 	DurationMS float64 `json:"duration_ms"`
-	Results []struct {
+	Results    []struct {
 		ID       string `json:"id"`
 		Status   string `json:"status"`
 		Reason   string `json:"reason"`

@@ -11,7 +11,7 @@ import (
 // counts all of it.
 func TestLatestExchanges(t *testing.T) {
 	srv, platform := startAGS(t)
-	accessToken(t, platform, "t1", services.ScopeScore)            // a token request that passes
+	accessToken(t, platform, "t1", services.ScopeScore)             // a token request that passes
 	do(t, http.MethodGet, platform+"/ags/c1/lineitems", "", "", "") // a call refused for want of a token
 
 	list, total, failed := srv.LatestExchanges(5, false)
