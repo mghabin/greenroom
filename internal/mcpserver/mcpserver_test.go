@@ -284,3 +284,14 @@ func TestViewGradebook(t *testing.T) {
 		t.Errorf("an unknown course: %v %s", isErr, text)
 	}
 }
+
+// launch takes claims to set or leave out before Greenroom signs the ID
+// token, and its steps say what changed (UI-08).
+func TestLaunchClaims(t *testing.T) {
+	cs := connect(t)
+	var launched struct{ Summary string }
+	isErr, text := call(t, cs, "launch", map[string]any{"user": "learner", "claims": map[string]any{"email": nil, "x_note": "hi"}}, &launched)
+	if isErr || !strings.HasPrefix(launched.Summary, "accepted") || !strings.Contains(text, "set x_note; removed email") {
+		t.Errorf("launch with claims: %s", text)
+	}
+}

@@ -26,7 +26,7 @@ greenroom init --login-url http://localhost:3000/login --launch-url http://local
 greenroom up --scenario greenroom.yaml
 ```
 
-Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL, token URL) and, for every person in every course, two buttons: **Open in a tab** launches in your browser, and **Run headless** launches with Greenroom's own browser and reports whether your tool accepted. When your tool has a `deep_linking_url`, each course also has **Add content** buttons that send a deep linking request; the links your tool sends back join the course with launch buttons of their own. Every exchange appears live in the timeline. Open one to see each step: the checks Greenroom applied, the HTTP messages, and the ID token decoded, with each claim explained and linked to the spec. Copy a request as a curl command or a token as it was sent, or download the exchange as JSON. After a run in the Tests section, **Download the report** saves the run as one HTML file for a bug report: every result, and every step of each check that did not pass, with nothing to load.
+Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL, token URL) and, for every person in every course, two buttons: **Open in a tab** launches in your browser, and **Run headless** launches with Greenroom's own browser and reports whether your tool accepted. When your tool has a `deep_linking_url`, each course also has **Add content** buttons that send a deep linking request; the links your tool sends back join the course with launch buttons of their own. Every exchange appears live in the timeline. Open one to see each step: the checks Greenroom applied, the HTTP messages, and the ID token decoded, with each claim explained and linked to the spec. Copy a request as a curl command or a token as it was sent, or download the exchange as JSON. **Replay with edits** opens a launch's ID token claims as JSON: change them and send the launch again to the same tool, signed by Greenroom, headless or in a tab. The token carries exactly your claims, except that the nonce, the times and a deep linking request's return URL and data are made fresh unless you change them. After a run in the Tests section, **Download the report** saves the run as one HTML file for a bug report: every result, and every step of each check that did not pass, with nothing to load.
 
 The inspector works from the keyboard: `j` and `k` move through the timeline and `Enter` opens an exchange, `/` searches every exchange Greenroom has kept, `f` shows failures only, and `g` then a section's letter switches section. `Ctrl+K` (`⌘K` on a Mac) opens a command palette that goes to any section, course, check or exchange. `?` lists every shortcut.
 
@@ -108,6 +108,13 @@ tools:
     # ...
     markers:
       accepted: { status: 200, body_contains: 'data-greenroom="launched"' }
+```
+
+To see how your tool takes a claim it does not expect, give `claims`: each one replaces what Greenroom would send, and `null` leaves it out. Greenroom signs the token as usual.
+
+```sh
+curl -s localhost:7357/api/launches -H 'Content-Type: application/json' \
+  -d '{"user": "noor", "claims": {"email": null, "https://purl.imsglobal.org/spec/lti/claim/roles": []}}'
 ```
 
 With an accepted marker set, a 200 page without it is inconclusive, so an error page served with status 200 never passes. The headless browser only sends requests to Greenroom and the URLs of the tools in your scenario, never to link-local or cloud metadata addresses, and gives up on a request after 10 seconds.
