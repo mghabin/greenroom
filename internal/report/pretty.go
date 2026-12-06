@@ -181,6 +181,8 @@ func (p *Pretty) symbol(k kind) string {
 		return p.paint(yellow, "?")
 	case kindWarning:
 		return p.paint(yellow, "!")
+	case kindExpected:
+		return p.paint(dim, "~")
 	default:
 		return p.paint(dim, "-")
 	}

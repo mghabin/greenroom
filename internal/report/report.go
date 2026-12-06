@@ -38,12 +38,17 @@ const (
 	kindInconclusive             // unclear, and fails the run
 	kindError                    // could not run: an environment problem
 	kindWarning                  // failed or unclear, but does not fail the run
+	kindExpected                 // failed or unclear as the baseline expects: does not fail the run (CHK-06)
 	kindSkipped
 	kindPassed
 )
 
 func kindOf(r checks.Result, strict bool) kind {
 	switch {
+	case r.Lapsed():
+		return kindFailed
+	case r.Expected():
+		return kindExpected
 	case r.Status == checks.Passed:
 		return kindPassed
 	case r.Status == checks.Skipped:
@@ -68,6 +73,9 @@ type Tally struct {
 	Inconclusive int `json:"inconclusive"`
 	// Warnings are failed or inconclusive results that do not fail the run.
 	Warnings int `json:"warnings"`
+	// Expected are failed or inconclusive results the baseline expects
+	// (CHK-06); they do not fail the run either.
+	Expected int `json:"expected"`
 	Skipped  int `json:"skipped"`
 	// Errors are checks that could not run, such as when the tool cannot be reached.
 	Errors int `json:"errors"`
@@ -86,6 +94,8 @@ func Count(rep *checks.Report) Tally {
 			t.Inconclusive++
 		case kindWarning:
 			t.Warnings++
+		case kindExpected:
+			t.Expected++
 		case kindSkipped:
 			t.Skipped++
 		case kindError:
@@ -114,6 +124,9 @@ func (t Tally) parts() []part {
 	}
 	if t.Warnings > 0 {
 		ps = append(ps, part{plural(t.Warnings, "warning", "warnings"), kindWarning, false})
+	}
+	if t.Expected > 0 {
+		ps = append(ps, part{plural(t.Expected, "expected failure", "expected failures"), kindExpected, false})
 	}
 	if t.Skipped > 0 {
 		ps = append(ps, part{fmt.Sprintf("%d skipped", t.Skipped), kindSkipped, false})
@@ -166,9 +179,10 @@ type finding struct {
 }
 
 // findings lists what a summary must explain, most serious first: checks
-// that failed, were inconclusive, could not run, or warn, then checks that
-// were skipped for a reason, such as a scenario without actions; not those
-// skipped on request. Checks that made no launch, such as negative checks
+// that failed, were inconclusive, could not run, or warn, then failures the
+// baseline expects, checks that were skipped for a reason, such as a
+// scenario without actions, and checks that pass despite a baseline entry;
+// not those skipped on request. Checks that made no launch, such as negative checks
 // after a failed control, are grouped by reason, so that one cause is
 // explained once.
 func findings(rep *checks.Report) []finding {
@@ -176,7 +190,7 @@ func findings(rep *checks.Report) []finding {
 	groups := map[string]int{}
 	for _, r := range rep.Results {
 		k := kindOf(r, rep.Strict)
-		if k == kindPassed || (k == kindSkipped && r.Reason == checks.SkippedByChoice) {
+		if (k == kindPassed && !r.Unneeded()) || (k == kindSkipped && r.Reason == checks.SkippedByChoice) {
 			continue
 		}
 		if len(r.Attempts) > 0 && k != kindSkipped {
@@ -248,6 +262,26 @@ const environmentFix = "Check that your tool is running and that the scenario's 
 // warningNote says why a warning does not fail the run.
 const warningNote = "This check is a warning: it fails the run only with --strict."
 
+// BaselineNote says how a result stands against its baseline entry, when
+// that matters to the reader: a failure the entry expects, an entry that
+// ran out, or one the check no longer needs (CHK-06).
+func BaselineNote(r checks.Result) string {
+	b := r.Baseline
+	switch {
+	case b == nil:
+		return ""
+	case r.Lapsed() && r.Status == checks.Passed:
+		return "It passes now, and its baseline entry ran out on " + b.Until + ": remove the entry."
+	case r.Lapsed():
+		return "Its baseline entry ran out on " + b.Until + ", so it fails the run again. Fix it and remove the entry, or renew the entry with a reason and a new date. The entry said: " + b.Reason
+	case r.Expected():
+		return "Expected to fail until " + b.Until + ": " + b.Reason
+	case r.Unneeded():
+		return "It passes now, though the baseline expects it to fail until " + b.Until + ": remove the entry."
+	}
+	return ""
+}
+
 // detail is one labelled line of a finding, such as "fix  Store each nonce…".
 type detail struct{ label, text string }
 
@@ -260,10 +294,18 @@ func (f finding) details() []detail {
 			ds = append(ds, detail{label, text})
 		}
 	}
+	if r.Status == checks.Passed { // it passes; only its baseline entry needs a word
+		add("baseline", BaselineNote(r))
+		add("more", explainCommand(r.ID))
+		return ds
+	}
 	if len(f.ids) > 0 {
 		add("reason", r.Reason)
 		if len(f.ids) == 1 && r.Check != nil && f.kind != kindSkipped {
 			add("why", r.Check.Why)
+		}
+		if len(f.ids) == 1 {
+			add("baseline", BaselineNote(r))
 		}
 		return ds
 	}
@@ -291,6 +333,7 @@ func (f finding) details() []detail {
 	if f.kind == kindWarning {
 		add("note", warningNote)
 	}
+	add("baseline", BaselineNote(r))
 	add("more", explainCommand(r.ID))
 	return ds
 }

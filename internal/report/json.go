@@ -54,6 +54,8 @@ type jsonResult struct {
 	Explain    string         `json:"explain"`
 	DurationMS float64        `json:"duration_ms"`
 	Attempts   []jsonAttempt  `json:"attempts"`
+	// Baseline is the baseline's entry for the check, if it has one (CHK-06).
+	Baseline *checks.Baselined `json:"baseline,omitempty"`
 }
 
 type jsonAttempt struct {
@@ -105,6 +107,7 @@ func jsonResultOf(r checks.Result, strict bool) jsonResult {
 		Explain:    explainCommand(r.ID),
 		DurationMS: millis(r.Duration),
 		Attempts:   make([]jsonAttempt, 0, len(r.Attempts)),
+		Baseline:   r.Baseline,
 	}
 	if c := r.Check; c != nil {
 		out.Suite, out.Severity, out.Expect = c.Suite, c.Severity, c.Expect

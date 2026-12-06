@@ -112,11 +112,17 @@ func TestFragment(t *testing.T) {
 
 func TestOtherViews(t *testing.T) {
 	sc := scenario.Demo()
+	withBaseline := *sc
+	withBaseline.Baseline = []scenario.BaselineEntry{{Check: "SEC-10", Tool: "my-tool", Reason: "The nonce store ships in March.", Until: "2027-03-31"}}
+	withBaseline.Options = map[string]any{"token-lifetime": "30s"}
 	checks := map[string]struct {
 		c    templ.Component
 		want []string
 	}{
 		"scenario": {ScenarioPage(ScenarioView{Source: "demo", Issuer: "http://localhost:7357", Scenario: sc}), []string{"Greenroom Academy", "my-tool", "bio-101", "Dana Rivera"}},
+		"baseline": {ScenarioPage(ScenarioView{Source: "s.yaml", Issuer: "http://localhost:7357", Scenario: &withBaseline}), []string{
+			"<h2>Baseline</h2>", `href="/tests/SEC-10?tool=my-tool"`, "2027-03-31", "The nonce store ships in March.", "token-lifetime",
+		}},
 		"roster": {RosterView(Roster{Course: Course{Title: "Course One"}, Members: []Member{{ID: "u1", Name: "Pat", Roles: []string{"Learner"},
 			RoleURIs: []string{"http://purl.imsglobal.org/vocab/lis/v2/membership#Learner"}}}}), []string{"Roster: Course One", "membership#Learner"}},
 		"error":     {LaunchError("Stopped", events.Check{Param: "nonce", Rule: "nonce is present", Fix: "Send one."}), []string{"Stopped", "nonce", "Send one.", "<em>nothing</em>"}},

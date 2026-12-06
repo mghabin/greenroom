@@ -2,7 +2,8 @@ name: action-test
 
 # Tests action.yml as a workflow uses it: against two copies of
 # samples/broken-tool that an earlier step started. With its flaws off the
-# tool must pass; with them on it must fail exactly its four checks. ci.yml
+# tool must pass; with them on it must fail exactly its four checks; and with
+# a baseline that expects those four, it must pass again (CHK-06). ci.yml
 # calls it on Linux, macOS and Windows for every push.
 on:
   workflow_call:
@@ -68,6 +69,34 @@ jobs:
           echo "Step outcome: $OUTCOME. Failed: $failed"
           if [ "$OUTCOME" != failure ] || [ "$failed" != "SEC-02 SEC-06 SEC-10 SEC-12 " ]; then
             echo "::error title=GitHub Action::The broken tool must fail SEC-02, SEC-06, SEC-10 and SEC-12, and only those. It failed: ${failed:-nothing}; step outcome: $OUTCOME."
+            exit 1
+          fi
+
+      - name: Write a scenario whose baseline expects the four flaws
+        run: |
+          cp tests/action/greenroom.yaml baseline.yaml
+          cat >> baseline.yaml <<'EOF'
+
+          baseline:
+            - { check: SEC-02, tool: broken-tool, reason: The sample accepts alg none on purpose., until: 2099-12-31 }
+            - { check: SEC-06, tool: broken-tool, reason: The sample ignores aud on purpose., until: 2099-12-31 }
+            - { check: SEC-10, tool: broken-tool, reason: The sample keeps no nonces on purpose., until: 2099-12-31 }
+            - { check: SEC-12, tool: broken-tool, reason: The sample ignores deployment_id on purpose., until: 2099-12-31 }
+          EOF
+
+      - name: With the baseline, the broken tool passes
+        uses: ./
+        with:
+          scenario: baseline.yaml
+          tool: broken-tool
+          suite: security
+          junit: reports/broken-tool-baseline.xml
+
+      - name: Its four flaws are expected failures
+        run: |
+          expected=$(grep -c '<skipped message="Expected to fail until 2099-12-31' reports/broken-tool-baseline.xml || true)
+          if [ "$expected" != 4 ]; then
+            echo "::error title=GitHub Action::With the baseline, the broken tool's four flaws must be expected failures; the JUnit report has ${expected:-none}."
             exit 1
           fi
 
