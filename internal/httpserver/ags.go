@@ -47,8 +47,8 @@ func (s *Server) agsEndpoint(t *scenario.Tool, c *scenario.Context, link *scenar
 	}
 	claim := map[string]any{"scope": scopes}
 	query := s.serviceQuery(t.Name)
-	if slices.Contains(scopes, services.ScopeLineItem) || slices.Contains(scopes, services.ScopeLineItemReadOnly) {
-		claim["lineitems"] = services.WithQuery(s.grades.LineItemsURL(c.ID), query)
+	if u := s.lineItemsURL(t, c.ID); u != "" {
+		claim["lineitems"] = services.WithQuery(u, query)
 	}
 	if link == nil {
 		return claim
@@ -57,6 +57,16 @@ func (s *Server) agsEndpoint(t *scenario.Tool, c *scenario.Context, link *scenar
 		claim["lineitem"] = services.WithQuery(u, query)
 	}
 	return claim
+}
+
+// lineItemsURL is a context's line items URL for a tool that may read or
+// manage line items, and empty for any other: launches leave it out.
+func (s *Server) lineItemsURL(t *scenario.Tool, contextID string) string {
+	scopes := t.ScopeURIs()
+	if !slices.Contains(scopes, services.ScopeLineItem) && !slices.Contains(scopes, services.ScopeLineItemReadOnly) {
+		return ""
+	}
+	return s.grades.LineItemsURL(contextID)
 }
 
 // agsHandler serves one grade passback endpoint. op is "", "scores" or

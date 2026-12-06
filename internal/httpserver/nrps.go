@@ -20,13 +20,23 @@ const (
 // nrpsEndpoint is the launch's roster claim, or nil when the tool may not
 // read rosters.
 func (s *Server) nrpsEndpoint(t *scenario.Tool, c *scenario.Context) map[string]any {
-	if !slices.Contains(t.ScopeURIs(), services.ScopeMemberships) {
+	u := s.membershipsURL(t, c.ID)
+	if u == "" {
 		return nil
 	}
 	return map[string]any{
-		"context_memberships_url": services.WithQuery(s.roster.MembershipsURL(c.ID), s.serviceQuery(t.Name)),
+		"context_memberships_url": services.WithQuery(u, s.serviceQuery(t.Name)),
 		"service_versions":        []string{"2.0"},
 	}
+}
+
+// membershipsURL is a context's roster URL for a tool that may read
+// rosters, and empty for any other: launches leave it out.
+func (s *Server) membershipsURL(t *scenario.Tool, contextID string) string {
+	if !slices.Contains(t.ScopeURIs(), services.ScopeMemberships) {
+		return ""
+	}
+	return s.roster.MembershipsURL(contextID)
 }
 
 // handleMemberships is GET /nrps/{context}/memberships: the course's roster

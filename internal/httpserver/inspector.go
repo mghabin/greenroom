@@ -52,35 +52,55 @@ func (s *Server) shell(section inspector.Section, title string) inspector.Shell 
 		Section: section, Timeline: list,
 		Nav: []inspector.NavItem{
 			{Section: inspector.SectionLaunches, Label: "Launches", Href: "/"},
+			{Section: inspector.SectionServices, Label: "Services", Href: "/services"},
 			{Section: inspector.SectionTests, Label: "Tests", Href: "/tests"},
-			{Section: inspector.SectionRoster, Label: "Roster", Href: "/roster"},
 			{Section: inspector.SectionGradebook, Label: "Gradebook", Href: "/gradebook"},
+			{Section: inspector.SectionRoster, Label: "Roster", Href: "/roster"},
 			{Section: inspector.SectionKeys, Label: "Keys", Href: "/keys"},
 			{Section: inspector.SectionScenario, Label: "Scenario", Href: "/scenario"},
 		},
 	}
 }
 
+// toolChoices lists the scenario's tools to pick from, when it has several.
+func (s *Server) toolChoices(selected *scenario.Tool, href func(name string) string) []inspector.Choice {
+	if len(s.sc.Tools) < 2 {
+		return nil
+	}
+	out := make([]inspector.Choice, 0, len(s.sc.Tools))
+	for _, t := range s.sc.Tools {
+		out = append(out, inspector.Choice{Name: t.Name, Href: href(t.Name), Selected: t.Name == selected.Name})
+	}
+	return out
+}
+
+// inspectorTool is the tool an inspector request names in ?tool= or its
+// form, or the scenario's first. It is nil for a name the scenario lacks.
+func (s *Server) inspectorTool(name string) *scenario.Tool {
+	if name == "" {
+		return &s.sc.Tools[0]
+	}
+	t, _ := s.sc.Tool(name)
+	return t
+}
+
+// noSuchTool answers an inspector request for a tool the scenario lacks.
+func (s *Server) noSuchTool(w http.ResponseWriter, r *http.Request, section inspector.Section) {
+	s.page(w, r, http.StatusNotFound, section, "Not found",
+		inspector.NotFound("The scenario has no tool named "+r.URL.Query().Get("tool")+"."))
+}
+
 // handleHome is the Launches section: GET /?tool=name (UI-01).
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
-	tool := &s.sc.Tools[0]
-	if name := r.URL.Query().Get("tool"); name != "" {
-		t, ok := s.sc.Tool(name)
-		if !ok {
-			s.page(w, r, http.StatusNotFound, inspector.SectionLaunches, "Not found",
-				inspector.NotFound("The scenario has no tool named "+name+"."))
-			return
-		}
-		tool = t
+	tool := s.inspectorTool(r.URL.Query().Get("tool"))
+	if tool == nil {
+		s.noSuchTool(w, r, inspector.SectionLaunches)
+		return
 	}
 	multi := len(s.sc.Tools) > 1
-	h := inspector.Home{Platform: s.sc.Platform.Name, Tool: tool.Name}
-	if multi {
-		for _, t := range s.sc.Tools {
-			h.Tools = append(h.Tools, inspector.Choice{
-				Name: t.Name, Href: "/?tool=" + url.QueryEscape(t.Name), Selected: t.Name == tool.Name,
-			})
-		}
+	h := inspector.Home{
+		Platform: s.sc.Platform.Name, Tool: tool.Name,
+		Tools: s.toolChoices(tool, func(name string) string { return "/?tool=" + url.QueryEscape(name) }),
 	}
 	for _, c := range s.sc.Contexts {
 		h.Courses = append(h.Courses, s.course(c, tool, multi))
