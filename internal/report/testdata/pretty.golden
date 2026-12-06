@@ -1,0 +1,38 @@
+Greenroom 1.2.3 · scenario greenroom.yaml · tool my-tool (http://tool.test/login)
+
+  ✓ CORE-01  accepts an instructor resource-link launch (control)    38 ms
+  ! CORE-04  accepts unknown extra claims                            12 ms
+  ✓ SEC-02   rejects an unsigned token (alg: none)                   11 ms
+  ✗ SEC-10   rejects a replayed nonce                                17 ms
+  ? SEC-12   rejects an unknown deployment                            9 ms
+  - SEC-05   rejects the wrong issuer                              skipped
+
+  ✗ SEC-10   rejects a replayed nonce
+             expected  rejected
+             got       accepted: HTTP 200 from http://tool.test/launch
+             when      the accepted launch's ID token sent in answer to a new login
+             reason    Status 200 counts as accepted: the scenario sets no markers.
+             why       Anyone who captures one launch can replay it as that user.
+             fix       Check that the token's nonce is the one you issued for this login, store each nonce you accept and refuse it the second time, and make state single-use.
+             more      greenroom explain SEC-10
+
+  ? SEC-12   rejects an unknown deployment
+             expected  rejected
+             got       inconclusive: HTTP 302 from http://tool.test/error
+             when      deployment_id set to unknown-deployment
+             reason    The response matched neither marker.
+             why       Tools map deployments to customers. An unknown deployment would land users in the wrong account, or in none.
+             fix       Look up the deployment ID for this issuer and client ID, and reject launches from deployments you do not know.
+             more      greenroom explain SEC-12
+
+  ! CORE-04  accepts unknown extra claims
+             expected  accepted
+             got       rejected: HTTP 400 from http://tool.test/launch
+             when      two vendor extension claims added
+             reason    Status 400 counts as rejected.
+             why       Platforms add their own claims. A tool that rejects claims it does not know breaks when an LMS adds one.
+             fix       Ignore claims you do not use instead of validating the token against a closed list.
+             note      This check is a warning: it fails the run only with --strict.
+             more      greenroom explain CORE-04
+
+6 checks · 2 passed · 1 failed · 1 inconclusive · 1 warning · 1 skipped · 1.4 s

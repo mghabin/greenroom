@@ -201,6 +201,21 @@ func (p *platform) serve(ctx context.Context) error {
 	return nil
 }
 
+// background serves until the returned function is called, which shuts the
+// platform down.
+func (p *platform) background() (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		_ = p.serve(ctx) // a server that fails on its own shows up as an unreachable platform
+		close(done)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
 // printBanner says where Greenroom runs and how to register it in each tool.
 func (p *platform) printBanner(w io.Writer) {
 	fmt.Fprintf(w, "Greenroom %s is running at %s\n\n", version, p.issuer)

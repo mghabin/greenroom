@@ -196,23 +196,29 @@ Scope: `https://purl.imsglobal.org/spec/lti-nrps/scope/contextmembership.readonl
 
 `doctor` checks that the tool's URLs answer, certificates are valid, the tool's JWKS can be fetched and parsed, the redirect URI is registered, and the clocks agree.
 
-Target output:
+Target output (CORE-01 runs first as the positive control):
 
 ```text
 $ greenroom test --suite security
-Greenroom 0.1.0 · scenario greenroom.yaml · tool my-tool (http://localhost:5000)
+Greenroom 0.1.0 · scenario greenroom.yaml · tool my-tool (http://localhost:5000/login)
 
-  ✓ SEC-01  rejects a token signed by an unknown key          38 ms
-  ✓ SEC-02  rejects an unsigned token (alg: none)             11 ms
+  ✓ CORE-01  accepts an instructor resource-link launch (control)      38 ms
+  ✓ SEC-01   rejects a token signed by an unknown key                  21 ms
+  ✓ SEC-02   rejects an unsigned token (alg: none)                     11 ms
   …
-  ✗ SEC-10  rejects a replayed nonce                          17 ms
-            expected  rejected
-            got       200 OK, accepted marker found
-            why       Anyone who captures one launch can replay it as that user.
-            fix       Store each nonce and refuse it the second time.
-            more      greenroom explain SEC-10
+  ✗ SEC-10   rejects a replayed nonce                                  17 ms
+  …
 
-17 checks · 16 passed · 1 failed · 0 inconclusive · 1.4 s
+  ✗ SEC-10   rejects a replayed nonce
+             expected  rejected
+             got       accepted: HTTP 200 from http://localhost:5000/launch
+             when      the accepted launch's ID token sent in answer to a new login
+             reason    The accepted marker matched: status 200 and body contains "Course home".
+             why       Anyone who captures one launch can replay it as that user.
+             fix       Check that the token's nonce is the one you issued for this login, …
+             more      greenroom explain SEC-10
+
+18 checks · 17 passed · 1 failed · 0 inconclusive · 1.4 s
 ```
 
 ### 6.10 Inspector (UI)

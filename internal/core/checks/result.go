@@ -89,15 +89,18 @@ func (r *Report) Counts() Counts {
 	return c
 }
 
-// Blocking reports whether a result fails the run. A failed or
-// inconclusive check of severity error fails it; a warning does so only in
-// strict mode. Skipped and passed checks never do.
-func (r *Report) Blocking(res Result) bool {
+// Blocks reports whether the result fails a run. A check of severity error
+// fails it when it failed, was inconclusive or could not run; a warning does
+// so only in strict mode. Skipped and passed checks never do.
+func (res Result) Blocks(strict bool) bool {
 	if res.Status != Failed && res.Status != Inconclusive && res.Status != Errored {
 		return false
 	}
-	return res.Check == nil || res.Check.Severity == Error || r.Strict
+	return res.Check == nil || res.Check.Severity == Error || strict
 }
+
+// Blocking reports whether a result fails this run (see Result.Blocks).
+func (r *Report) Blocking(res Result) bool { return res.Blocks(r.Strict) }
 
 // OK reports whether the run passed: no result blocks it.
 func (r *Report) OK() bool {

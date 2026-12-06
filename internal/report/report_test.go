@@ -1,0 +1,428 @@
+package report
+
+import (
+	"bytes"
+	"encoding/json"
+	"encoding/xml"
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mghabin/greenroom/internal/core/checks"
+	"github.com/mghabin/greenroom/internal/core/launch"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files in testdata")
+
+const ms = time.Millisecond
+
+func lookup(t *testing.T, id string) *checks.Check {
+	t.Helper()
+	c, ok := checks.Lookup(id)
+	if !ok {
+		t.Fatalf("no check %s", id)
+	}
+	return c
+}
+
+func attempt(exchange, change string, v launch.Verdict, status int, path, reason string) checks.AttemptResult {
+	return checks.AttemptResult{
+		Change: change,
+		As:     checks.Instructor,
+		Observation: checks.Observation{
+			Exchange:    exchange,
+			ReachedTool: true,
+			Outcome: launch.Outcome{
+				Verdict:  v,
+				Reason:   reason,
+				Evidence: launch.Evidence{URL: "http://tool.test" + path, Status: status},
+			},
+		},
+	}
+}
+
+// fixture is a run with one result of every kind: passed, a warning, failed,
+// inconclusive and skipped, with CORE-01 added as the positive control.
+func fixture(t *testing.T) (Run, *checks.Plan, *checks.Report) {
+	t.Helper()
+	core1, core4, sec2 := lookup(t, "CORE-01"), lookup(t, "CORE-04"), lookup(t, "SEC-02")
+	sec5, sec10, sec12 := lookup(t, "SEC-05"), lookup(t, "SEC-10"), lookup(t, "SEC-12")
+	const noMarkers = "Status 200 counts as accepted: the scenario sets no markers."
+	plan := &checks.Plan{Checks: []*checks.Check{core1, core4, sec2, sec10, sec12}, Skipped: []*checks.Check{sec5}, Control: true}
+	rep := &checks.Report{
+		Tool:     "my-tool",
+		Started:  time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC),
+		Duration: 1400 * ms,
+		Results: []checks.Result{
+			{
+				Check: core1, ID: "CORE-01", Status: checks.Passed, Got: launch.Accepted, Control: true, Duration: 38 * ms,
+				Reason:   "The tool accepted the launch. " + noMarkers,
+				Attempts: []checks.AttemptResult{attempt("ex-1", "", launch.Accepted, 200, "/launch", noMarkers)},
+			},
+			{
+				Check: core4, ID: "CORE-04", Status: checks.Failed, Got: launch.Rejected, Duration: 12 * ms,
+				Reason:   "Expected accepted, got rejected when two vendor extension claims added. Status 400 counts as rejected.",
+				Attempts: []checks.AttemptResult{attempt("ex-2", "two vendor extension claims added", launch.Rejected, 400, "/launch", "Status 400 counts as rejected.")},
+			},
+			{
+				Check: sec2, ID: "SEC-02", Status: checks.Passed, Got: launch.Rejected, Duration: 11 * ms,
+				Reason:   "The tool rejected the launch. Status 401 counts as rejected.",
+				Attempts: []checks.AttemptResult{attempt("ex-3", "alg set to none, signature removed", launch.Rejected, 401, "/launch", "Status 401 counts as rejected.")},
+			},
+			{
+				Check: sec10, ID: "SEC-10", Status: checks.Failed, Got: launch.Accepted, Duration: 17 * ms,
+				Reason: "Expected rejected, got accepted when the accepted launch's ID token sent in answer to a new login. " + noMarkers,
+				Attempts: []checks.AttemptResult{
+					attempt("ex-4", "the accepted launch posted again", launch.Rejected, 400, "/launch", "Status 400 counts as rejected."),
+					attempt("ex-5", "the accepted launch's ID token sent in answer to a new login", launch.Accepted, 200, "/launch", noMarkers),
+				},
+			},
+			{
+				Check: sec12, ID: "SEC-12", Status: checks.Inconclusive, Got: launch.Inconclusive, Duration: 9 * ms,
+				Reason:   "Expected rejected, but the response was unclear when deployment_id set to unknown-deployment. The response matched neither marker.",
+				Attempts: []checks.AttemptResult{attempt("ex-6", "deployment_id set to unknown-deployment", launch.Inconclusive, 302, "/error", "The response matched neither marker.")},
+			},
+			{Check: sec5, ID: "SEC-05", Status: checks.Skipped, Reason: "Skipped with --skip."},
+		},
+	}
+	return Run{Version: "1.2.3", Scenario: "greenroom.yaml", Tool: "my-tool", ToolURL: "http://tool.test/login"}, plan, rep
+}
+
+// play feeds a finished run to a pretty report, the way the runner would.
+func play(p *Pretty, run Run, plan *checks.Plan, rep *checks.Report) {
+	p.Begin(run, plan)
+	for _, r := range rep.Results {
+		p.CheckStarted(r.Check)
+		p.CheckDone(r)
+	}
+	p.End(rep)
+}
+
+// golden compares got with testdata/name, line by line, so that a failure
+// names each line that differs. go test -update rewrites the file.
+func golden(t *testing.T, name string, got []byte) {
+	t.Helper()
+	path := filepath.Join("testdata", name)
+	if *update {
+		if err := os.WriteFile(path, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(got, want) {
+		return
+	}
+	gl, wl := strings.Split(string(got), "\n"), strings.Split(string(want), "\n")
+	shown := 0
+	for i := 0; i < max(len(gl), len(wl)) && shown < 10; i++ {
+		var g, w string
+		if i < len(gl) {
+			g = gl[i]
+		}
+		if i < len(wl) {
+			w = wl[i]
+		}
+		if g != w {
+			t.Errorf("%s:%d: got %q, want %q", name, i+1, g, w)
+			shown++
+		}
+	}
+}
+
+func TestPrettyGolden(t *testing.T) {
+	run, plan, rep := fixture(t)
+	var b bytes.Buffer
+	play(NewPretty(&b, PrettyOptions{}), run, plan, rep)
+	golden(t, "pretty.golden", b.Bytes())
+}
+
+func TestPrettyColorAndLiveLine(t *testing.T) {
+	run, plan, rep := fixture(t)
+	var b bytes.Buffer
+	play(NewPretty(&b, PrettyOptions{Color: true}), run, plan, rep)
+	out := b.String()
+	for _, want := range []string{
+		"\x1b[2m…\x1b[0m CORE-01",             // the running line
+		"\r\x1b[2K  \x1b[32m✓\x1b[0m CORE-01", // replaced by the result
+		"\x1b[31m✗\x1b[0m SEC-10",
+		"\x1b[33m?\x1b[0m SEC-12",
+		"\x1b[33m!\x1b[0m CORE-04",
+		"\x1b[31m1 failed\x1b[0m",
+		"0 errors", // absent: no errors
+	} {
+		if want == "0 errors" {
+			if strings.Contains(out, want) {
+				t.Errorf("the summary shows %q", want)
+			}
+			continue
+		}
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%q", want, out)
+		}
+	}
+}
+
+func TestPrettyFitsTheTerminal(t *testing.T) {
+	run, plan, rep := fixture(t)
+	var b bytes.Buffer
+	play(NewPretty(&b, PrettyOptions{Width: 50}), run, plan, rep)
+	if !strings.Contains(b.String(), "  ✓ CORE-01  accepts an instructor resou…  ") {
+		t.Errorf("the long title was not shortened to fit 50 columns:\n%s", b.String())
+	}
+}
+
+func TestStrictTurnsWarningsIntoFailures(t *testing.T) {
+	_, _, rep := fixture(t)
+	if c := Count(rep); c.Warnings != 1 || c.Failed != 1 || c.Passed != 2 || c.Inconclusive != 1 || c.Skipped != 1 || c.Total != 6 {
+		t.Errorf("counts %+v", c)
+	}
+	rep.Strict = true
+	if c := Count(rep); c.Warnings != 0 || c.Failed != 2 {
+		t.Errorf("strict counts %+v", c)
+	}
+}
+
+func TestJSON(t *testing.T) {
+	run, _, rep := fixture(t)
+	var b bytes.Buffer
+	if err := WriteJSON(&b, run, rep); err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Format     string  `json:"format"`
+		Version    int     `json:"version"`
+		Greenroom  string  `json:"greenroom"`
+		OK         bool    `json:"ok"`
+		DurationMS float64 `json:"duration_ms"`
+		Counts     Tally   `json:"counts"`
+		Tool       struct {
+			Name     string `json:"name"`
+			LoginURL string `json:"login_url"`
+		} `json:"tool"`
+		Results []struct {
+			ID         string  `json:"id"`
+			Status     string  `json:"status"`
+			Blocking   bool    `json:"blocking"`
+			Control    bool    `json:"control"`
+			Expect     string  `json:"expect"`
+			Explain    string  `json:"explain"`
+			DurationMS float64 `json:"duration_ms"`
+			Attempts   []struct {
+				Change   string `json:"change"`
+				Exchange string `json:"exchange"`
+				Verdict  string `json:"verdict"`
+				Evidence *struct {
+					Status int    `json:"status"`
+					URL    string `json:"url"`
+				} `json:"evidence"`
+			} `json:"attempts"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(b.Bytes(), &doc); err != nil {
+		t.Fatalf("%v:\n%s", err, b.String())
+	}
+	if doc.Format != JSONFormat || doc.Version != JSONVersion || doc.Greenroom != "1.2.3" || doc.OK || doc.DurationMS != 1400 ||
+		doc.Tool.Name != "my-tool" || doc.Tool.LoginURL != "http://tool.test/login" || doc.Counts != Count(rep) || len(doc.Results) != 6 {
+		t.Fatalf("report: %+v", doc)
+	}
+	core1, core4, sec10, sec5 := doc.Results[0], doc.Results[1], doc.Results[3], doc.Results[5]
+	if !core1.Control || core1.Blocking || core1.Expect != "accepted" || core1.DurationMS != 38 {
+		t.Errorf("CORE-01: %+v", core1)
+	}
+	if core4.Status != "failed" || core4.Blocking {
+		t.Errorf("CORE-04 is a warning: %+v", core4)
+	}
+	a := sec10.Attempts
+	if !sec10.Blocking || sec10.Explain != "greenroom explain SEC-10" || len(a) != 2 || a[1].Verdict != "accepted" ||
+		a[1].Exchange != "ex-5" || a[1].Evidence == nil || a[1].Evidence.Status != 200 {
+		t.Errorf("SEC-10: %+v", sec10)
+	}
+	if sec5.Status != "skipped" || sec5.Attempts == nil || len(sec5.Attempts) != 0 {
+		t.Errorf("SEC-05: attempts must be an empty list, not null: %+v", sec5)
+	}
+	if !strings.Contains(b.String(), `"started": "2026-12-01T09:00:00Z"`) {
+		t.Errorf("started time:\n%s", b.String())
+	}
+}
+
+func TestJUnit(t *testing.T) {
+	run, _, rep := fixture(t)
+	var b bytes.Buffer
+	if err := WriteJUnit(&b, run, rep); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(b.String(), xml.Header) {
+		t.Errorf("no XML header:\n%s", b.String())
+	}
+	var doc junitSuites
+	if err := xml.Unmarshal(b.Bytes(), &doc); err != nil {
+		t.Fatalf("%v:\n%s", err, b.String())
+	}
+	if doc.Tests != 6 || doc.Failures != 2 || doc.Errors != 0 || doc.Skipped != 1 || doc.Time != "1.400" || len(doc.Suites) != 2 {
+		t.Fatalf("totals: %+v", doc)
+	}
+	core, sec := doc.Suites[0], doc.Suites[1]
+	if core.Name != "core" || core.Tests != 2 || core.Failures != 0 || core.Timestamp != "2026-12-01T09:00:00" || core.Time != "0.050" {
+		t.Errorf("core suite: %+v", core)
+	}
+	if sec.Name != "security" || sec.Tests != 4 || sec.Failures != 2 || sec.Skipped != 1 {
+		t.Errorf("security suite: %+v", sec)
+	}
+	warning := core.Cases[1]
+	if warning.Name != "CORE-04 accepts unknown extra claims" || warning.Classname != "greenroom.core" || warning.Failure != nil ||
+		!strings.HasPrefix(warning.SystemOut, "Warning: ") || !strings.Contains(warning.SystemOut, "--strict") {
+		t.Errorf("a warning passes, with the warning in system-out: %+v", warning)
+	}
+	failed := sec.Cases[1]
+	if failed.Failure == nil || failed.Failure.Type != "failed" || !strings.Contains(failed.Failure.Text, "fix: Check that the token's nonce") ||
+		!strings.Contains(failed.Failure.Text, "more: greenroom explain SEC-10") {
+		t.Errorf("SEC-10: %+v", failed)
+	}
+	if unclear := sec.Cases[2]; unclear.Failure == nil || unclear.Failure.Type != "inconclusive" {
+		t.Errorf("SEC-12: %+v", unclear)
+	}
+	if skipped := sec.Cases[3]; skipped.Name != "SEC-05 rejects the wrong issuer" || skipped.Skipped == nil || skipped.Skipped.Message != "Skipped with --skip." {
+		t.Errorf("SEC-05: %+v", skipped)
+	}
+}
+
+func TestGitHubAnnotations(t *testing.T) {
+	_, _, rep := fixture(t)
+	var b bytes.Buffer
+	if err := GitHubAnnotations(&b, rep); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("want 3 annotations, got:\n%s", b.String())
+	}
+	for i, prefix := range []string{
+		"::error title=SEC-10 rejects a replayed nonce::expected: rejected%0Agot: accepted: HTTP 200 from http://tool.test/launch%0Awhen: ",
+		"::error title=SEC-12 rejects an unknown deployment::expected: rejected%0Agot: inconclusive",
+		"::warning title=CORE-04 accepts unknown extra claims::",
+	} {
+		if !strings.HasPrefix(lines[i], prefix) {
+			t.Errorf("annotation %d:\n%s\nwant prefix\n%s", i, lines[i], prefix)
+		}
+	}
+	if got := escapeProperty("SEC-02 rejects an unsigned token (alg: none), 100%"); got != "SEC-02 rejects an unsigned token (alg%3A none)%2C 100%25" {
+		t.Errorf("escapeProperty: %q", got)
+	}
+}
+
+func TestGitHubSummary(t *testing.T) {
+	run, _, rep := fixture(t)
+	var b bytes.Buffer
+	if err := GitHubSummary(&b, run, rep); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, want := range []string{
+		"### Greenroom: 2 checks did not pass\n",
+		"Tool `my-tool` · 6 checks · 2 passed · 1 failed · 1 inconclusive · 1 warning · 1 skipped · 1.4 s\n",
+		"| ❌ | `SEC-10` rejects a replayed nonce | Expected rejected, got accepted when",
+		"Run `greenroom explain SEC-10`. |\n",
+		"| ❔ | `SEC-12` rejects an unknown deployment |",
+		"| ⚠️ | `CORE-04` accepts unknown extra claims |",
+		"<details><summary>All 6 checks</summary>",
+		"| ✅ | `SEC-02` rejects an unsigned token (alg: none) | 11 ms |\n",
+		"| ⏭️ | `SEC-05` rejects the wrong issuer |  |\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("summary does not contain %q:\n%s", want, out)
+		}
+	}
+	if i, j := strings.Index(out, "SEC-10"), strings.Index(out, "CORE-04"); i > j {
+		t.Error("failures must come before warnings")
+	}
+}
+
+// When the control fails, the negative checks it guards are inconclusive
+// for one reason, and the summary says so once.
+func TestFindingsGroupOneCause(t *testing.T) {
+	core1 := lookup(t, "CORE-01")
+	rep := &checks.Report{Results: []checks.Result{{
+		Check: core1, ID: "CORE-01", Status: checks.Failed, Got: launch.Rejected,
+		Reason:   "Expected accepted, got rejected. Status 401 counts as rejected.",
+		Attempts: []checks.AttemptResult{attempt("ex-1", "", launch.Rejected, 401, "/launch", "Status 401 counts as rejected.")},
+	}}}
+	const why = "The positive control CORE-01 did not pass, so a rejection proves nothing."
+	for _, id := range []string{"SEC-01", "SEC-02", "SEC-03", "SEC-04", "SEC-05"} {
+		rep.Results = append(rep.Results, checks.Result{Check: lookup(t, id), ID: id, Status: checks.Inconclusive, Got: launch.Inconclusive, Reason: why})
+	}
+	fs := findings(rep)
+	if len(fs) != 2 || fs[0].result.ID != "CORE-01" || fs[1].label() != "SEC-01, SEC-02, SEC-03 and 2 more" {
+		t.Fatalf("findings: %+v", fs)
+	}
+	if f := (finding{ids: []string{"SEC-01", "SEC-02", "SEC-03"}}); f.label() != "SEC-01, SEC-02 and SEC-03" {
+		t.Errorf("label: %q", f.label())
+	}
+	var b bytes.Buffer
+	p := NewPretty(&b, PrettyOptions{})
+	p.Begin(Run{Version: "dev", Scenario: "s.yaml", Tool: "t"}, &checks.Plan{Checks: []*checks.Check{core1}})
+	p.End(rep)
+	if !strings.Contains(b.String(), "  ? SEC-01, SEC-02, SEC-03 and 2 more\n") || strings.Count(b.String(), why) != 1 {
+		t.Errorf("the group is not shown once:\n%s", b.String())
+	}
+	var a bytes.Buffer
+	if err := GitHubAnnotations(&a, rep); err != nil || strings.Count(a.String(), "\n") != 2 {
+		t.Errorf("want 2 annotations, got %v:\n%s", err, a.String())
+	}
+}
+
+func TestEnvironmentError(t *testing.T) {
+	core1, core2 := lookup(t, "CORE-01"), lookup(t, "CORE-02")
+	const unreachable = "could not reach GET http://tool.test/login: connection refused"
+	rep := &checks.Report{Duration: 20 * ms, Results: []checks.Result{
+		{
+			Check: core1, ID: "CORE-01", Status: checks.Errored, Got: launch.Inconclusive, Duration: 3 * ms,
+			Reason:   "The launch could not finish: " + unreachable + ". This is an environment problem, not a verdict on the tool.",
+			Attempts: []checks.AttemptResult{{As: checks.Instructor, Error: unreachable}},
+		},
+		{Check: core2, ID: "CORE-02", Status: checks.Skipped, Reason: "Not run: the tool could not be reached during CORE-01."},
+	}}
+	if c := Count(rep); c.Errors != 1 || c.Skipped != 1 || headline(c) != "the run could not finish" {
+		t.Fatalf("counts %+v, headline %q", c, headline(c))
+	}
+	var b bytes.Buffer
+	p := NewPretty(&b, PrettyOptions{})
+	p.Begin(Run{Version: "dev", Scenario: "s.yaml", Tool: "t"}, &checks.Plan{Checks: []*checks.Check{core1, core2}})
+	for _, r := range rep.Results {
+		p.CheckDone(r)
+	}
+	p.End(rep)
+	for _, want := range []string{
+		"  ✗ CORE-01  accepts an instructor resource-link launch  ",
+		"error     " + unreachable + "\n",
+		"fix       " + environmentFix + "\n",
+		"2 checks · 0 passed · 0 failed · 0 inconclusive · 1 skipped · 1 error · 20 ms\n",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("output does not contain %q:\n%s", want, b.String())
+		}
+	}
+}
+
+func TestHeadline(t *testing.T) {
+	for _, c := range []struct {
+		t    Tally
+		want string
+	}{
+		{Tally{Total: 3, Passed: 3}, "every check passed"},
+		{Tally{Total: 3, Passed: 2, Warnings: 1}, "passed, with 1 warning"},
+		{Tally{Total: 3, Passed: 1, Failed: 1, Inconclusive: 1}, "2 checks did not pass"},
+		{Tally{Total: 1, Failed: 1}, "1 check did not pass"},
+		{Tally{Total: 2, Skipped: 2}, "no check ran"},
+	} {
+		if got := headline(c.t); got != c.want {
+			t.Errorf("headline(%+v) = %q, want %q", c.t, got, c.want)
+		}
+	}
+}

@@ -32,8 +32,10 @@ func main() {
 // Exit codes (CLI-03).
 const (
 	exitOK          = 0
-	exitUsage       = 2 // bad flags or arguments, or an invalid scenario (CFG-01)
-	exitEnvironment = 3 // a port, file or the tool could not be reached (REL-03)
+	exitFailed      = 1   // a check failed
+	exitUsage       = 2   // bad flags or arguments, or an invalid scenario (CFG-01)
+	exitEnvironment = 3   // a port, file or the tool could not be reached (REL-03)
+	exitInterrupted = 130 // stopped with Ctrl+C: 128 + SIGINT, as shells report it
 )
 
 func init() {
@@ -46,6 +48,8 @@ type app struct {
 	stdout, stderr io.Writer
 	// json asks for machine-readable output on stdout (CLI-04).
 	json bool
+	// noColor turns colour off, as NO_COLOR does (CLI-04).
+	noColor bool
 }
 
 // exitError ends a command with an exit code. Commands write their own
@@ -103,13 +107,15 @@ func newRoot(a *app) *cobra.Command {
 		Use:   "greenroom",
 		Short: "A mock LMS for testing LTI 1.3 tools",
 		Long: `Greenroom is a mock LMS for testing LTI 1.3 tools. It launches your tool as a
-teacher or a student, and its inspector shows every message of every launch.`,
+teacher or a student, its inspector shows every message of every launch, and its
+checks tell you whether your tool rejects forged and broken launches.`,
 		Example: `  # Start the demo platform and the inspector
   greenroom up
 
-  # Write a scenario for your tool, then start Greenroom with it
+  # Write a scenario for your tool, start Greenroom with it, and run the checks
   greenroom init --login-url http://localhost:3000/login --launch-url http://localhost:3000/launch
-  greenroom up --scenario greenroom.yaml`,
+  greenroom up --scenario greenroom.yaml
+  greenroom test --scenario greenroom.yaml`,
 		Version:       version,
 		SilenceErrors: true, // run prints errors, the same way for every command
 		SilenceUsage:  true,
@@ -121,7 +127,8 @@ teacher or a student, and its inspector shows every message of every launch.`,
 	root.CompletionOptions.HiddenDefaultCmd = true
 	root.SetFlagErrorFunc(flagError)
 	root.PersistentFlags().BoolVar(&a.json, "json", false, "print machine-readable JSON on standard output")
-	root.AddCommand(newUpCmd(a), newInitCmd(a), newVersionCmd(a))
+	root.PersistentFlags().BoolVar(&a.noColor, "no-color", false, "turn colour off (setting NO_COLOR does too)")
+	root.AddCommand(newUpCmd(a), newTestCmd(a), newInitCmd(a), newExplainCmd(a), newVersionCmd(a))
 	return root
 }
 

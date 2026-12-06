@@ -38,6 +38,7 @@ greenroom/
 │   ├── inspector/        templ components, htmx, CSS, embedded assets
 │   ├── mcpserver/        MCP tools, resources and prompts
 │   ├── report/           pretty, JUnit, JSON and GitHub reporters
+│   ├── console/          terminal detection: colour, width, Windows escape sequences
 │   └── suggest/          "did you mean" for commands, flags and check IDs
 ├── schema/greenroom.schema.json
 ├── samples/
@@ -201,10 +202,13 @@ Stable URLs [UI-06]:
 
 `cmd/greenroom` wires cobra commands to the engine. It holds flags and output, no logic of its own.
 
-- **Commands.** Commands that run the platform share one set of flags (`--scenario`, `--addr`, `--issuer`, `--tool-login-url`, `--tool-launch-url`, `--allow-host`, `--key`, `--clock`, `--seed`, `--verbose`) and one start-up path. Cobra's shell completion works but is hidden from the command list (CLI-01, CLI-07).
-- **Output.** stdout carries results; stderr carries messages and logs. `--json` is a global flag; with it, stdout holds only JSON. `up --json` prints one line once it serves, for scripts that start Greenroom in the background.
+- **Commands.** `up` and `test` share one set of platform flags (`--scenario`, `--addr`, `--issuer`, `--tool-login-url`, `--tool-launch-url`, `--allow-host`, `--key`, `--clock`, `--seed`, `--verbose`) and one start-up path, so a scenario that works in the inspector works in CI. Cobra's shell completion works but is hidden from the command list (CLI-01, CLI-07).
+- **`test`.** Selection errors are found before anything starts. Then the platform starts on its real port, because the tool fetches Greenroom's keys over HTTP; the runner plays the plan through the platform's `Launcher`; and the platform shuts down before the reports are written. The pretty report is the runner's `Observer`, so each check shows as it finishes.
+- **Reports** (`internal/report`). Pretty, JSON, JUnit XML and GitHub (annotations and a job summary). All of them count results the same way: a failed warning outside `--strict` is a warning, never a failure, so every report agrees with the exit code. Checks that made no launch for one reason, such as the security checks after a failed control, are explained once, as a group. The JSON report carries `format` and `version`; the version changes only when a field is removed or changes meaning.
+- **Terminal** (`internal/console`). Colour and the live line for the running check appear only on a terminal, never with `NO_COLOR`, `--no-color` or `TERM=dumb` (CLI-04). On Windows, Greenroom turns on the console's escape sequences and falls back to plain text if it cannot. Styling is four ANSI colours, written directly.
+- **Output.** stdout carries results; stderr carries messages and logs. `--json` is a global flag; with it, stdout holds only JSON. `up --json` prints one line once it serves, for scripts that start Greenroom in the background. GitHub annotations go to stderr when stdout holds JSON.
 - **Errors.** A command returns an error that carries its exit code, and `main` prints it the same way for every command (USE-02). Cobra's own errors (an unknown command, flag or argument) are usage errors, with the nearest command or flag as "did you mean" (CLI-02). A long flag typed with one dash, such as `-scenario`, gets its two-dash spelling.
-- **Exit codes** (CLI-03): 0 success; 2 usage or scenario error; 3 environment problem, such as a busy port or an unwritable file.
+- **Exit codes** (CLI-03): 0 success; 1 a check failed; 2 usage or scenario error; 3 environment problem, such as an unreachable tool, a busy port or an unwritable report; 130 interrupted (128 + SIGINT, as shells report it).
 
 ## 11. Performance
 
@@ -253,6 +257,7 @@ Stable URLs [UI-06]:
 | `github.com/a-h/templ` | Inspector templates |
 | htmx (vendored and embedded) | Partial page updates |
 | `github.com/spf13/cobra` | Command line, shell completions and reference docs |
+| `golang.org/x/term`, `golang.org/x/sys` | Terminal detection and width; escape sequences on Windows |
 | `github.com/goccy/go-yaml` | Scenario parsing with line-and-column errors |
 | `github.com/santhosh-tekuri/jsonschema/v6` | Scenario validation (or `github.com/google/jsonschema-go`, which the MCP SDK already uses; the Phase 0 spike decides) |
 | `github.com/go-jose/go-jose/v4` | Validating the tool's JWTs |
