@@ -1,0 +1,30 @@
+# The scenario the browser tests use (tests/ui): a strict tool,
+# samples/broken-tool with its flaws off, that takes deep linking requests
+# and may call every service.
+platform:
+  name: Greenroom UI test
+
+tools:
+  - name: strict-tool
+    client_id: strict-tool
+    login_url: http://localhost:3000/login
+    target_link_uri: http://localhost:3000/launch
+    deep_linking_url: http://localhost:3000/deep-link
+    jwks_url: http://localhost:3000/jwks
+    deployments: [dep-1]
+    scopes: [ags.lineitem, ags.score, ags.result.readonly, nrps.membership.readonly]
+
+contexts:
+  - id: bio-101
+    title: Introduction to Biology
+    links:
+      - { id: bio-101-cells, title: "Week 1: Cells" }
+      - { id: bio-101-quiz, title: "Quiz 1", score_maximum: 10 }
+
+users:
+  - { id: rivera, name: Dana Rivera }
+  - { id: noor, name: Noor Haddad }
+
+memberships:
+  - { context: bio-101, user: rivera, roles: [Instructor] }
+  - { context: bio-101, user: noor, roles: [Learner] }
