@@ -3,6 +3,7 @@ package scenario
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"reflect"
 	"sort"
@@ -356,7 +357,7 @@ func TestActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := s.Tools[0].AfterLaunch()
-	if len(a) != 2 || a[0].Request.Method != "POST" || a[1].Request.Method != "GET" || a[0].Expect.Status != 201 || a[1].Expect != nil {
+	if len(a) != 2 || a[0].Request.Method != http.MethodPost || a[1].Request.Method != http.MethodGet || a[0].Expect.Status != 201 || a[1].Expect != nil {
 		t.Fatalf("actions: %+v", a)
 	}
 	if body, ok := a[0].Request.JSON.(map[string]any); !ok || body["passed"] != true || a[1].Request.Headers["X-Course"] != "bio" {
