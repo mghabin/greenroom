@@ -159,10 +159,11 @@ const skew = time.Minute
 
 // Tool is the test tool.
 type Tool struct {
-	cfg    Config
-	flaws  map[Flaw]bool
-	mu     sync.Mutex
-	nonces map[string]string // state -> nonce
+	cfg      Config
+	flaws    map[Flaw]bool
+	mu       sync.Mutex
+	nonces   map[string]string         // state -> nonce
+	sessions map[string]map[string]any // session cookie -> the launch's claims
 }
 
 // New returns a test tool.
@@ -170,7 +171,7 @@ func New(cfg Config) *Tool {
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 5 * time.Second}
 	}
-	t := &Tool{cfg: cfg, nonces: make(map[string]string), flaws: map[Flaw]bool{}}
+	t := &Tool{cfg: cfg, nonces: make(map[string]string), sessions: make(map[string]map[string]any), flaws: map[Flaw]bool{}}
 	for _, f := range cfg.Flaws {
 		t.flaws[f] = true
 	}
@@ -178,12 +179,13 @@ func New(cfg Config) *Tool {
 }
 
 // Handler serves /login, /launch, where deep linking requests arrive too,
-// and /jwks.
+// /jwks, and /api/session, which says who the session's launch was for.
 func (t *Tool) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("/login", t.login)
 	m.HandleFunc("POST /launch", t.launch)
 	m.HandleFunc("GET /jwks", t.jwks)
+	m.HandleFunc("GET /api/session", t.session)
 	m.HandleFunc("GET /home", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = io.WriteString(w, `<!doctype html><title>Course home</title><main data-greenroom="launched">Course home</main>`)
@@ -271,6 +273,7 @@ func (t *Tool) launch(w http.ResponseWriter, r *http.Request) {
 		t.deepLink(w, claims)
 		return
 	}
+	t.startSession(w, r, claims)
 	if t.cfg.HomeAfterLaunch {
 		http.Redirect(w, r, "/home", http.StatusSeeOther)
 		return
@@ -446,6 +449,49 @@ func (t *Tool) deepLink(w http.ResponseWriter, req map[string]any) {
 		`<form method="post" action="%s"><input type="hidden" name="JWT" value="%s"></form>`+
 		`<script nonce="%s">document.forms[0].submit()</script>`,
 		html.EscapeString(returnURL), html.EscapeString(token), nonce)
+}
+
+// maxSessions bounds the sessions the tool keeps.
+const maxSessions = 1000
+
+// startSession remembers a verified launch in a session cookie, as a tool
+// logs the user in, so requests after the launch know who it was for.
+func (t *Tool) startSession(w http.ResponseWriter, r *http.Request, claims map[string]any) {
+	id := random()
+	t.mu.Lock()
+	if len(t.sessions) >= maxSessions {
+		clear(t.sessions)
+	}
+	t.sessions[id] = claims
+	t.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{
+		Name: "tt_session", Value: id, Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || t.cfg.StateSecure,
+	})
+}
+
+// launchOf returns the claims of the launch that started the request's session.
+func (t *Tool) launchOf(r *http.Request) (map[string]any, bool) {
+	c, err := r.Cookie("tt_session")
+	if err != nil {
+		return nil, false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	claims, ok := t.sessions[c.Value]
+	return claims, ok
+}
+
+// session says who the session's launch was for: 401 without a session.
+func (t *Tool) session(w http.ResponseWriter, r *http.Request) {
+	claims, ok := t.launchOf(r)
+	if !ok {
+		http.Error(w, "no session: launch first", http.StatusUnauthorized)
+		return
+	}
+	ctx, _ := claims[claimPrefix+"context"].(map[string]any)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"sub": claims["sub"], "context": ctx["id"]})
 }
 
 // keyID is the kid of the tool's key: none with the UnnamedKey flaw.
