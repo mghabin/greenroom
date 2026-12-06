@@ -10,7 +10,6 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mghabin/greenroom/internal/core/events"
-	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/launch"
 	"github.com/mghabin/greenroom/internal/core/lti"
 	"github.com/mghabin/greenroom/internal/core/scenario"
@@ -213,20 +212,6 @@ func (s *Server) handleRoster(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	s.page(w, r, http.StatusOK, inspector.SectionRoster, "Roster: "+c.Title, inspector.RosterView(v))
-}
-
-// handleKeys is GET /keys.
-func (s *Server) handleKeys(w http.ResponseWriter, r *http.Request) {
-	key, err := s.key()
-	if err != nil {
-		http.Error(w, "Greenroom could not make its signing key: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-	jwk := key.Public()
-	s.page(w, r, http.StatusOK, inspector.SectionKeys, "Keys", inspector.KeysView(inspector.Keys{
-		Kid: jwk.Kid, Alg: jwk.Alg, JWKSURL: s.cfg.Issuer + "/.well-known/jwks.json",
-		JWK: prettyJSON(keys.Set{Keys: []keys.JWK{jwk}}),
-	}))
 }
 
 // handleScenario is GET /scenario.

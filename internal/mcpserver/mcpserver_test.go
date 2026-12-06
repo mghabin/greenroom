@@ -132,8 +132,34 @@ func TestToolsAndAnnotations(t *testing.T) {
 			t.Errorf("%s must be non-destructive and closed-world: %+v", name, a)
 		}
 	}
-	if len(got) != 7 {
-		t.Errorf("want 7 tools, got %d", len(got))
+	if a := got["rotate_keys"].Annotations; a == nil || a.ReadOnlyHint || a.DestructiveHint == nil || !*a.DestructiveHint {
+		t.Errorf("rotate_keys replaces the signing key, so it is destructive: %+v", a)
+	}
+	if len(got) != 8 {
+		t.Errorf("want 8 tools, got %d", len(got))
+	}
+}
+
+// rotate_keys signs with a new key; the launch after it is signed with that
+// key, and the tool, which fetches the key set each time, accepts it (KEY-02).
+func TestRotateKeys(t *testing.T) {
+	cs := connect(t)
+	var rotated struct {
+		Summary string
+		Data    httpserver.KeyRotation
+		Next    []string
+	}
+	if isErr, text := call(t, cs, "rotate_keys", map[string]any{"keep": "0s"}, &rotated); isErr ||
+		!strings.Contains(rotated.Summary, "now signs with kid "+rotated.Data.Kid) || !strings.Contains(rotated.Summary, "left the key set at once") ||
+		rotated.Data.Replaced == "" || len(rotated.Next) != 2 {
+		t.Fatalf("rotate_keys: %s", text)
+	}
+	var launched struct{ Summary string }
+	if isErr, text := call(t, cs, "launch", map[string]any{"user": "learner"}, &launched); isErr || !strings.Contains(launched.Summary, "accepted") {
+		t.Errorf("launch after the rotation: %s", text)
+	}
+	if isErr, text := call(t, cs, "rotate_keys", map[string]any{"keep": "forever"}, nil); !isErr || !strings.Contains(text, `keep "forever" is not a duration`) {
+		t.Errorf("a bad keep: %v %s", isErr, text)
 	}
 }
 

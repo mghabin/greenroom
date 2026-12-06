@@ -33,7 +33,8 @@ const Instructions = `Greenroom is a mock LMS that launches an LTI 1.3 tool and 
 Start with get_registration to see what the tool must be configured with, then launch to make a valid launch.
 run_checks runs the conformance and security checks; for each failure, explain_check says why it matters and how to fix it,
 and get_exchange shows every message of a launch. Fix the tool, then run the failing checks again.
-view_gradebook shows the grades the tool posted through grade passback.`
+view_gradebook shows the grades the tool posted through grade passback.
+rotate_keys makes Greenroom sign with a new key, to test that the tool fetches the key set again for a kid it has not seen.`
 
 // New returns an MCP server for the platform srv.
 func New(srv *httpserver.Server, version string) *mcp.Server {
@@ -50,6 +51,10 @@ func build(h handlers, version string) *mcp.Server {
 	// state, so they are not destructive (MCP-03).
 	readOnly := mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)}
 	launches := mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(false)}
+	// A rotation replaces Greenroom's signing key: once the old key retires,
+	// tokens it signed no longer verify. That is destructive, if only to
+	// Greenroom's own state (KEY-02).
+	rotates := mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)}
 	tool := func(name, title string, a mcp.ToolAnnotations, description string) *mcp.Tool {
 		a.Title = title // for clients that look for the title among the annotations
 		return &mcp.Tool{Name: name, Title: title, Description: description, Annotations: &a}
@@ -80,6 +85,10 @@ func build(h handlers, version string) *mcp.Server {
 	mcp.AddTool(s, tool("view_gradebook", "View the gradebook", readOnly,
 		"A course's line items and each member's latest grade in them, as tools posted them through grade passback (AGS), on each line item's scale."),
 		h.viewGradebook)
+	mcp.AddTool(s, tool("rotate_keys", "Rotate the signing key", rotates,
+		"Makes Greenroom sign with a new key from now on, to test that the tool fetches the key set again when it sees a kid it does not know. "+
+			"The key set keeps publishing the replaced key for keep, so tokens it signed still verify. Returns the new and the replaced kid."),
+		h.rotateKeys)
 	addResources(s, h)
 	addPrompts(s, h)
 	return s
@@ -481,4 +490,26 @@ func (h handlers) viewGradebook(_ context.Context, _ *mcp.CallToolRequest, in gr
 		noun = "line item"
 	}
 	return result(fmt.Sprintf("%s: %d %s; %d of %d members have a grade.", c.Title, len(items), noun, graded, len(out.Members)), out)
+}
+
+type rotateInput struct {
+	Keep string `json:"keep,omitempty" jsonschema:"how long the key set keeps publishing the replaced key, such as 0s to retire it at once, 1m or 1h; default 5m, as long as an ID token lasts"`
+}
+
+func (h handlers) rotateKeys(_ context.Context, _ *mcp.CallToolRequest, in rotateInput) (*mcp.CallToolResult, any, error) {
+	keep, err := httpserver.ParseKeyKeep(in.Keep)
+	if err != nil {
+		return nil, nil, err
+	}
+	rot, err := h.srv.RotateKey(keep)
+	if err != nil {
+		return nil, nil, err
+	}
+	summary := fmt.Sprintf("Greenroom now signs with kid %s. The replaced key, %s, ", rot.Kid, rot.Replaced)
+	if keep == 0 {
+		summary += "left the key set at once."
+	} else {
+		summary += fmt.Sprintf("stays in the key set for %s.", keep)
+	}
+	return result(summary, rot, "launch", "get_exchange id="+rot.Exchange)
 }

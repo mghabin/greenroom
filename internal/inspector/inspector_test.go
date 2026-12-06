@@ -128,8 +128,12 @@ func TestOtherViews(t *testing.T) {
 		"error":     {LaunchError("Stopped", events.Check{Param: "nonce", Rule: "nonce is present", Fix: "Send one."}), []string{"Stopped", "nonce", "Send one.", "<em>nothing</em>"}},
 		"autopost":  {AutoPost("http://localhost:3000/launch", []Field{{"id_token", "a.b.c"}}, "n0nce"), []string{`action="http://localhost:3000/launch"`, `name="id_token" value="a.b.c"`, `nonce="n0nce"`, "submit()"}},
 		"not found": {NotFound("No exchange ex_9."), []string{"No exchange ex_9."}},
-		"timeline":  {Timeline(nil, false), []string{"No exchanges yet"}},
-		"filtered":  {Timeline(nil, true), []string{"No exchange matches.", `hx-include="#timeline-search, #timeline-failures"`, `hx-sync="this:replace"`}},
+		"keys": {KeysView(Keys{
+			Kid: "k2", Alg: "RS256", JWKSURL: "http://localhost:7357/.well-known/jwks.json", JWK: "{}", DefaultKeep: "5m0s",
+			Retiring: []RetiringKey{{Kid: "k1", Until: time.Date(2026, 12, 6, 9, 5, 0, 0, time.UTC)}},
+		}), []string{"<code>k2</code>", "<h2>Retiring</h2>", "k1", "09:05:00 UTC", `hx-post="/keys/rotate"`, `<option value="5m0s" selected>`, `<option value="0s">`}},
+		"timeline": {Timeline(nil, false), []string{"No exchanges yet"}},
+		"filtered": {Timeline(nil, true), []string{"No exchange matches.", `hx-include="#timeline-search, #timeline-failures"`, `hx-sync="this:replace"`}},
 	}
 	for name, c := range checks {
 		out := render(t, c.c)
