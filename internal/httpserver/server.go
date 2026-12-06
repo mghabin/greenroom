@@ -89,7 +89,8 @@ type Registration struct {
 type Server struct {
 	cfg    Config
 	sc     *scenario.Scenario
-	key    *keys.Key
+	// key returns the signing key, waiting while it is made (NewKeyPending).
+	key func() (*keys.Key, error)
 	log    *events.Log
 	mux    *http.ServeMux
 	tokens *services.TokenService
@@ -118,11 +119,27 @@ type Server struct {
 	cancel context.CancelFunc
 }
 
-// New checks the configuration and builds a Server.
+// New checks the configuration and builds a Server that signs with key.
 func New(cfg Config, key *keys.Key) (*Server, error) {
 	if key == nil {
 		return nil, errors.New("a signing key is required")
 	}
+	return newServer(cfg, func() (*keys.Key, error) { return key, nil })
+}
+
+// NewKeyPending builds a Server whose signing key is still being made, as a
+// new RSA key is for up to a few hundred milliseconds. It serves at once,
+// and whatever signs with the key or publishes it waits for it (PERF-01).
+// key must give the same answer every time, as one made with
+// sync.OnceValues does.
+func NewKeyPending(cfg Config, key func() (*keys.Key, error)) (*Server, error) {
+	if key == nil {
+		return nil, errors.New("a signing key is required")
+	}
+	return newServer(cfg, key)
+}
+
+func newServer(cfg Config, key func() (*keys.Key, error)) (*Server, error) {
 	if cfg.Scenario == nil {
 		return nil, errors.New("a scenario is required")
 	}
@@ -281,7 +298,12 @@ func handleHealth(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleJWKS(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, keys.Set{Keys: []keys.JWK{s.key.Public()}})
+	key, err := s.key()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Greenroom could not make its signing key: " + err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, keys.Set{Keys: []keys.JWK{key.Public()}})
 }
 
 func (s *Server) handleRegistration(w http.ResponseWriter, _ *http.Request) {

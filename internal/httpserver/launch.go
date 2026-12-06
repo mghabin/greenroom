@@ -436,12 +436,16 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 // signLaunch builds and signs the ID token for a launch, with the launch's
 // mutation applied if a check set one (CHK-03).
 func (s *Server) signLaunch(now time.Time, nonce string, pl pendingLaunch) (string, error) {
+	key, err := s.key()
+	if err != nil {
+		return "", err
+	}
 	t := mutate.Token{
-		Header: jws.Header{Alg: "RS256", Typ: "JWT", Kid: s.key.ID},
+		Header: jws.Header{Alg: "RS256", Typ: "JWT", Kid: key.ID},
 		Claims: s.launchClaims(now, nonce, pl),
 	}
 	env := mutate.Env{Now: now, Issuer: s.cfg.Issuer, ClientID: pl.tool.ClientID}
-	return pl.mutation.Build(t, env, mutate.Keys{Platform: s.key, Foreign: foreignKey})
+	return pl.mutation.Build(t, env, mutate.Keys{Platform: key, Foreign: foreignKey})
 }
 
 // tokenStep records the ID token Greenroom sent, saying what a check changed.

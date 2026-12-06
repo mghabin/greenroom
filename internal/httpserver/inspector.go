@@ -217,7 +217,12 @@ func (s *Server) handleRoster(w http.ResponseWriter, r *http.Request) {
 
 // handleKeys is GET /keys.
 func (s *Server) handleKeys(w http.ResponseWriter, r *http.Request) {
-	jwk := s.key.Public()
+	key, err := s.key()
+	if err != nil {
+		http.Error(w, "Greenroom could not make its signing key: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jwk := key.Public()
 	s.page(w, r, http.StatusOK, inspector.SectionKeys, "Keys", inspector.KeysView(inspector.Keys{
 		Kid: jwk.Kid, Alg: jwk.Alg, JWKSURL: s.cfg.Issuer + "/.well-known/jwks.json",
 		JWK: prettyJSON(keys.Set{Keys: []keys.JWK{jwk}}),
