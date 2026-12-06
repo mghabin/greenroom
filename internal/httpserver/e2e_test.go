@@ -61,6 +61,12 @@ func testScenario(toolURL, loginMethod string) *scenario.Scenario {
 // start runs Greenroom and the strict test tool on two loopback ports.
 func start(t *testing.T, loginMethod string) *env {
 	t.Helper()
+	return startWith(t, loginMethod, nil)
+}
+
+// startWith is start with a change to the test scenario.
+func startWith(t *testing.T, loginMethod string, change func(*scenario.Scenario)) *env {
+	t.Helper()
 	pts := httptest.NewUnstartedServer(nil)
 	tts := httptest.NewUnstartedServer(nil)
 	pURL := "http://" + pts.Listener.Addr().String()
@@ -70,9 +76,13 @@ func start(t *testing.T, loginMethod string) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sc := testScenario(tURL, loginMethod)
+	if change != nil {
+		change(sc)
+	}
 	srv, err := httpserver.New(httpserver.Config{
 		Issuer:   pURL,
-		Scenario: testScenario(tURL, loginMethod),
+		Scenario: sc,
 		Version:  "test",
 	}, key)
 	if err != nil {

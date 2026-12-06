@@ -203,9 +203,9 @@ type AGSCall struct {
 	URL string
 }
 
-// AGSReply is what a call led to: the response, a title and summary for the
-// event log, and every rule applied.
-type AGSReply struct {
+// Reply is what a service call led to: the response, a title and summary
+// for the event log, and every rule applied.
+type Reply struct {
 	Status      int
 	ContentType string
 	// Body is marshalled as JSON; nil means no body.
@@ -237,10 +237,10 @@ func (c AGSCall) Scopes() []string {
 }
 
 // Serve handles one call.
-func (g *Gradebook) Serve(call AGSCall, now time.Time) AGSReply {
+func (g *Gradebook) Serve(call AGSCall, now time.Time) Reply {
 	ctx, ok := g.sc.Context(call.Context)
 	if !ok {
-		return AGSReply{Status: http.StatusNotFound, Title: "Grade passback in an unknown context", Body: problem("There is no context " + call.Context + ".")}
+		return Reply{Status: http.StatusNotFound, Title: "Grade passback in an unknown context", Body: problem("There is no context " + call.Context + ".")}
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -252,7 +252,7 @@ func (g *Gradebook) Serve(call AGSCall, now time.Time) AGSReply {
 			}
 		}
 		if li == nil {
-			return AGSReply{
+			return Reply{
 				Status: http.StatusNotFound, Title: fmt.Sprintf("%s line item %s", call.Method, call.Item),
 				Body: problem("The tool has no line item " + call.Item + " in " + ctx.ID + "."),
 				Checks: []events.Check{rule("line item", "is one of the tool's line items in this context", call.Item, "an id from the line item container", false,
@@ -272,7 +272,7 @@ func (g *Gradebook) Serve(call AGSCall, now time.Time) AGSReply {
 	case call.Item == "" && call.Method == http.MethodPost:
 		return g.writeItem(call, ctx, nil)
 	case call.Method == http.MethodGet:
-		r := AGSReply{Status: http.StatusOK, ContentType: MediaLineItem, Body: g.render(li), Applied: true,
+		r := Reply{Status: http.StatusOK, ContentType: MediaLineItem, Body: g.render(li), Applied: true,
 			Title: "GET line item " + li.Label, Detail: "Answered the line item."}
 		r.Checks = append(r.Checks, accepts(call.Accept, MediaLineItem))
 		return r
@@ -280,13 +280,13 @@ func (g *Gradebook) Serve(call AGSCall, now time.Time) AGSReply {
 		return g.writeItem(call, ctx, li)
 	case call.Method == http.MethodDelete:
 		g.items = slices.DeleteFunc(g.items, func(it *LineItem) bool { return it == li })
-		return AGSReply{Status: http.StatusNoContent, Applied: true, Title: "DELETE line item " + li.Label, Detail: "Deleted the line item and its scores."}
+		return Reply{Status: http.StatusNoContent, Applied: true, Title: "DELETE line item " + li.Label, Detail: "Deleted the line item and its scores."}
 	}
 	return methodNotAllowed(call)
 }
 
-func methodNotAllowed(call AGSCall) AGSReply {
-	return AGSReply{Status: http.StatusMethodNotAllowed, Title: call.Method + " on a grade passback endpoint", Body: problem("This endpoint does not take " + call.Method + ".")}
+func methodNotAllowed(call AGSCall) Reply {
+	return Reply{Status: http.StatusMethodNotAllowed, Title: call.Method + " on a grade passback endpoint", Body: problem("This endpoint does not take " + call.Method + ".")}
 }
 
 func problem(msg string) map[string]string { return map[string]string{"error": msg} }
@@ -301,7 +301,7 @@ func (g *Gradebook) render(li *LineItem) lineItemJSON {
 
 // listItems answers GET on the line item container: the tool's line items in
 // the context, filtered and paged (AGS-01).
-func (g *Gradebook) listItems(call AGSCall, ctx *scenario.Context) AGSReply {
+func (g *Gradebook) listItems(call AGSCall, ctx *scenario.Context) Reply {
 	q := call.Query
 	var matched []lineItemJSON
 	for _, li := range g.items {
@@ -313,8 +313,8 @@ func (g *Gradebook) listItems(call AGSCall, ctx *scenario.Context) AGSReply {
 		}
 		matched = append(matched, g.render(li))
 	}
-	page, next, checks := paginate(matched, call)
-	r := AGSReply{
+	page, next, checks := paginate(matched, call.Query, call.URL)
+	r := Reply{
 		Status: http.StatusOK, ContentType: MediaLineItemContainer, Body: page, Next: next, Applied: true,
 		Title:  "GET line items in " + ctx.ID,
 		Detail: fmt.Sprintf("Answered %d of %d line items.", len(page), len(matched)),
@@ -323,11 +323,12 @@ func (g *Gradebook) listItems(call AGSCall, ctx *scenario.Context) AGSReply {
 	return r
 }
 
-// paginate cuts items to the limit and page in the call's query, and returns
-// the URL of the next page, which keeps the call's filters.
-func paginate[T any](items []T, call AGSCall) (page []T, next string, checks []events.Check) {
+// paginate cuts items to the limit and page in a call's query, and returns
+// the URL of the next page: base with the call's query, filters included,
+// and the next page number.
+func paginate[T any](items []T, query url.Values, base string) (page []T, next string, checks []events.Check) {
 	limit := maxPage
-	if raw := call.Query.Get("limit"); raw != "" {
+	if raw := query.Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n <= 0 {
 			checks = append(checks, rule("limit", "is a positive whole number", raw, "such as 10", false, "Send limit as a whole number above 0, or leave it out."))
@@ -336,7 +337,7 @@ func paginate[T any](items []T, call AGSCall) (page []T, next string, checks []e
 		}
 	}
 	p := 1
-	if raw := call.Query.Get("page"); raw != "" {
+	if raw := query.Get("page"); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
 			p = n
 		}
@@ -349,23 +350,23 @@ func paginate[T any](items []T, call AGSCall) (page []T, next string, checks []e
 	}
 	if to < len(items) {
 		q := url.Values{}
-		for k, v := range call.Query {
+		for k, v := range query {
 			q[k] = v
 		}
 		q.Set("page", strconv.Itoa(p+1))
 		q.Set("limit", strconv.Itoa(limit))
-		next = call.URL + "?" + q.Encode()
+		next = base + "?" + q.Encode()
 	}
 	return page, next, checks
 }
 
 // writeItem creates a line item (POST on the container) or replaces one (PUT).
-func (g *Gradebook) writeItem(call AGSCall, ctx *scenario.Context, li *LineItem) AGSReply {
+func (g *Gradebook) writeItem(call AGSCall, ctx *scenario.Context, li *LineItem) Reply {
 	verb := "POST line item"
 	if li != nil {
 		verb = "PUT line item " + li.Label
 	}
-	r := AGSReply{Title: verb + " in " + ctx.ID}
+	r := Reply{Title: verb + " in " + ctx.ID}
 	add := func(c events.Check) bool { r.Checks = append(r.Checks, c); return c.OK }
 	r.Checks = append(r.Checks, contentType(call.ContentType, MediaLineItem))
 
@@ -415,7 +416,7 @@ func (g *Gradebook) writeItem(call AGSCall, ctx *scenario.Context, li *LineItem)
 	return r
 }
 
-func (r AGSReply) refuse(status int, msg string) AGSReply {
+func (r Reply) refuse(status int, msg string) Reply {
 	r.Status, r.Body, r.Detail = status, problem(msg), "Refused: "+msg
 	return r
 }
@@ -427,8 +428,8 @@ var (
 )
 
 // postScore accepts a score for a user (AGS-03).
-func (g *Gradebook) postScore(call AGSCall, ctx *scenario.Context, li *LineItem, now time.Time) AGSReply {
-	r := AGSReply{Title: "POST score to " + li.Label}
+func (g *Gradebook) postScore(call AGSCall, ctx *scenario.Context, li *LineItem, now time.Time) Reply {
+	r := Reply{Title: "POST score to " + li.Label}
 	add := func(c events.Check) bool { r.Checks = append(r.Checks, c); return c.OK }
 	r.Checks = append(r.Checks, contentType(call.ContentType, MediaScore))
 
@@ -500,7 +501,7 @@ func (li *LineItem) Scaled(sc Score) (float64, bool) {
 
 // getResults answers GET on a line item's results: each user's current
 // result on the line item's scale (AGS-04).
-func (g *Gradebook) getResults(call AGSCall, li *LineItem) AGSReply {
+func (g *Gradebook) getResults(call AGSCall, li *LineItem) Reply {
 	users := make([]string, 0, len(li.Scores))
 	for u := range li.Scores {
 		users = append(users, u)
@@ -521,8 +522,8 @@ func (g *Gradebook) getResults(call AGSCall, li *LineItem) AGSReply {
 			ResultScore: &v, ResultMaximum: li.ScoreMaximum, Comment: sc.Comment,
 		})
 	}
-	page, next, checks := paginate(results, call)
-	r := AGSReply{
+	page, next, checks := paginate(results, call.Query, call.URL)
+	r := Reply{
 		Status: http.StatusOK, ContentType: MediaResultContainer, Body: page, Next: next, Applied: true,
 		Title:  "GET results of " + li.Label,
 		Detail: fmt.Sprintf("Answered %d of %d results.", len(page), len(results)),

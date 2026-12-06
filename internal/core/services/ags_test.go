@@ -166,11 +166,11 @@ func TestLineItems(t *testing.T) {
 }
 
 // failedRules joins the rules a reply failed.
-func failedRules(r AGSReply) string { return strings.Join(failed(r.Checks), "; ") }
+func failedRules(r Reply) string { return strings.Join(failed(r.Checks), "; ") }
 
 func TestScoresAndResults(t *testing.T) {
 	g := gradebook(t)
-	post := func(body string) AGSReply {
+	post := func(body string) Reply {
 		return g.Serve(call("t1", http.MethodPost, "1", "scores", body, nil), start)
 	}
 	score := func(user string, given, maximum float64, ts string) string {

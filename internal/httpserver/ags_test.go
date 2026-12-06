@@ -92,7 +92,7 @@ func do(t *testing.T, method, rawURL, bearer, contentType, body string) (*http.R
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	req.Header.Set("Accept", strings.Join([]string{services.MediaLineItemContainer, services.MediaLineItem, services.MediaResultContainer}, ", "))
+	req.Header.Set("Accept", strings.Join([]string{services.MediaLineItemContainer, services.MediaLineItem, services.MediaResultContainer, services.MediaMembershipContainer}, ", "))
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

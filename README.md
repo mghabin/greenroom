@@ -2,7 +2,7 @@
 
 **A mock LMS for testing LTI® 1.3 tools.** Run it on your machine, point your tool at it, and launch. Greenroom shows every step of the exchange and tells you exactly which rule failed and how to fix it.
 
-> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end. The MCP server works for launches and checks, and tools can get service tokens and pass grades back. The roster (NRPS), deep linking and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
+> **Status: pre-alpha.** Scenarios, resource link launches, headless launches with a verdict, and the core and security check suites work end to end. The MCP server works for launches and checks, and tools can get service tokens, pass grades back and read the roster. Deep linking and installers are on the way to v0.1. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
 
 ## Why
 
@@ -123,7 +123,9 @@ contexts:
       - { id: quiz-1, title: "Quiz 1", score_maximum: 10 }
 ```
 
-The tool can list its line items (with the `resource_link_id`, `resource_id`, `tag` and `limit` filters, and `Link: rel="next"` paging), create, change and delete them, post scores and read results. Greenroom checks each score: the user is a member of the course; `timestamp` is ISO 8601 with a time zone, has sub-second precision, and is newer than the user's last score; `activityProgress` and `gradingProgress` are AGS values; and `scoreGiven` comes with `scoreMaximum`. A score that is not newer is ignored, as AGS requires, and flagged in the inspector. Results are on the line item's scale. Each tool sees only its own line items. The inspector's **Gradebook** shows each course's line items with every member's latest grade, and every score behind it; agents read the same through the MCP tool `view_gradebook`. The roster (NRPS) and deep linking come next.
+The tool can list its line items (with the `resource_link_id`, `resource_id`, `tag` and `limit` filters, and `Link: rel="next"` paging), create, change and delete them, post scores and read results. Greenroom checks each score: the user is a member of the course; `timestamp` is ISO 8601 with a time zone, has sub-second precision, and is newer than the user's last score; `activityProgress` and `gradingProgress` are AGS values; and `scoreGiven` comes with `scoreMaximum`. A score that is not newer is ignored, as AGS requires, and flagged in the inspector. Results are on the line item's scale. Each tool sees only its own line items. The inspector's **Gradebook** shows each course's line items with every member's latest grade, and every score behind it; agents read the same through the MCP tool `view_gradebook`.
+
+**The roster (NRPS).** A tool with the `nrps.membership.readonly` scope finds the roster's URL in every launch, and reads each member's status, user ID and context roles, filtered by `role` and paged with `limit`. A user marked `private: true` in the scenario keeps their name and email from tools, in the roster and in launches, as an LMS privacy setting does. Deep linking comes next.
 
 ## Run the checks
 

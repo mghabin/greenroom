@@ -11,6 +11,7 @@ const ClaimPrefix = "https://purl.imsglobal.org/spec/lti/claim/"
 const (
 	coreSpec = "https://www.imsglobal.org/spec/lti/v1p3/"
 	agsSpec  = "https://www.imsglobal.org/spec/lti-ags/v2p0/"
+	nrpsSpec = "https://www.imsglobal.org/spec/lti-nrps/v2p0"
 	oidc     = "https://openid.net/specs/openid-connect-core-1_0.html"
 	jwtSpec  = "https://www.rfc-editor.org/rfc/rfc7519"
 	jwsSpec  = "https://www.rfc-editor.org/rfc/rfc7515"
@@ -52,7 +53,8 @@ var claims = map[string]Claim{
 	ClaimPrefix + "role_scope_mentor":   {Meaning: "Users the launching mentor may see, such as a parent's children.", Spec: coreSpec + "#role-scope-mentor-claims"},
 	ClaimPrefix + "lis":                 {Meaning: "Identifiers from the student information system.", Spec: coreSpec + "#learning-information-services-lis-claim"},
 
-	"https://purl.imsglobal.org/spec/lti-ags/claim/endpoint": {Meaning: "Grade passback: the scopes the tool may ask a token for, the course's line items URL, and the line item of this link when it has exactly one.", Spec: agsSpec + "#assignment-and-grade-service-claim"},
+	"https://purl.imsglobal.org/spec/lti-nrps/claim/namesroleservice": {Meaning: "The roster: where the tool reads the course's members and their roles, and the service versions it may use.", Spec: nrpsSpec + "#claim-for-inclusion-in-lti-messages"},
+	"https://purl.imsglobal.org/spec/lti-ags/claim/endpoint":          {Meaning: "Grade passback: the scopes the tool may ask a token for, the course's line items URL, and the line item of this link when it has exactly one.", Spec: agsSpec + "#assignment-and-grade-service-claim"},
 }
 
 var headers = map[string]Claim{
