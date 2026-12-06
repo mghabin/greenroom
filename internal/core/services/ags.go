@@ -146,7 +146,6 @@ func (g *Gradebook) LineItemsURL(context string) string {
 	return g.base + "/" + url.PathEscape(context) + "/lineitems"
 }
 
-
 // LinkLineItem returns the URL of the tool's only line item for a resource
 // link, for the launch's endpoint claim; "" when there is none or several.
 func (g *Gradebook) LinkLineItem(tool, context, link string) string {
