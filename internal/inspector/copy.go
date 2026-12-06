@@ -82,7 +82,7 @@ func curlCommand(m events.Message, token *events.Token) string {
 }
 
 // shellQuote quotes s for a POSIX shell: in single quotes, each single quote
-// written as '\''.
+// written as '\”.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
