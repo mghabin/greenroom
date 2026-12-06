@@ -18,7 +18,32 @@ templ ExchangeView(e events.Exchange) {
 			· <a href={ safeURL("/api/exchanges/" + e.ID) } download={ e.ID + ".json" }>Download as JSON</a>
 		</p>
 		@exchangeSteps(e)
+		@replayForm(e.ID, replayClaims(e), launchCheck(e))
 	</article>
+}
+
+// replayForm makes a launch again with the ID token's claims as edited,
+// signed by Greenroom, to the same tool (UI-08): headless, with the result
+// in this pane, or in a new tab. claims is empty for an exchange that is
+// not a launch with an ID token.
+templ replayForm(id, claims, check string) {
+	if claims != "" {
+		<details class="replay card">
+			<summary>Replay with edits</summary>
+			<form method="post" action={ safeURL(replayURL(id)) } target="_blank">
+				<p class="small">Change the ID token's claims, then send the launch again to the same tool, signed by Greenroom. The token carries exactly these claims, except that <code>nonce</code>, <code>iat</code>, <code>exp</code> and a deep linking request's return URL and data are made fresh unless you change them.</p>
+				if check != "" {
+					<p class="small muted">Check { check } built this launch. A replay starts from these claims, signed with RS256 and the platform's key, with no other change.</p>
+				}
+				<label for={ "replay-" + id }>ID token claims, as JSON</label>
+				<textarea id={ "replay-" + id } name="claims" rows="16" spellcheck="false" autocomplete="off">{ claims }</textarea>
+				<p class="actions">
+					<button type="button" hx-post={ replayURL(id) } hx-include="closest form" hx-vals={ `{"mode": "headless"}` } hx-target="#detail" hx-disabled-elt="this">Run headless</button>
+					<button type="submit" class="secondary" name="mode" value="tab">Open in a tab</button>
+				</p>
+			</form>
+		</details>
+	}
 }
 
 // exchangeSteps is an exchange's steps, as the detail pane and the HTML
