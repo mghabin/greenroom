@@ -2,18 +2,28 @@
 //
 // It does what a well-behaved tool should: it starts the OIDC login, binds
 // state to the browser with a cookie, and checks the ID token's signature,
-// issuer, audience, expiry, nonce, deployment, message type and version.
+// issuer, audience, authorized party, issue and expiry times, nonce,
+// deployment, message type, version, resource link, roles and target link.
+//
+// Flaws switch single checks off, so that Greenroom's own tests can show
+// each of its checks failing against a tool with exactly that bug.
 package testtool
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -41,11 +51,85 @@ type Config struct {
 	// HomeAfterLaunch makes a verified launch redirect to /home, a page marked
 	// data-greenroom="launched", instead of answering directly.
 	HomeAfterLaunch bool
+	// Flaws are the bugs this tool has. None by default.
+	Flaws []Flaw
 }
+
+// Flaw is one deliberate bug.
+type Flaw string
+
+// The flaws. Each one makes exactly one check fail and leaves every other
+// check passing, which Greenroom's tests verify.
+const (
+	// InstructorsOnly rejects launches without an instructor role (fails CORE-02).
+	InstructorsOnly Flaw = "instructors-only"
+	// RequireOptionalClaims rejects launches without name or context (fails CORE-03).
+	RequireOptionalClaims Flaw = "require-optional-claims"
+	// RejectUnknownClaims rejects claims outside a fixed list (fails CORE-04).
+	RejectUnknownClaims Flaw = "reject-unknown-claims"
+	// TrustUnknownKeys skips verification when kid names no key in the JWKS (fails SEC-01).
+	TrustUnknownKeys Flaw = "trust-unknown-keys"
+	// AllowAlgNone accepts unsigned tokens (fails SEC-02).
+	AllowAlgNone Flaw = "allow-alg-none"
+	// AlgFromHeader verifies HS256 tokens with the public key's PEM as the secret (fails SEC-03).
+	AlgFromHeader Flaw = "alg-from-header"
+	// SkipSignature checks alg and kid but never the signature itself (fails SEC-04).
+	SkipSignature Flaw = "skip-signature"
+	// SkipIssuer does not check iss (fails SEC-05).
+	SkipIssuer Flaw = "skip-issuer"
+	// SkipAudience does not check aud (fails SEC-06).
+	SkipAudience Flaw = "skip-audience"
+	// SkipAuthorizedParty does not check azp (fails SEC-07).
+	SkipAuthorizedParty Flaw = "skip-azp"
+	// SkipExpiry does not check exp (fails SEC-08).
+	SkipExpiry Flaw = "skip-expiry"
+	// SkipIssuedAt does not check iat (fails SEC-09).
+	SkipIssuedAt Flaw = "skip-issued-at"
+	// ReusableState keeps state and its nonce after use (fails SEC-10).
+	ReusableState Flaw = "reusable-state"
+	// SkipNonce checks state but never compares the token's nonce with the
+	// one issued for it (fails SEC-10).
+	SkipNonce Flaw = "skip-nonce"
+	// SkipStateMatch finds the nonce through the state cookie and never
+	// compares the posted state with it (fails SEC-11).
+	SkipStateMatch Flaw = "skip-state-match"
+	// StateOptional skips state and nonce when a launch carries no state (fails SEC-11).
+	StateOptional Flaw = "state-optional"
+	// SkipDeployment does not check deployment_id (fails SEC-12).
+	SkipDeployment Flaw = "skip-deployment"
+	// VersionOptional checks the version claim only when it is present (fails SEC-13).
+	VersionOptional Flaw = "version-optional"
+	// AnyVersion requires the version claim but accepts any value (fails SEC-13).
+	AnyVersion Flaw = "any-version"
+	// MessageTypeOptional checks message_type only when it is present (fails SEC-14).
+	MessageTypeOptional Flaw = "message-type-optional"
+	// AnyMessageType requires message_type but accepts any value (fails SEC-14).
+	AnyMessageType Flaw = "any-message-type"
+	// SkipResourceLink does not require resource_link.id (fails SEC-15).
+	SkipResourceLink Flaw = "skip-resource-link"
+	// SkipRoles does not require the roles claim (fails SEC-16).
+	SkipRoles Flaw = "skip-roles"
+	// SkipTargetLink does not check target_link_uri (fails SEC-17).
+	SkipTargetLink Flaw = "skip-target-link"
+)
+
+// knownClaims is the closed list RejectUnknownClaims allows.
+var knownClaims = map[string]bool{
+	"iss": true, "aud": true, "azp": true, "sub": true, "exp": true, "iat": true, "nonce": true,
+	"name": true, "given_name": true, "family_name": true, "email": true,
+	claimPrefix + "message_type": true, claimPrefix + "version": true, claimPrefix + "deployment_id": true,
+	claimPrefix + "target_link_uri": true, claimPrefix + "resource_link": true, claimPrefix + "roles": true,
+	claimPrefix + "context": true, claimPrefix + "tool_platform": true, claimPrefix + "launch_presentation": true,
+	claimPrefix + "custom": true,
+}
+
+// skew is how far the tool lets the platform's clock differ from its own.
+const skew = time.Minute
 
 // Tool is the test tool.
 type Tool struct {
 	cfg    Config
+	flaws  map[Flaw]bool
 	mu     sync.Mutex
 	nonces map[string]string // state -> nonce
 }
@@ -55,7 +139,11 @@ func New(cfg Config) *Tool {
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 5 * time.Second}
 	}
-	return &Tool{cfg: cfg, nonces: make(map[string]string)}
+	t := &Tool{cfg: cfg, nonces: make(map[string]string), flaws: map[Flaw]bool{}}
+	for _, f := range cfg.Flaws {
+		t.flaws[f] = true
+	}
+	return t
 }
 
 // Handler serves /login and /launch.
@@ -119,20 +207,29 @@ func (t *Tool) launch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state := r.PostForm.Get("state")
-	c, err := r.Cookie("tt_state")
-	if err != nil || c.Value != state {
-		http.Error(w, "state does not match this browser", http.StatusUnauthorized)
-		return
+	// stateful is false only for the StateOptional flaw's stateless launches.
+	stateful := !t.flaws[StateOptional] || state != ""
+	checkNonce := stateful && !t.flaws[SkipNonce]
+	nonce := ""
+	if stateful {
+		c, err := r.Cookie("tt_state")
+		if err != nil || (c.Value != state && !t.flaws[SkipStateMatch]) {
+			http.Error(w, "state does not match this browser", http.StatusUnauthorized)
+			return
+		}
+		t.mu.Lock()
+		n, ok := t.nonces[c.Value]
+		if !t.flaws[ReusableState] {
+			delete(t.nonces, c.Value)
+		}
+		t.mu.Unlock()
+		if !ok {
+			http.Error(w, "unknown or reused state", http.StatusUnauthorized)
+			return
+		}
+		nonce = n
 	}
-	t.mu.Lock()
-	nonce, ok := t.nonces[state]
-	delete(t.nonces, state)
-	t.mu.Unlock()
-	if !ok {
-		http.Error(w, "unknown or reused state", http.StatusUnauthorized)
-		return
-	}
-	claims, err := t.verify(r.PostForm.Get("id_token"), nonce)
+	claims, err := t.verify(r.PostForm.Get("id_token"), nonce, checkNonce)
 	if err != nil {
 		http.Error(w, "launch rejected: "+err.Error(), http.StatusUnauthorized)
 		return
@@ -145,45 +242,110 @@ func (t *Tool) launch(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Fprintf(w, "Hello, %v! Launch verified.\n", claims["name"])
 }
 
-func (t *Tool) verify(raw, nonce string) (map[string]any, error) {
+func (t *Tool) verify(raw, nonce string, checkNonce bool) (map[string]any, error) {
 	tok, err := jws.Parse(raw)
 	if err != nil {
 		return nil, err
 	}
+	if err := t.verifySignature(tok); err != nil {
+		return nil, err
+	}
+	return tok.Claims, t.checkClaims(tok.Claims, nonce, checkNonce)
+}
+
+func (t *Tool) verifySignature(tok *jws.Token) error {
+	if t.flaws[AllowAlgNone] && tok.Header.Alg == "none" {
+		return nil
+	}
 	set, err := t.fetchJWKS()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	jwk, ok := set.Find(tok.Header.Kid)
 	if !ok {
-		return nil, fmt.Errorf("no key with kid %q", tok.Header.Kid)
+		if t.flaws[TrustUnknownKeys] {
+			return nil
+		}
+		return fmt.Errorf("no key with kid %q", tok.Header.Kid)
 	}
 	pub, err := jwk.RSA()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := tok.VerifyRS256(pub); err != nil {
-		return nil, err
-	}
-	c := tok.Claims
-	exp, _ := c["exp"].(float64)
 	switch {
-	case c["iss"] != t.cfg.Issuer:
-		return nil, fmt.Errorf("iss is %v", c["iss"])
-	case !audienceHas(c["aud"], t.cfg.ClientID):
-		return nil, fmt.Errorf("aud %v does not include %s", c["aud"], t.cfg.ClientID)
-	case time.Now().Unix() >= int64(exp):
-		return nil, errors.New("token expired")
-	case c["nonce"] != nonce:
-		return nil, errors.New("nonce does not match")
-	case c[claimPrefix+"deployment_id"] != t.cfg.DeploymentID:
-		return nil, fmt.Errorf("unknown deployment %v", c[claimPrefix+"deployment_id"])
-	case c[claimPrefix+"message_type"] != "LtiResourceLinkRequest":
-		return nil, fmt.Errorf("unexpected message type %v", c[claimPrefix+"message_type"])
-	case c[claimPrefix+"version"] != "1.3.0":
-		return nil, fmt.Errorf("unexpected version %v", c[claimPrefix+"version"])
+	case t.flaws[AlgFromHeader] && tok.Header.Alg == "HS256":
+		der, err := x509.MarshalPKIXPublicKey(pub)
+		if err != nil {
+			return err
+		}
+		m := hmac.New(sha256.New, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+		m.Write([]byte(tok.SigningInput))
+		if !hmac.Equal(m.Sum(nil), tok.Signature) {
+			return errors.New("HS256 signature does not verify")
+		}
+		return nil
+	case t.flaws[SkipSignature]:
+		if tok.Header.Alg != "RS256" {
+			return fmt.Errorf("%w: got %q, want RS256", jws.ErrAlg, tok.Header.Alg)
+		}
+		return nil
 	}
-	return c, nil
+	return tok.VerifyRS256(pub)
+}
+
+func (t *Tool) checkClaims(c map[string]any, nonce string, checkNonce bool) error {
+	exp, _ := c["exp"].(float64)
+	iat, _ := c["iat"].(float64)
+	now := time.Now()
+	aud, multi := audience(c["aud"])
+	azp, hasAzp := c["azp"]
+	version, hasVersion := c[claimPrefix+"version"]
+	msgType, hasMsgType := c[claimPrefix+"message_type"]
+	rl, _ := c[claimPrefix+"resource_link"].(map[string]any)
+	roles, hasRoles := c[claimPrefix+"roles"].([]any)
+	target, _ := c[claimPrefix+"target_link_uri"].(string)
+	switch {
+	case !t.flaws[SkipIssuer] && c["iss"] != t.cfg.Issuer:
+		return fmt.Errorf("iss is %v", c["iss"])
+	case !t.flaws[SkipAudience] && !slices.Contains(aud, any(t.cfg.ClientID)):
+		return fmt.Errorf("aud %v does not include %s", c["aud"], t.cfg.ClientID)
+	case !t.flaws[SkipAuthorizedParty] && (multi || hasAzp) && azp != t.cfg.ClientID:
+		return fmt.Errorf("azp is %v, want %s", azp, t.cfg.ClientID)
+	case !t.flaws[SkipExpiry] && now.Add(-skew).Unix() >= int64(exp):
+		return errors.New("token expired")
+	case !t.flaws[SkipIssuedAt] && int64(iat) > now.Add(skew).Unix():
+		return errors.New("token issued in the future")
+	case checkNonce && c["nonce"] != nonce:
+		return errors.New("nonce does not match")
+	case !t.flaws[SkipDeployment] && c[claimPrefix+"deployment_id"] != t.cfg.DeploymentID:
+		return fmt.Errorf("unknown deployment %v", c[claimPrefix+"deployment_id"])
+	case !hasMsgType && !t.flaws[MessageTypeOptional]:
+		return errors.New("the message_type claim is missing")
+	case hasMsgType && msgType != "LtiResourceLinkRequest" && !t.flaws[AnyMessageType]:
+		return fmt.Errorf("unexpected message type %v", msgType)
+	case !hasVersion && !t.flaws[VersionOptional]:
+		return errors.New("the version claim is missing")
+	case hasVersion && version != "1.3.0" && !t.flaws[AnyVersion]:
+		return fmt.Errorf("unexpected version %v", version)
+	case !t.flaws[SkipResourceLink] && (rl == nil || rl["id"] == nil || rl["id"] == ""):
+		return errors.New("resource_link.id is missing")
+	case !t.flaws[SkipRoles] && !hasRoles:
+		return errors.New("the roles claim is missing")
+	case !t.flaws[SkipTargetLink] && !sameOrigin(target, t.cfg.LaunchURL):
+		return fmt.Errorf("target_link_uri %q is not this tool", target)
+	case t.flaws[RequireOptionalClaims] && (c["name"] == nil || c[claimPrefix+"context"] == nil):
+		return errors.New("name and context are required")
+	case t.flaws[InstructorsOnly] && !hasRole(roles, "membership#Instructor"):
+		return errors.New("only instructors may launch")
+	}
+	if t.flaws[RejectUnknownClaims] {
+		for name := range c {
+			if !knownClaims[name] {
+				return fmt.Errorf("unknown claim %s", name)
+			}
+		}
+	}
+	return nil
 }
 
 func (t *Tool) fetchJWKS() (keys.Set, error) {
@@ -202,18 +364,37 @@ func (t *Tool) fetchJWKS() (keys.Set, error) {
 	return set, nil
 }
 
-func audienceHas(aud any, clientID string) bool {
+// audience returns the values of aud and whether there is more than one.
+func audience(aud any) ([]any, bool) {
 	switch v := aud.(type) {
 	case string:
-		return v == clientID
+		return []any{v}, false
 	case []any:
-		for _, a := range v {
-			if a == clientID {
-				return true
-			}
+		return v, len(v) > 1
+	}
+	return nil, false
+}
+
+func hasRole(roles []any, suffix string) bool {
+	for _, r := range roles {
+		if s, ok := r.(string); ok && strings.HasSuffix(s, suffix) {
+			return true
 		}
 	}
 	return false
+}
+
+// sameOrigin reports whether two URLs have the same scheme, host and port.
+func sameOrigin(a, b string) bool {
+	ua, err := url.Parse(a)
+	if err != nil {
+		return false
+	}
+	ub, err := url.Parse(b)
+	if err != nil {
+		return false
+	}
+	return ua.Scheme == ub.Scheme && strings.EqualFold(ua.Host, ub.Host)
 }
 
 func random() string {
