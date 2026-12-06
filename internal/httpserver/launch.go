@@ -6,10 +6,13 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/jws"
+	"github.com/mghabin/greenroom/internal/core/keys"
+	"github.com/mghabin/greenroom/internal/core/mutate"
 	"github.com/mghabin/greenroom/internal/core/scenario"
 	"github.com/mghabin/greenroom/internal/inspector"
 )
@@ -29,6 +32,13 @@ type pendingLaunch struct {
 	link       *scenario.Link
 	deployment string
 	created    time.Time
+	// check and mutation are set when a check makes the launch: the check's
+	// ID and the one change it makes (CHK-03).
+	check    string
+	mutation *mutate.Mutation
+	// replayToken, when set, is sent instead of a new ID token: an earlier
+	// launch's token, replayed in this login by check SEC-10.
+	replayToken string
 }
 
 func check(param, desc, got, want string, ok bool, fix string) events.Check {
@@ -59,6 +69,12 @@ func (s *Server) resolve(q url.Values) (*pendingLaunch, *events.Check) {
 		if _, ok := sc.User(userID); !ok {
 			return nil, &events.Check{Param: "user", Rule: "the user is defined in the scenario", Got: userID, Fix: "Use a user id from the scenario."}
 		}
+	} else if role := q.Get("role"); role != "" {
+		m, bad := memberWithRole(sc, ctxID, role)
+		if bad != nil {
+			return nil, bad
+		}
+		ctxID, userID = m.Context, m.User
 	}
 	if ctxID == "" {
 		for _, m := range sc.Memberships {
@@ -111,29 +127,49 @@ func (s *Server) resolve(q url.Values) (*pendingLaunch, *events.Check) {
 	return pl, nil
 }
 
-// handleLaunch starts a third-party-initiated login at the tool (LCH-01).
-func (s *Server) handleLaunch(w http.ResponseWriter, r *http.Request) {
-	now := s.cfg.Now()
-	pl, bad := s.resolve(r.URL.Query())
-	if bad != nil {
-		s.render(w, r, http.StatusBadRequest, inspector.LaunchError("Greenroom could not start this launch", *bad))
-		return
+// memberWithRole finds the first membership, in file order, with a context
+// role. With a context ID, it looks only in that context.
+func memberWithRole(sc *scenario.Scenario, ctxID, role string) (*scenario.Membership, *events.Check) {
+	uri, ok := scenario.ContextRoleURI(role)
+	if !ok {
+		return nil, &events.Check{Param: "role", Rule: "the role is a context role", Got: role,
+			Fix: "Use a context role such as Instructor or Learner."}
 	}
+	for i := range sc.Memberships {
+		m := &sc.Memberships[i]
+		if (ctxID == "" || m.Context == ctxID) && slices.Contains(m.RoleURIs(), uri) {
+			return m, nil
+		}
+	}
+	where := "the scenario"
+	if ctxID != "" {
+		where = "context " + ctxID
+	}
+	return nil, &events.Check{Param: "role", Rule: "a member of " + where + " has the role", Got: role,
+		Fix: "Add a membership with roles: [" + role + "] to the scenario."}
+}
+
+// loginInitiation is the first message of a launch, sent to the tool's login URL.
+type loginInitiation struct {
+	method string
+	// url is the login URL; for GET it carries the parameters in its query.
+	url string
+	// form holds the parameters for POST.
+	form url.Values
+}
+
+// begin makes a launch pending and builds its login initiation (LCH-01).
+// A launch without an exchange gets a new one in the event log; a launch
+// with one, such as the second login of a replay, adds to it.
+func (s *Server) begin(pl *pendingLaunch) (loginInitiation, error) {
+	now := s.cfg.Now()
 	t := pl.tool
-	pl.exchangeID = s.cfg.IDs.New("ex")
+	fresh := pl.exchangeID == ""
+	if fresh {
+		pl.exchangeID = s.cfg.IDs.New("ex")
+	}
 	pl.created = now
 	hint := s.cfg.IDs.New("mh")
-	s.log.Start(events.Exchange{
-		ID: pl.exchangeID, Kind: "LtiResourceLinkRequest", Tool: t.Name, Started: now,
-		Title: fmt.Sprintf("%s in %s (%s)", pl.user.Name, contextName(pl.context), t.Name),
-	})
-	w.Header().Set(exchangeHeader, pl.exchangeID)
-
-	s.mu.Lock()
-	s.prune(now)
-	s.pending[hint] = *pl
-	s.mu.Unlock()
-
 	q := url.Values{}
 	q.Set("iss", s.cfg.Issuer)
 	q.Set("login_hint", pl.user.ID)
@@ -142,32 +178,75 @@ func (s *Server) handleLaunch(w http.ResponseWriter, r *http.Request) {
 	q.Set("client_id", t.ClientID)
 	q.Set("lti_deployment_id", pl.deployment)
 
-	who := map[string]any{
-		"tool": t.Name, "user": pl.user.ID, "context": pl.context.ID,
+	li := loginInitiation{method: http.MethodPost, url: t.LoginURL, form: q}
+	detail := "Posted the login initiation to the tool's login URL."
+	if t.LoginMethod != "post" {
+		target, err := withQuery(t.LoginURL, q)
+		if err != nil {
+			return li, fmt.Errorf("the tool's login URL is not valid: %w", err)
+		}
+		li = loginInitiation{method: http.MethodGet, url: target}
+		detail = "Sent the browser to the tool's login URL."
+	}
+
+	if fresh {
+		s.log.Start(newExchange(pl, now))
+	}
+	s.mu.Lock()
+	s.prune(now)
+	s.pending[hint] = *pl
+	s.mu.Unlock()
+
+	s.log.Add(pl.exchangeID, events.Step{
+		At: now, Name: "Login initiation", OK: true, Detail: detail,
+		Request: &events.Message{Method: li.method, URL: li.url, Params: q},
+		Data:    map[string]any{"launch": launchSummary(pl)},
+	})
+	return li, nil
+}
+
+// newExchange starts the event log entry for a launch.
+func newExchange(pl *pendingLaunch, now time.Time) events.Exchange {
+	title := fmt.Sprintf("%s in %s (%s)", pl.user.Name, contextName(pl.context), pl.tool.Name)
+	if pl.check != "" {
+		title = pl.check + ": " + title
+	}
+	return events.Exchange{ID: pl.exchangeID, Kind: "LtiResourceLinkRequest", Tool: pl.tool.Name, Started: now, Title: title}
+}
+
+// launchSummary describes a launch for the event log.
+func launchSummary(pl *pendingLaunch) map[string]any {
+	w := map[string]any{
+		"tool": pl.tool.Name, "user": pl.user.ID, "context": pl.context.ID,
 		"roles": pl.membership.Roles, "link": pl.link.ID, "deployment": pl.deployment,
 	}
-	if t.LoginMethod == "post" {
-		s.log.Add(pl.exchangeID, events.Step{
-			At: now, Name: "Login initiation", OK: true,
-			Detail:  "Posted the login initiation to the tool's login URL.",
-			Request: &events.Message{Method: http.MethodPost, URL: t.LoginURL, Params: q},
-			Data:    map[string]any{"launch": who},
-		})
-		s.autopost(w, r, t.LoginURL, q)
+	if pl.check != "" {
+		w["check"] = pl.check
+	}
+	if m := pl.mutation; m != nil {
+		w["change"] = map[string]any{"stage": m.Stage, "change": m.Change}
+	}
+	return w
+}
+
+// handleLaunch starts a third-party-initiated login at the tool (LCH-01).
+func (s *Server) handleLaunch(w http.ResponseWriter, r *http.Request) {
+	pl, bad := s.resolve(r.URL.Query())
+	if bad != nil {
+		s.render(w, r, http.StatusBadRequest, inspector.LaunchError("Greenroom could not start this launch", *bad))
 		return
 	}
-	target, err := withQuery(t.LoginURL, q)
+	li, err := s.begin(pl)
 	if err != nil {
-		http.Error(w, "the tool login URL is not valid", http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.log.Add(pl.exchangeID, events.Step{
-		At: now, Name: "Login initiation", OK: true,
-		Detail:  "Sent the browser to the tool's login URL.",
-		Request: &events.Message{Method: http.MethodGet, URL: target, Params: q},
-		Data:    map[string]any{"launch": who},
-	})
-	http.Redirect(w, r, target, http.StatusFound)
+	w.Header().Set(exchangeHeader, pl.exchangeID)
+	if li.method == http.MethodPost {
+		s.autopost(w, r, li.url, li.form)
+		return
+	}
+	http.Redirect(w, r, li.url, http.StatusFound)
 }
 
 // autopost renders a form that submits itself, allowed by a per-response CSP nonce.
@@ -240,28 +319,72 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 		Detail: fmt.Sprintf("All %d checks passed.", len(rules)), Request: authRequest(r), Checks: rules,
 	})
 
-	claims := s.launchClaims(now, p.Get("nonce"), pl)
-	token, err := jws.SignRS256(s.key.ID, claims, s.key.Private)
-	if err != nil {
-		s.log.Add(pl.exchangeID, events.Step{At: now, Name: "ID token", OK: false, Detail: err.Error()})
-		http.Error(w, "could not sign the ID token", http.StatusInternalServerError)
-		return
+	token := pl.replayToken
+	if token == "" {
+		var err error
+		if token, err = s.signLaunch(now, p.Get("nonce"), pl); err != nil {
+			s.log.Add(pl.exchangeID, events.Step{At: now, Name: "ID token", OK: false, Detail: err.Error()})
+			http.Error(w, "could not sign the ID token", http.StatusInternalServerError)
+			return
+		}
 	}
 	redirect := p.Get("redirect_uri")
 	out := url.Values{"id_token": {token}}
 	if st := p.Get("state"); st != "" {
 		out.Set("state", st)
 	}
+	if pl.mutation.FlowStep() == mutate.WrongState {
+		out.Set("state", s.cfg.IDs.New("wrong-state"))
+	}
+	s.log.Add(pl.exchangeID, tokenStep(now, pl, token, redirect, out, "Posted to the tool's redirect URI."))
+	s.autopost(w, r, redirect, out)
+}
+
+// signLaunch builds and signs the ID token for a launch, with the launch's
+// mutation applied if a check set one (CHK-03).
+func (s *Server) signLaunch(now time.Time, nonce string, pl pendingLaunch) (string, error) {
+	t := mutate.Token{
+		Header: jws.Header{Alg: "RS256", Typ: "JWT", Kid: s.key.ID},
+		Claims: s.launchClaims(now, nonce, pl),
+	}
+	env := mutate.Env{Now: now, Issuer: s.cfg.Issuer, ClientID: pl.tool.ClientID}
+	return pl.mutation.Build(t, env, mutate.Keys{Platform: s.key, Foreign: foreignKey})
+}
+
+// tokenStep records the ID token Greenroom sent, saying what a check changed.
+func tokenStep(now time.Time, pl pendingLaunch, token, redirect string, out url.Values, sent string) events.Step {
+	detail := "Signed with RS256. " + sent
+	var data map[string]any
+	if m := pl.mutation; m != nil {
+		detail = fmt.Sprintf("Built for check %s with one change: %s. %s", pl.check, m.Change, sent)
+		if pl.replayToken != "" {
+			detail = fmt.Sprintf("For check %s, this is the ID token from the launch the tool accepted, not a new one: its nonce belongs to that login. %s", pl.check, sent)
+		}
+		data = map[string]any{"check": pl.check, "stage": m.Stage, "change": m.Change}
+	}
 	step := events.Step{
-		At: now, Name: "ID token", OK: true,
-		Detail:   "Signed with RS256 and posted to the tool's redirect URI.",
+		At: now, Name: "ID token", OK: true, Detail: detail, Data: data,
 		Response: &events.Message{Method: http.MethodPost, URL: redirect, Params: shortenToken(out)},
 	}
 	if h, c, err := jws.Decode(token); err == nil {
 		step.Token = &events.Token{Compact: token, Header: h, Claims: c}
 	}
-	s.log.Add(pl.exchangeID, step)
-	s.autopost(w, r, redirect, out)
+	return step
+}
+
+// foreign is a key outside every JWKS, for check SEC-01. It is never
+// published and signs nothing else, so one per process is enough; making it
+// once keeps check runs fast.
+var foreign struct {
+	once sync.Once
+	key  *keys.Key
+	err  error
+}
+
+// foreignKey returns the foreign key, making it the first time a check needs it.
+func foreignKey() (*keys.Key, error) {
+	foreign.once.Do(func() { foreign.key, foreign.err = keys.Generate() })
+	return foreign.key, foreign.err
 }
 
 // authRequest records the tool's authentication request as received.
@@ -328,7 +451,8 @@ func authRules(p url.Values, pl pendingLaunch) []events.Check {
 // launchClaims builds the ID token for a resource link launch (LCH-03, LCH-06).
 func (s *Server) launchClaims(now time.Time, nonce string, pl pendingLaunch) map[string]any {
 	t, u, c := pl.tool, pl.user, pl.context
-	roles := append(pl.membership.RoleURIs(), u.RoleURIs()...)
+	// The roles claim is required and is an array even when empty, never null.
+	roles := append(append([]string{}, pl.membership.RoleURIs()...), u.RoleURIs()...)
 	claims := map[string]any{
 		"iss":         s.cfg.Issuer,
 		"aud":         t.ClientID,

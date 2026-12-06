@@ -55,7 +55,7 @@ greenroom/
 └── go.mod
 ```
 
-`internal/core` is split into small packages: `scenario`, `keys`, `jws` (writer, claim builder, mutations), `launch` (user agent, launch engine, outcome classifier), `services` (token service, AGS, NRPS, deep linking), `checks` (catalogue, runner, results), `events` (event log) and `clock` (time and randomness). Everything sits under `internal/`, so no public Go API is promised until v1.0.
+`internal/core` is split into small packages: `scenario`, `keys`, `jws` (signer and the writer primitives for broken tokens), `mutate` (one change to one launch: header, claims, signature or flow), `launch` (user agent, launch engine, outcome classifier), `services` (token service, AGS, NRPS, deep linking), `checks` (catalogue, runner, results), `events` (event log) and `clock` (time and randomness). Everything sits under `internal/`, so no public Go API is promised until v1.0.
 
 ## 3. Launch engine
 
@@ -86,12 +86,23 @@ Every negative check starts from a launch that passes CORE-01 and changes exactl
 
 | Stage | What changes | Checks |
 |---|---|---|
-| Header | `alg`, `kid` | SEC-01, SEC-02, SEC-03 |
-| Signature | Payload changed after signing | SEC-04 |
+| Header | `alg`: `none`, or HS256 keyed with the platform's public key | SEC-02, SEC-03 |
+| Signature | Signed by a key outside the JWKS (named in `kid`); payload changed after signing | SEC-01, SEC-04 |
 | Claims | `iss`, `aud`, `azp`, `exp`, `iat`, `deployment_id`, version, message type, resource link, roles, `target_link_uri` | SEC-05 to SEC-09, SEC-12 to SEC-17 |
-| Flow | Replay the same token; swap or drop `state`; post with no login first | SEC-10, SEC-11 |
+| Flow | Replay an accepted token, posted again as it was and in answer to a new login; answer with a `state` the tool did not send; post with no login first | SEC-10, SEC-11 |
 
-A negative check counts only if its positive control passed in the same run. If CORE-01 fails, every security check is inconclusive, because a tool that rejects everything would otherwise pass them all [CHK-04].
+A negative check counts only if its positive control passed in the same run. If CORE-01 fails, every security check is inconclusive, because a tool that rejects everything would otherwise pass them all [CHK-04]. When a security check is selected on its own, the runner adds CORE-01 in front of it.
+
+How it is built:
+
+- `internal/core/checks` holds the catalogue (metadata and attempts for each check), selection, the runner and results. It knows nothing about HTTP: it asks a `Launcher` for each launch.
+- `internal/core/mutate` describes one change as a `Mutation` with a stage, a short description and one hook: `Edit` (header or claims before signing), `Sign` (replaces RS256 with the platform key) or a flow `Step`. Every ID token the platform signs goes through `Mutation.Build`, so a valid launch and a mutated one share every other byte.
+- The platform (`internal/httpserver`) is the `Launcher`. Token mutations are applied when it signs the ID token at the authorization endpoint. Flow steps change the headless browser's path: `replay` posts the accepted launch's form a second time from the same browser; `replay-in-new-login` starts a new login from the same browser and answers it with the accepted launch's ID token, whose nonce belongs to the old login; `wrong-state` answers the authentication request with a state the tool never sent; `no-login` posts a freshly signed token straight to the redirect URI from a new browser. Every launch, replays included, is one exchange in the event log, titled with its check ID.
+- A check that needs a role the scenario lacks (CORE-02 needs a learner) is skipped with the reason, not failed.
+- A check passes only when every one of its attempts reaches the expected verdict. One opposite verdict fails it; otherwise an unclear response makes it inconclusive. Failed or inconclusive checks of severity error fail the run; warnings do so only with `--strict`.
+- Checks run one at a time, in catalogue order: tools keep state between launches, and a fixed order makes runs repeatable. Once the tool cannot be reached, the rest are skipped and the run ends as an environment problem (exit code 3).
+- Each check has a matching flaw in the test tool (`internal/testtool`), one per attempt for checks with several. A test runs the whole catalogue against the tool with each flaw: exactly that check fails, on exactly that attempt, and every other check passes. Against the tool with no flaws, every check passes [QLT-03].
+- CORE-05 (deep linking) and CORE-06 (the tool's JWKS) need Greenroom's deep linking and token services, so they arrive with them; their IDs are reserved.
 
 Negative checks need tokens that JWT libraries are designed not to make: an HS256 signature keyed with an RSA public key, a payload edited after signing, a header with exactly the wrong `kid`. So outbound tokens come from Greenroom's own small JWS writer (compact serialization and base64url on top of Go's `crypto/rsa`, `crypto/hmac` and `crypto/sha256`), which controls every byte. Inbound tokens, meaning the tool's client assertions and deep-linking responses, are validated with go-jose v4, a maintained JOSE library with JWKS support [TOK-02, DL-02].
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mghabin/greenroom/internal/core/events"
@@ -27,12 +28,31 @@ type headlessOpts struct {
 	home      bool
 	markers   *scenario.Markers
 	badRedir  bool // the tool sends an unregistered redirect_uri
+	flaws     []testtool.Flaw
 }
 
 type headlessEnv struct {
 	srv      *httpserver.Server
 	platform string
 	tool     *httptest.Server
+}
+
+var shared struct {
+	once sync.Once
+	key  *keys.Key
+	err  error
+}
+
+// sharedKey is one signing key for every headless test server: RSA key
+// generation is slow under the race detector, and each server publishes
+// only its own JWKS, so sharing a key cannot mix them up.
+func sharedKey(t *testing.T) *keys.Key {
+	t.Helper()
+	shared.once.Do(func() { shared.key, shared.err = keys.Generate() })
+	if shared.err != nil {
+		t.Fatal(shared.err)
+	}
+	return shared.key
 }
 
 func startHeadless(t *testing.T, o headlessOpts) *headlessEnv {
@@ -49,11 +69,7 @@ func startHeadless(t *testing.T, o headlessOpts) *headlessEnv {
 	}
 	sc := testScenario(tURL, o.loginMethod)
 	sc.Tools[0].Markers = o.markers
-	key, err := keys.Generate()
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv, err := httpserver.New(httpserver.Config{Issuer: pURL, Scenario: sc, Version: "test"}, key)
+	srv, err := httpserver.New(httpserver.Config{Issuer: pURL, Scenario: sc, Version: "test"}, sharedKey(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +80,7 @@ func startHeadless(t *testing.T, o headlessOpts) *headlessEnv {
 	tool := testtool.New(testtool.Config{
 		Issuer: pURL, ClientID: "client-1", DeploymentID: "dep-1",
 		AuthURL: pURL + "/auth", JWKSURL: pURL + "/.well-known/jwks.json", LaunchURL: launchURL,
-		StateSameSite: o.sameSite, StateSecure: o.secure, HomeAfterLaunch: o.home,
+		StateSameSite: o.sameSite, StateSecure: o.secure, HomeAfterLaunch: o.home, Flaws: o.flaws,
 	})
 	pts.Config.Handler = srv.Handler()
 	tts.Config.Handler = tool.Handler()
@@ -156,10 +172,27 @@ func TestHeadlessChoicesAndErrors(t *testing.T) {
 		t.Fatalf("unknown user: %v", err)
 	}
 
+	// A role picks the first member with it, in file order.
+	res, err = e.srv.RunLaunch(context.Background(), httpserver.LaunchRequest{Role: "Learner"})
+	if err != nil || res.Verdict != launch.Accepted || !strings.Contains(res.Evidence.Body, "Pat Learner") {
+		t.Fatalf("role Learner: %v %+v", err, res)
+	}
+	res, err = e.srv.RunLaunch(context.Background(), httpserver.LaunchRequest{Role: "Learner", Context: "c2"})
+	if err != nil || !strings.Contains(res.Evidence.Body, "Lou Other") {
+		t.Fatalf("role Learner in c2: %v %+v", err, res)
+	}
+	for role, rule := range map[string]string{"Mentor": "has the role", "Wizard": "context role"} {
+		_, err = e.srv.RunLaunch(context.Background(), httpserver.LaunchRequest{Role: role})
+		if !errors.As(err, &bad) || bad.Param != "role" || !strings.Contains(bad.Rule, rule) {
+			t.Fatalf("role %s: %v", role, err)
+		}
+	}
+
 	e.tool.Close()
 	res, err = e.srv.RunLaunch(context.Background(), httpserver.LaunchRequest{})
 	var unreachable *launch.UnreachableError
-	if !errors.As(err, &unreachable) || res == nil || res.Verdict != launch.Inconclusive || len(res.Browser) != 1 {
+	// The agent goes straight to the tool's login URL, so no hop succeeded.
+	if !errors.As(err, &unreachable) || res == nil || res.Verdict != launch.Inconclusive || len(res.Browser) != 0 || res.Exchange == "" {
 		t.Fatalf("tool down: %v %+v", err, res)
 	}
 }

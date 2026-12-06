@@ -15,6 +15,7 @@ import (
 
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/launch"
+	"github.com/mghabin/greenroom/internal/core/mutate"
 )
 
 // headlessBudget bounds one headless launch started through the API.
@@ -22,11 +23,24 @@ const headlessBudget = 25 * time.Second
 
 // LaunchRequest picks who launches what. Empty fields default as they do for /launch.
 type LaunchRequest struct {
-	Tool       string `json:"tool,omitempty"`
-	Context    string `json:"context,omitempty"`
-	User       string `json:"user,omitempty"`
+	Tool    string `json:"tool,omitempty"`
+	Context string `json:"context,omitempty"`
+	User    string `json:"user,omitempty"`
+	// Role picks the first member with this context role, such as Learner,
+	// when User is empty.
+	Role       string `json:"role,omitempty"`
 	Link       string `json:"link,omitempty"`
 	Deployment string `json:"deployment,omitempty"`
+}
+
+// checkRun is what a check adds to a launch. The zero value is an ordinary launch.
+type checkRun struct {
+	// id is the check making the launch.
+	id string
+	// mutation is the one change the check makes to a valid launch (CHK-03).
+	mutation *mutate.Mutation
+	// expect is the verdict the check wants. Empty means accepted.
+	expect launch.Verdict
 }
 
 // LaunchResult is the outcome of a headless launch and how the agent got there.
@@ -55,9 +69,17 @@ func (e *BadLaunchError) Error() string {
 // means a request got no response (REL-03); the result then holds the steps
 // before it.
 func (s *Server) RunLaunch(ctx context.Context, req LaunchRequest) (*LaunchResult, error) {
+	return s.runLaunch(ctx, req, checkRun{})
+}
+
+// runLaunch is RunLaunch for a launch a check may change. Token mutations
+// are applied when Greenroom signs the ID token; flow mutations change the
+// steps the agent takes (DESIGN section 4).
+func (s *Server) runLaunch(ctx context.Context, req LaunchRequest, chk checkRun) (*LaunchResult, error) {
 	q := url.Values{}
 	for k, v := range map[string]string{
-		"tool": req.Tool, "context": req.Context, "user": req.User, "link": req.Link, "deployment": req.Deployment,
+		"tool": req.Tool, "context": req.Context, "user": req.User, "role": req.Role,
+		"link": req.Link, "deployment": req.Deployment,
 	} {
 		if v != "" {
 			q.Set(k, v)
@@ -67,68 +89,167 @@ func (s *Server) RunLaunch(ctx context.Context, req LaunchRequest) (*LaunchResul
 	if bad != nil {
 		return nil, &BadLaunchError{*bad}
 	}
+	pl.check, pl.mutation = chk.id, chk.mutation
+	expect := chk.expect
+	if expect == "" {
+		expect = launch.Accepted
+	}
 	agent := launch.NewAgent(launch.Options{
 		Allow:          s.allowOutbound,
 		Timeout:        s.cfg.OutboundTimeout,
 		AllowLinkLocal: s.cfg.AllowLinkLocal,
 		Now:            s.cfg.Now,
 	})
-	start := s.cfg.Issuer + "/launch"
-	if len(q) > 0 {
-		start += "?" + q.Encode()
-	}
 	issuer, _ := url.Parse(s.cfg.Issuer)
-	trace, navErr := agent.Navigate(ctx, http.MethodGet, start, nil, launch.Site(issuer))
+	site := launch.Site(issuer)
+	res := &LaunchResult{Tool: pl.tool.Name}
 
-	res := &LaunchResult{Tool: pl.tool.Name, Browser: browserSteps(trace)}
-	if len(trace.Hops) > 0 {
-		res.Exchange = trace.Hops[0].Header.Get(exchangeHeader)
-	}
-	if navErr != nil {
-		res.Outcome = launch.Outcome{
-			Verdict: launch.Inconclusive,
-			Reason:  "The launch could not finish: " + navErr.Error() + ". This is an environment problem, not a verdict on the tool.",
+	var trace *launch.Trace
+	var at int // the hop that posted the ID token to the tool, or -1
+	if pl.mutation.FlowStep() == mutate.NoLogin {
+		form, err := s.unsolicited(pl)
+		if err != nil {
+			return nil, err
 		}
-		if last := trace.Last(); last != nil {
-			res.Evidence = launch.Evidence{URL: last.URL, Status: last.Status}
+		res.Exchange = pl.exchangeID
+		var navErr error
+		trace, navErr = agent.Navigate(ctx, http.MethodPost, pl.tool.RedirectURIs[0], form, site)
+		res.Browser = browserSteps(trace)
+		if navErr != nil {
+			return s.unfinished(res, trace, navErr, expect)
 		}
-		s.recordOutcome(res)
-		return res, navErr
-	}
-
-	at := -1
-	for i, h := range trace.Hops {
-		if h.Via == "form" && h.Method == http.MethodPost && h.Form.Get("id_token") != "" {
-			at = i
-			break
-		}
-	}
-	last := trace.Last()
-	if at >= 0 {
-		res.ReachedTool = true
-		r := launch.Response{URL: last.URL, Status: last.Status, Header: last.Header, Body: last.Body}
-		for _, h := range trace.Hops[at+1:] {
-			r.Redirects = append(r.Redirects, h.URL)
-		}
-		if trace.Stopped != "" && last.Location != "" {
-			if u, err := url.Parse(last.URL); err == nil {
-				if next, err := u.Parse(last.Location); err == nil {
-					r.Redirects = append(r.Redirects, next.String())
-				}
-			}
-		}
-		res.Outcome = launch.Classify(pl.tool.Markers, r)
-		if trace.Stopped != "" && res.Verdict == launch.Inconclusive {
-			res.Reason += " The browser " + trace.Stopped + "."
-		}
+		at = 0
 	} else {
+		li, err := s.begin(pl)
+		if err != nil {
+			return nil, err
+		}
+		res.Exchange = pl.exchangeID
+		var navErr error
+		trace, navErr = agent.Navigate(ctx, li.method, li.url, li.form, site)
+		res.Browser = browserSteps(trace)
+		if navErr != nil {
+			return s.unfinished(res, trace, navErr, expect)
+		}
+		at = idTokenPost(trace)
+	}
+
+	if step := pl.mutation.FlowStep(); at >= 0 && (step == mutate.Replay || step == mutate.ReplayInNewLogin) {
+		s.conclude(res, trace, at, pl)
+		if res.Verdict != launch.Accepted {
+			res.Outcome = launch.Outcome{
+				Verdict:  launch.Inconclusive,
+				Reason:   "The launch before the replay was not accepted, so the replay proves nothing. " + res.Reason,
+				Evidence: res.Evidence,
+			}
+			s.recordOutcome(res, pl, expect)
+			return res, nil
+		}
+		first := trace.Hops[at]
+		var replay *launch.Trace
+		var navErr error
+		if step == mutate.Replay {
+			s.log.Add(res.Exchange, events.Step{
+				At: s.cfg.Now(), Name: "Replay", OK: true,
+				Detail: fmt.Sprintf("The tool accepted the launch. For check %s, the same browser now posts the same ID token and state to it again.", pl.check),
+			})
+			replay, navErr = agent.Navigate(ctx, http.MethodPost, first.URL, first.Form, site)
+		} else {
+			s.log.Add(res.Exchange, events.Step{
+				At: s.cfg.Now(), Name: "Replay", OK: true,
+				Detail: fmt.Sprintf("The tool accepted the launch. For check %s, the same browser now starts a new login, and Greenroom answers it with the accepted launch's ID token instead of a new one.", pl.check),
+			})
+			again := *pl
+			again.replayToken = first.Form.Get("id_token")
+			li, err := s.begin(&again)
+			if err != nil {
+				return nil, err
+			}
+			replay, navErr = agent.Navigate(ctx, li.method, li.url, li.form, site)
+		}
+		res.Browser = append(res.Browser, browserSteps(replay)...)
+		if navErr != nil {
+			return s.unfinished(res, replay, navErr, expect)
+		}
+		trace, at = replay, idTokenPost(replay)
+		if step == mutate.Replay && len(replay.Hops) > 0 {
+			at = 0 // the replayed post is a new navigation, not a form on a page
+		}
+	}
+	s.conclude(res, trace, at, pl)
+	s.recordOutcome(res, pl, expect)
+	return res, nil
+}
+
+// unsolicited builds an ID token for a launch that skips the login: no
+// login initiation, no authentication request and no state (check SEC-11).
+func (s *Server) unsolicited(pl *pendingLaunch) (url.Values, error) {
+	now := s.cfg.Now()
+	pl.exchangeID = s.cfg.IDs.New("ex")
+	pl.created = now
+	s.log.Start(newExchange(pl, now))
+	token, err := s.signLaunch(now, s.cfg.IDs.New("nonce"), *pl)
+	if err != nil {
+		s.log.Add(pl.exchangeID, events.Step{At: now, Name: "ID token", OK: false, Detail: err.Error()})
+		return nil, fmt.Errorf("sign the ID token: %w", err)
+	}
+	out := url.Values{"id_token": {token}}
+	s.log.Add(pl.exchangeID, tokenStep(now, *pl, token, pl.tool.RedirectURIs[0], out,
+		"A fresh browser posted it to the tool's redirect URI with no login before it, so the tool never issued a state or nonce for it."))
+	return out, nil
+}
+
+// idTokenPost finds the hop that posted an ID token to the tool, or -1.
+func idTokenPost(t *launch.Trace) int {
+	for i, h := range t.Hops {
+		if h.Via == "form" && h.Method == http.MethodPost && h.Form.Get("id_token") != "" {
+			return i
+		}
+	}
+	return -1
+}
+
+// unfinished records a launch the agent could not finish (REL-03).
+func (s *Server) unfinished(res *LaunchResult, trace *launch.Trace, navErr error, expect launch.Verdict) (*LaunchResult, error) {
+	res.Outcome = launch.Outcome{
+		Verdict: launch.Inconclusive,
+		Reason:  "The launch could not finish: " + navErr.Error() + ". This is an environment problem, not a verdict on the tool.",
+	}
+	if last := trace.Last(); last != nil {
+		res.Evidence = launch.Evidence{URL: last.URL, Status: last.Status}
+	}
+	s.recordOutcome(res, nil, expect)
+	return res, navErr
+}
+
+// conclude classifies the tool's answer to the ID token posted at hop at,
+// or explains why no ID token reached the tool when at is -1.
+func (s *Server) conclude(res *LaunchResult, trace *launch.Trace, at int, pl *pendingLaunch) {
+	last := trace.Last()
+	if at < 0 || at >= len(trace.Hops) {
+		res.ReachedTool = false
 		res.Outcome = launch.Outcome{Verdict: launch.Inconclusive, Reason: s.whyNotReached(res.Exchange, trace, pl)}
 		if last != nil {
 			res.Evidence = launch.Classify(nil, launch.Response{URL: last.URL, Status: last.Status, Header: last.Header, Body: last.Body}).Evidence
 		}
+		return
 	}
-	s.recordOutcome(res)
-	return res, nil
+	res.ReachedTool = true
+	r := launch.Response{URL: last.URL, Status: last.Status, Header: last.Header, Body: last.Body}
+	for _, h := range trace.Hops[at+1:] {
+		r.Redirects = append(r.Redirects, h.URL)
+	}
+	if trace.Stopped != "" && last.Location != "" {
+		if u, err := url.Parse(last.URL); err == nil {
+			if next, err := u.Parse(last.Location); err == nil {
+				r.Redirects = append(r.Redirects, next.String())
+			}
+		}
+	}
+	res.Outcome = launch.Classify(pl.tool.Markers, r)
+	if trace.Stopped != "" && res.Verdict == launch.Inconclusive {
+		res.Reason += " The browser " + trace.Stopped + "."
+	}
 }
 
 // whyNotReached explains a launch that never posted an ID token to the tool.
@@ -159,11 +280,20 @@ func (s *Server) whyNotReached(exchange string, trace *launch.Trace, pl *pending
 }
 
 // recordOutcome adds the verdict and the browser's steps to the exchange.
-func (s *Server) recordOutcome(res *LaunchResult) {
+// The step is OK when the verdict is the one expected: accepted for an
+// ordinary launch, rejected for a negative check's.
+func (s *Server) recordOutcome(res *LaunchResult, pl *pendingLaunch, expect launch.Verdict) {
 	if res.Exchange == "" {
 		return
 	}
 	detail := strings.ToUpper(string(res.Verdict[:1])) + string(res.Verdict[1:]) + ". " + res.Reason
+	if pl != nil && pl.check != "" {
+		if res.Verdict == expect {
+			detail += fmt.Sprintf(" Check %s expects %s.", pl.check, expect)
+		} else {
+			detail += fmt.Sprintf(" Check %s expects %s, so this is not a pass.", pl.check, expect)
+		}
+	}
 	if res.Warning != "" {
 		detail += " " + res.Warning
 	}
@@ -184,7 +314,7 @@ func (s *Server) recordOutcome(res *LaunchResult) {
 		data["redirects_after_launch"] = ev.Redirects
 	}
 	s.log.Add(res.Exchange, events.Step{
-		At: s.cfg.Now(), Name: "Tool response", OK: res.Verdict == launch.Accepted, Detail: detail,
+		At: s.cfg.Now(), Name: "Tool response", OK: res.Verdict == expect, Detail: detail,
 		Response: resp, Browser: res.Browser, Data: data,
 	})
 }
@@ -269,7 +399,7 @@ func (s *Server) handleRunLaunch(w http.ResponseWriter, r *http.Request) {
 	if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{
 			"error": "The body is not a launch request: " + err.Error() +
-				". Fields: tool, context, user, link, deployment (all optional).",
+				". Fields: tool, context, user, role, link, deployment (all optional).",
 		})
 		return
 	}

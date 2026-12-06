@@ -32,7 +32,7 @@ Open the inspector at `http://localhost:7357/`. It shows the values to register 
 |---|---|
 | `/` | The inspector: launch buttons and registration values |
 | `/exchanges/{id}`, `/roster/{course}`, `/keys`, `/scenario` | Inspector views; every view has its own URL to share or bookmark |
-| `/launch?context=bio-101&user=rivera` | Starts a launch as one person in one course (every parameter is optional) |
+| `/launch?context=bio-101&user=rivera` | Starts a launch as one person in one course. Every parameter is optional: `tool`, `context`, `user`, `role` (the first member with a context role, such as `Learner`), `link` and `deployment` |
 | `/.well-known/jwks.json` | Greenroom's public signing keys |
 | `/api/registration`, `/api/exchanges` | The same information as JSON |
 | `POST /api/launches` | Runs a launch without a browser and returns the verdict |
