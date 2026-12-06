@@ -79,6 +79,10 @@ var flaws = map[string][]testtool.Flaw{
 	"SEC-15":  {testtool.SkipResourceLink},
 	"SEC-16":  {testtool.SkipRoles},
 	"SEC-17":  {testtool.SkipTargetLink},
+	"SVC-01":  {testtool.LongAssertion},
+	"SVC-02":  {testtool.ExtraScope},
+	"SVC-03":  {testtool.PlainJSON},
+	"SVC-04":  {testtool.WholeSecondTimestamps},
 }
 
 // Each flaw makes exactly its own check fail, and every other check pass:

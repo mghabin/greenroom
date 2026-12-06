@@ -32,6 +32,11 @@ type headlessOpts struct {
 	// ownJWKS gives the tool Greenroom's own key set URL as its jwks_url,
 	// a key set that is sure to parse.
 	ownJWKS bool
+	// noActions leaves the tool without actions, so the services suite has
+	// nothing to judge.
+	noActions bool
+	// actions, if set, replaces the tool's actions.
+	actions []scenario.Action
 }
 
 type headlessEnv struct {
@@ -73,8 +78,14 @@ func startHeadless(t *testing.T, o headlessOpts) *headlessEnv {
 	sc := testScenario(tURL, o.loginMethod)
 	sc.Tools[0].Markers = o.markers
 	deepLinkingTool(sc) // the strict tool takes deep linking requests, for CORE-05 and CORE-06
+	if !o.noActions {
+		servicesTool(sc) // and calls the services when the services suite asks
+	}
 	if o.ownJWKS {
 		sc.Tools[0].JWKSURL = pURL + "/.well-known/jwks.json"
+	}
+	if o.actions != nil {
+		sc.Tools[0].Actions = &scenario.Actions{AfterLaunch: o.actions}
 	}
 	srv, err := httpserver.New(httpserver.Config{Issuer: pURL, Scenario: sc, Version: "test"}, sharedKey(t))
 	if err != nil {

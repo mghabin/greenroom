@@ -169,8 +169,8 @@ func TestTokenEndpoint(t *testing.T) {
 			t.Fatalf("exchange: %+v", ex)
 		}
 		req := ex.Steps[0]
-		if req.Name != "Token request" || req.Token == nil || req.Token.Claims["iss"] != "client-1" || len(req.Checks) != 12 ||
-			!strings.HasPrefix(req.Detail, "All 12 checks passed. Granted 1 scope until ") || !strings.Contains(req.Request.Params["client_assertion"][0], "…") {
+		if req.Name != "Token request" || req.Token == nil || req.Token.Claims["iss"] != "client-1" || len(req.Checks) != 13 ||
+			!strings.HasPrefix(req.Detail, "All 13 checks passed. Granted 1 scope until ") || !strings.Contains(req.Request.Params["client_assertion"][0], "…") {
 			t.Errorf("request step: %+v", req)
 		}
 		if res := ex.Steps[1]; res.Name != "Token response" || res.Response.Status != http.StatusOK || !strings.Contains(res.Response.Body, `"access_token": "at_`) {
