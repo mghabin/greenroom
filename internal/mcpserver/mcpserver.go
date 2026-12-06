@@ -1,12 +1,16 @@
 // Package mcpserver offers Greenroom to AI coding agents over the Model
-// Context Protocol (MCP-01 to MCP-04): tools to read the registration,
-// launch the tool, read the exchanges, run the checks and explain them.
+// Context Protocol (MCP-01 to MCP-05): tools to read the registration, launch
+// the tool, read the exchanges, run the checks and explain them; resources
+// for the scenario, its schema and the check catalogue; and prompts for the
+// usual tasks.
 //
 // Every tool works through the running platform, so an agent can reach only
 // Greenroom and the tools in the scenario (SAFE-03, MCP-06). Results are JSON
 // objects that start with a one-line summary and stay small: lists carry IDs,
 // and get_exchange gives the details (MCP-04).
 package mcpserver
+
+//go:generate go run ../tools/refdocs -page mcp -out ../../docs/reference/mcp.md
 
 import (
 	"context"
@@ -32,44 +36,45 @@ and get_exchange shows every message of a launch. Fix the tool, then run the fai
 
 // New returns an MCP server for the platform srv.
 func New(srv *httpserver.Server, version string) *mcp.Server {
+	return build(handlers{srv: srv}, version)
+}
+
+// build registers the tools, resources and prompts. Markdown builds a server
+// with no platform, only to list them.
+func build(h handlers, version string) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "greenroom", Version: version},
 		&mcp.ServerOptions{Instructions: Instructions})
-	h := handlers{srv: srv}
-	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
-	closedWorld := func(title string) *mcp.ToolAnnotations {
-		// Launches change only Greenroom's event log and the scenario tools' own state (MCP-03).
-		return &mcp.ToolAnnotations{Title: title, DestructiveHint: ptr(false), OpenWorldHint: ptr(false)}
+	// Every tool is closed-world: it reaches only Greenroom and the scenario's
+	// tools. Launches change only Greenroom's event log and the tools' own
+	// state, so they are not destructive (MCP-03).
+	readOnly := mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)}
+	launches := mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(false)}
+	tool := func(name, title string, a mcp.ToolAnnotations, description string) *mcp.Tool {
+		a.Title = title // for clients that look for the title among the annotations
+		return &mcp.Tool{Name: name, Title: title, Description: description, Annotations: &a}
 	}
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "get_registration",
-		Description: "The values the tool must be configured with to trust Greenroom: issuer, client ID, deployment IDs, auth URL and key set URL.",
-		Annotations: &mcp.ToolAnnotations{Title: "Get registration", ReadOnlyHint: true},
-	}, h.registration)
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "launch",
-		Description: "Launches the tool as a user of the scenario, with Greenroom's headless browser, and says whether the tool accepted. Returns the verdict and the exchange ID; get_exchange shows every message.",
-		Annotations: closedWorld("Launch the tool"),
-	}, h.launch)
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "list_exchanges",
-		Description: "Recent exchanges (launches), newest first, with their ID, title, whether they succeeded and which step failed.",
-		Annotations: readOnly,
-	}, h.listExchanges)
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "get_exchange",
-		Description: "One exchange in full: each step, the HTTP messages, the decoded ID token and every rule Greenroom applied.",
-		Annotations: readOnly,
-	}, h.getExchange)
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "run_checks",
-		Description: "Runs Greenroom's checks against the tool: valid launches it must accept, and broken or forged ones it must reject. Returns a summary and every check that did not pass, with why it matters and how to fix it.",
-		Annotations: closedWorld("Run checks"),
-	}, h.runChecks)
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "explain_check",
-		Description: "A check's documentation: what it changes in the launch, why it matters, how to fix the tool, and the rule it comes from.",
-		Annotations: readOnly,
-	}, h.explainCheck)
+	mcp.AddTool(s, tool("get_registration", "Get the registration", readOnly,
+		"The values the tool must be configured with to trust Greenroom: issuer, client ID, deployment IDs, auth URL and key set URL."),
+		h.registration)
+	mcp.AddTool(s, tool("launch", "Launch the tool", launches,
+		"Launches the tool as a user of the scenario, with Greenroom's headless browser, and says whether the tool accepted. "+
+			"Returns the verdict and the exchange ID; get_exchange shows every message."),
+		h.launch)
+	mcp.AddTool(s, tool("list_exchanges", "List exchanges", readOnly,
+		"Recent exchanges (launches), newest first, with their ID, title, whether they succeeded and which step failed."),
+		h.listExchanges)
+	mcp.AddTool(s, tool("get_exchange", "Get an exchange", readOnly,
+		"One exchange in full: each step, the HTTP messages, the decoded ID token and every rule Greenroom applied."),
+		h.getExchange)
+	mcp.AddTool(s, tool("run_checks", "Run the checks", launches,
+		"Runs Greenroom's checks against the tool: valid launches it must accept, and broken or forged ones it must reject. "+
+			"Returns a summary and every check that did not pass, with why it matters and how to fix it."),
+		h.runChecks)
+	mcp.AddTool(s, tool("explain_check", "Explain a check", readOnly,
+		"A check's documentation: what it changes in the launch, why it matters, how to fix the tool, and the rule it comes from."),
+		h.explainCheck)
+	addResources(s, h)
+	addPrompts(s, h)
 	return s
 }
 

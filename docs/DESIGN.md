@@ -40,8 +40,8 @@ greenroom/
 │   ├── report/           pretty, JUnit, JSON and GitHub reporters
 │   ├── console/          terminal detection: colour, width, Windows escape sequences
 │   ├── suggest/          "did you mean" for commands, flags and check IDs
-│   └── tools/            generators run by go generate, such as the check reference
-├── schema/greenroom.schema.json
+│   └── tools/            generators run by go generate: the check and MCP reference pages
+├── schema/               greenroom.schema.json, and a package that embeds it in the binary
 ├── samples/
 │   ├── dotnet-tool/      built on LtiAdvantage
 │   ├── node-tool/        built on ltijs v7
@@ -199,7 +199,9 @@ Stable URLs [UI-06]:
 
 - `next` holds the calls an agent may want to make: after a failed check, `explain_check` and `get_exchange` for it; after an accepted launch, `run_checks`.
 - `internal/mcpserver` holds the tools; `greenroom mcp` starts the platform and the inspector, then serves MCP, so a person can watch what the agent does. Launches and check runs go through the platform, which sends requests only to Greenroom and the scenario's tools [SAFE-03, MCP-06].
-- `launch` and `run_checks` are annotated non-destructive and closed-world, the other tools read-only [MCP-03]. `view_gradebook` joins when grade passback (AGS) does.
+- Every tool has a title and is annotated closed-world; `launch` and `run_checks` are non-destructive, the others read-only [MCP-03]. `view_gradebook` joins when grade passback (AGS) does.
+- Resources [MCP-05]: `greenroom://scenario` (the running scenario as YAML that loads again, with defaults and command-line overrides applied), `greenroom://scenario/schema` (the scenario JSON Schema, embedded from `schema/` by the `schema` package) and `greenroom://checks` (the check catalogue, the same Markdown as the reference page).
+- Prompts [MCP-05]: `verify_launch` (configure, launch, run every check, fix) and `fix_check` (one check: reproduce, find the cause, fix, prove). `fix_check` carries the check's documentation, so the agent starts with what the check does and how to fix it. Both tell the agent never to make the tool treat Greenroom or a check as a special case.
 - In stdio mode, stdout carries only protocol messages and logs go to stderr [CLI-04]. The HTTP transport is stateless, refuses to bind to anything but a loopback address, and answers only requests whose `Host` is a loopback name, against DNS rebinding [MCP-06].
 - Protocol tests drive the server with the SDK's own client, over in-memory transports and over HTTP [MCP-07].
 
@@ -210,7 +212,7 @@ Stable URLs [UI-06]:
 - **Commands.** `up` and `test` share one set of platform flags (`--scenario`, `--addr`, `--issuer`, `--tool-login-url`, `--tool-launch-url`, `--allow-host`, `--key`, `--clock`, `--seed`, `--verbose`) and one start-up path, so a scenario that works in the inspector works in CI. Cobra's shell completion works but is hidden from the command list (CLI-01, CLI-07).
 - **`test`.** Selection errors are found before anything starts. Then the platform starts on its real port, because the tool fetches Greenroom's keys over HTTP; the runner plays the plan through the platform's `Launcher`; and the platform shuts down before the reports are written. The pretty report is the runner's `Observer`, so each check shows as it finishes.
 - **`doctor`.** `internal/core/doctor` judges; the platform observes. `Server.Diagnose` makes one valid launch and reads the tool's clock from the `Date` header of its answer, and fetches the tool's key set through the headless agent, so every request stays within SAFE-03. Each finding says what to do, and a part after a problem is skipped, so one cause is reported once.
-- **Check reference** (CHK-05). `docs/reference/checks.md` is generated from the catalogue by `go generate` (`internal/tools/checkdocs`). CI's normalize step regenerates it on branches and fails on `main` if it differs, and a test fails locally until it is regenerated.
+- **Generated reference** (CHK-05, USE-05). `docs/reference/checks.md` is generated from the check catalogue and `docs/reference/mcp.md` from the MCP server, as a client lists it, by `go generate` (`internal/tools/refdocs`). CI's normalize step regenerates them on branches and fails on `main` if they differ, and a test fails locally until they are regenerated.
 - **Reports** (`internal/report`). Pretty, JSON, JUnit XML and GitHub (annotations and a job summary). All of them count results the same way: a failed warning outside `--strict` is a warning, never a failure, so every report agrees with the exit code. Checks that made no launch for one reason, such as the security checks after a failed control, are explained once, as a group. The JSON report carries `format` and `version`; the version changes only when a field is removed or changes meaning.
 - **Terminal** (`internal/console`). Colour and the live line for the running check appear only on a terminal, never with `NO_COLOR`, `--no-color` or `TERM=dumb` (CLI-04). On Windows, Greenroom turns on the console's escape sequences and falls back to plain text if it cannot. Styling is four ANSI colours, written directly.
 - **Output.** stdout carries results; stderr carries messages and logs. `--json` is a global flag; with it, stdout holds only JSON. `up --json` prints one line once it serves, for scripts that start Greenroom in the background. GitHub annotations go to stderr when stdout holds JSON.

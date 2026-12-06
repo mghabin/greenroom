@@ -120,6 +120,11 @@ func TestToolsAndAnnotations(t *testing.T) {
 			t.Errorf("%s is missing or not read-only: %+v", name, tl)
 		}
 	}
+	for name, tl := range got {
+		if a := tl.Annotations; tl.Title == "" || a == nil || a.Title != tl.Title || a.OpenWorldHint == nil || *a.OpenWorldHint {
+			t.Errorf("%s needs a title and must be closed-world: %+v", name, a)
+		}
+	}
 	for _, name := range []string{"launch", "run_checks"} {
 		a := got[name].Annotations
 		if a == nil || a.ReadOnlyHint || a.DestructiveHint == nil || *a.DestructiveHint || a.OpenWorldHint == nil || *a.OpenWorldHint {

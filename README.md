@@ -139,13 +139,15 @@ In CI, `--junit FILE` writes JUnit XML and `--json` prints the whole run as JSON
 
 ## Use it from an AI coding agent
 
-`greenroom mcp` serves the [Model Context Protocol](https://modelcontextprotocol.io), so that a coding agent can launch your tool, read every exchange, run the checks and fix what fails, in a loop. Add it to your agent's MCP servers, for example in VS Code's `.vscode/mcp.json`:
+`greenroom mcp` serves the [Model Context Protocol](https://modelcontextprotocol.io), so that a coding agent can launch your tool, read every exchange, run the checks and fix what fails, in a loop. GitHub Copilot and Claude Code read `.mcp.json` at the root of your repository:
 
 ```json
-{ "servers": { "greenroom": { "command": "greenroom", "args": ["mcp", "--scenario", "greenroom.yaml"] } } }
+{ "mcpServers": { "greenroom": { "type": "stdio", "command": "greenroom", "args": ["mcp", "--scenario", "greenroom.yaml"] } } }
 ```
 
-The tools are `get_registration`, `launch`, `list_exchanges`, `get_exchange`, `run_checks` and `explain_check`; `view_gradebook` arrives with grade passback. Every result is JSON with a one-line `summary`, the `data`, and the calls worth making `next`. The agent can reach only Greenroom and the tools in your scenario. `--transport http` serves on a loopback address instead of standard input and output.
+Then ask the agent to "use Greenroom to make my LTI launch pass every check". It gets six tools (`get_registration`, `launch`, `list_exchanges`, `get_exchange`, `run_checks`, `explain_check`), the scenario, its schema and the check catalogue as resources, and two prompts, `verify_launch` and `fix_check`. Every tool result is JSON with a one-line `summary`, the `data`, and the calls worth making `next`. The agent can reach only Greenroom and the tools in your scenario. `view_gradebook` arrives with grade passback.
+
+[Use Greenroom from an AI coding agent](docs/how-to/use-with-ai-agents.md) covers Cursor, the HTTP transport and troubleshooting; the [MCP reference](docs/reference/mcp.md) is generated from the server.
 
 ## Command line
 
