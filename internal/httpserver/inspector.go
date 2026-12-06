@@ -13,6 +13,7 @@ import (
 	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/launch"
 	"github.com/mghabin/greenroom/internal/core/scenario"
+	"github.com/mghabin/greenroom/internal/core/services"
 	"github.com/mghabin/greenroom/internal/inspector"
 )
 
@@ -80,7 +81,10 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, c := range s.sc.Contexts {
-		h.Courses = append(h.Courses, s.course(c, tool.Name, multi))
+		h.Courses = append(h.Courses, s.course(c, tool, multi))
+	}
+	if tool.DeepLinkingURL == "" {
+		h.DeepLinkingHint = "To add content to courses through deep linking, give " + tool.Name + " a deep_linking_url in the scenario."
 	}
 	for _, reg := range s.Registrations() {
 		h.Regs = append(h.Regs, inspector.Registration{
@@ -95,24 +99,53 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	s.page(w, r, http.StatusOK, inspector.SectionLaunches, "Launches", inspector.HomeView(h))
 }
 
-// course builds a context's launch buttons: every member for every link.
-func (s *Server) course(c scenario.Context, tool string, withTool bool) inspector.Course {
+// course builds a context's launch buttons for a tool: every member for
+// every link, the scenario's and those the tool added through deep linking,
+// and a deep linking request for every member when the tool takes them.
+func (s *Server) course(c scenario.Context, tool *scenario.Tool, withTool bool) inspector.Course {
 	out := inspector.Course{ID: c.ID, Label: c.Label, Title: c.Title, RosterHref: "/roster/" + url.PathEscape(c.ID)}
 	members := s.sc.MembersOf(c.ID)
-	for _, l := range c.Links {
-		cl := inspector.CourseLink{ID: l.ID, Title: l.Title}
+	launches := func(link, messageType string) []inspector.Launch {
+		list := make([]inspector.Launch, 0, len(members))
 		for _, m := range members {
 			u, _ := s.sc.User(m.User)
-			q := url.Values{"context": {c.ID}, "user": {u.ID}, "link": {l.ID}}
-			if withTool {
-				q.Set("tool", tool)
+			q := url.Values{"context": {c.ID}, "user": {u.ID}}
+			if link != "" {
+				q.Set("link", link)
 			}
-			cl.Launches = append(cl.Launches, inspector.Launch{
+			if messageType != "" {
+				q.Set("message_type", messageType)
+			}
+			if withTool {
+				q.Set("tool", tool.Name)
+			}
+			list = append(list, inspector.Launch{
 				Name: u.Name, Roles: strings.Join(m.Roles, ", "), BrowserHref: "/launch?" + q.Encode(),
-				Tool: tool, Context: c.ID, User: u.ID, Link: l.ID,
+				Tool: tool.Name, Context: c.ID, User: u.ID, Link: link, MessageType: messageType,
 			})
 		}
+		return list
+	}
+	for _, l := range c.Links {
+		out.Links = append(out.Links, inspector.CourseLink{ID: l.ID, Title: l.Title, Launches: launches(l.ID, "")})
+	}
+	for _, a := range s.added.In(c.ID) {
+		if a.Tool != tool.Name {
+			continue
+		}
+		cl := inspector.CourseLink{ID: a.ID, Title: a.Title, Added: "added through deep linking"}
+		if a.Type == services.ItemResourceLink {
+			cl.Launches = launches(a.ID, "")
+			if a.LineItem != "" {
+				cl.Graded = "graded out of " + points(a.ScoreMaximum)
+			}
+		} else {
+			cl.URL = a.URL
+		}
 		out.Links = append(out.Links, cl)
+	}
+	if tool.DeepLinkingURL != "" {
+		out.DeepLinking = launches("", services.MessageDeepLinkingRequest)
 	}
 	return out
 }

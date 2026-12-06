@@ -302,3 +302,38 @@ func TestHeadlessDeepLinking(t *testing.T) {
 		t.Errorf("unknown message type: %v", err)
 	}
 }
+
+func TestInspectorDeepLinking(t *testing.T) {
+	e := startDeepLinking(t, nil)
+	_, page := get(t, e.platform+"/", nil)
+	for _, want := range []string{"Add content", "message_type=LtiDeepLinkingRequest", `name="message_type" value="LtiDeepLinkingRequest"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("home lacks %q", want)
+		}
+	}
+
+	// Run headless, as the inspector's button does: the exchange shows the response.
+	form := url.Values{"context": {"c2"}, "user": {"teacher"}, "message_type": {services.MessageDeepLinkingRequest}}
+	req, err := http.NewRequest(http.MethodPost, e.platform+"/launches/run", strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.Header.Set("HX-Request", "true")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, resp); resp.StatusCode != http.StatusOK || !strings.Contains(page, "Deep linking response") || !strings.Contains(page, "Message (msg)") {
+		t.Fatalf("headless deep linking from the inspector: %d\n%s", resp.StatusCode, page)
+	}
+
+	// The course now lists what the tool added, with launches for the resource link.
+	_, page = get(t, e.platform+"/", nil)
+	for _, want := range []string{"Cell quiz", "added through deep linking", "graded out of 20", `href="https://example.com/reading"`, "link=rl_"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("home after deep linking lacks %q", want)
+		}
+	}
+}

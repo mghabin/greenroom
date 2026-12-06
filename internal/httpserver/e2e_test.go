@@ -440,7 +440,7 @@ func TestJWKSRegistrationAndInspector(t *testing.T) {
 
 	e.browse(t, "/launch")
 	_, page := e.browse(t, "/")
-	for _, want := range []string{"Test School", "Course Two", "Open in a tab as Kim Teacher", "Instructor", "client-1", "Passed", e.onlyExchange(t).ID} {
+	for _, want := range []string{"Test School", "Course Two", "Open in a tab as Kim Teacher", "Instructor", "client-1", "Passed", e.onlyExchange(t).ID, "give t1 a deep_linking_url"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("inspector does not show %q", want)
 		}
