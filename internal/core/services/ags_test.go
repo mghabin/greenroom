@@ -45,7 +45,7 @@ func call(tool, method, item, op, body string, query url.Values) AGSCall {
 		query = url.Values{}
 	}
 	return AGSCall{Tool: tool, Context: "bio", Item: item, Op: op, Method: method, Query: query, URL: u,
-		Accept: "application/json, " + MediaLineItemContainer + ", " + MediaLineItem + ", " + MediaResultContainer,
+		Accept:      "application/json, " + MediaLineItemContainer + ", " + MediaLineItem + ", " + MediaResultContainer,
 		ContentType: map[string]string{"": MediaLineItem, "scores": MediaScore}[op], Body: []byte(body)}
 }
 
@@ -139,11 +139,11 @@ func TestLineItems(t *testing.T) {
 		body, failed string
 		status       int
 	}{
-		"not JSON":      {"label=Quiz", "body is a line item in JSON", 400},
-		"no label":      {`{"scoreMaximum":5}`, "label is not blank", 400},
-		"zero maximum":  {`{"label":"Quiz","scoreMaximum":0}`, "scoreMaximum is a number above 0", 400},
-		"no maximum":    {`{"label":"Quiz"}`, "scoreMaximum is a number above 0", 400},
-		"unknown link":  {`{"label":"Quiz","scoreMaximum":5,"resourceLinkId":"nope"}`, "resourceLinkId is a resource link in this context", 404},
+		"not JSON":     {"label=Quiz", "body is a line item in JSON", 400},
+		"no label":     {`{"scoreMaximum":5}`, "label is not blank", 400},
+		"zero maximum": {`{"label":"Quiz","scoreMaximum":0}`, "scoreMaximum is a number above 0", 400},
+		"no maximum":   {`{"label":"Quiz"}`, "scoreMaximum is a number above 0", 400},
+		"unknown link": {`{"label":"Quiz","scoreMaximum":5,"resourceLinkId":"nope"}`, "resourceLinkId is a resource link in this context", 404},
 	} {
 		if r := g.Serve(call("t1", http.MethodPost, "", "", c.body, nil), start); r.Status != c.status || failedRules(r) != c.failed || r.Applied {
 			t.Errorf("%s: %d %q", name, r.Status, failedRules(r))
@@ -170,7 +170,9 @@ func failedRules(r AGSReply) string { return strings.Join(failed(r.Checks), "; "
 
 func TestScoresAndResults(t *testing.T) {
 	g := gradebook(t)
-	post := func(body string) AGSReply { return g.Serve(call("t1", http.MethodPost, "1", "scores", body, nil), start) }
+	post := func(body string) AGSReply {
+		return g.Serve(call("t1", http.MethodPost, "1", "scores", body, nil), start)
+	}
 	score := func(user string, given, maximum float64, ts string) string {
 		return `{"userId":"` + user + `","scoreGiven":` + trim(given) + `,"scoreMaximum":` + trim(maximum) +
 			`,"timestamp":"` + ts + `","activityProgress":"Completed","gradingProgress":"FullyGraded","comment":"Good work"}`
@@ -220,14 +222,14 @@ func TestScoresAndResults(t *testing.T) {
 	}
 
 	for name, c := range map[string]struct{ body, failed string }{
-		"not a member":     {score("stranger", 1, 1, "2026-12-01T10:00:00.000Z"), "userId is a member of the context"},
-		"bad timestamp":    {score("noor", 1, 1, "yesterday"), "timestamp is an ISO 8601 time with a time zone"},
-		"no time zone":     {score("noor", 1, 1, "2026-12-01T10:00:00.000"), "timestamp is an ISO 8601 time with a time zone"},
-		"negative":         {score("noor", -1, 1, "2026-12-01T10:00:00.000Z"), "scoreGiven is 0 or more"},
-		"zero maximum":     {score("noor", 1, 0, "2026-12-01T10:00:00.000Z"), "scoreMaximum is above 0 when scoreGiven is set"},
-		"bad progress":     {strings.Replace(score("noor", 1, 1, "2026-12-01T10:00:00.000Z"), "Completed", "Done", 1), "activityProgress is one of the AGS values"},
-		"bad grading":      {strings.Replace(score("noor", 1, 1, "2026-12-01T10:00:00.000Z"), "FullyGraded", "Graded", 1), "gradingProgress is one of the AGS values"},
-		"not JSON":         {"score=1", "body is a score in JSON"},
+		"not a member":  {score("stranger", 1, 1, "2026-12-01T10:00:00.000Z"), "userId is a member of the context"},
+		"bad timestamp": {score("noor", 1, 1, "yesterday"), "timestamp is an ISO 8601 time with a time zone"},
+		"no time zone":  {score("noor", 1, 1, "2026-12-01T10:00:00.000"), "timestamp is an ISO 8601 time with a time zone"},
+		"negative":      {score("noor", -1, 1, "2026-12-01T10:00:00.000Z"), "scoreGiven is 0 or more"},
+		"zero maximum":  {score("noor", 1, 0, "2026-12-01T10:00:00.000Z"), "scoreMaximum is above 0 when scoreGiven is set"},
+		"bad progress":  {strings.Replace(score("noor", 1, 1, "2026-12-01T10:00:00.000Z"), "Completed", "Done", 1), "activityProgress is one of the AGS values"},
+		"bad grading":   {strings.Replace(score("noor", 1, 1, "2026-12-01T10:00:00.000Z"), "FullyGraded", "Graded", 1), "gradingProgress is one of the AGS values"},
+		"not JSON":      {"score=1", "body is a score in JSON"},
 	} {
 		if r := post(c.body); r.Status != http.StatusBadRequest || failedRules(r) != c.failed || r.Applied {
 			t.Errorf("%s: %d %q", name, r.Status, failedRules(r))

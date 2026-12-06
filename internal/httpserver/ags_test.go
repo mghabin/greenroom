@@ -35,10 +35,10 @@ func startAGS(t *testing.T) (*httpserver.Server, string) {
 			Deployments: []string{"dep-1"}, Scopes: scopes, PublicKey: public}
 	}
 	sc := &scenario.Scenario{
-		Platform: scenario.Platform{Name: "Grade School"},
-		Tools:    []scenario.Tool{tool("t1", "ags.lineitem", "ags.score", "ags.result.readonly"), tool("t2", "ags.score")},
-		Contexts: []scenario.Context{{ID: "c1", Title: "Course One", Links: []scenario.Link{{ID: "quiz", Title: "Quiz", ScoreMaximum: 10}}}},
-		Users:    []scenario.User{{ID: "u1", Name: "Pat Learner"}},
+		Platform:    scenario.Platform{Name: "Grade School"},
+		Tools:       []scenario.Tool{tool("t1", "ags.lineitem", "ags.score", "ags.result.readonly"), tool("t2", "ags.score")},
+		Contexts:    []scenario.Context{{ID: "c1", Title: "Course One", Links: []scenario.Link{{ID: "quiz", Title: "Quiz", ScoreMaximum: 10}}}},
+		Users:       []scenario.User{{ID: "u1", Name: "Pat Learner"}},
 		Memberships: []scenario.Membership{{Context: "c1", User: "u1", Roles: []string{"Learner"}}},
 	}
 	srv, err := httpserver.New(httpserver.Config{Issuer: platform, Scenario: sc, Version: "test"}, sharedKey(t))
