@@ -52,6 +52,7 @@ func (s *Server) shell(section inspector.Section, title string) inspector.Shell 
 		Section: section, Timeline: list,
 		Nav: []inspector.NavItem{
 			{Section: inspector.SectionLaunches, Label: "Launches", Href: "/"},
+			{Section: inspector.SectionTests, Label: "Tests", Href: "/tests"},
 			{Section: inspector.SectionRoster, Label: "Roster", Href: "/roster"},
 			{Section: inspector.SectionGradebook, Label: "Gradebook", Href: "/gradebook"},
 			{Section: inspector.SectionKeys, Label: "Keys", Href: "/keys"},
@@ -97,6 +98,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	if list := s.log.List(); len(list) > 0 {
 		h.Last = &list[0]
 	}
+	h.LastRun = s.lastRun()
 	s.page(w, r, http.StatusOK, inspector.SectionLaunches, "Launches", inspector.HomeView(h))
 }
 

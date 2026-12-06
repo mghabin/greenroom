@@ -437,3 +437,44 @@ func TestGotShowsWhatCameBack(t *testing.T) {
 		t.Errorf("got %q", s)
 	}
 }
+
+// Checks skipped for a reason are explained once per reason, after what did
+// not pass; checks skipped on request are not explained at all.
+func TestSkippedReasons(t *testing.T) {
+	const noActions = "Not run: the scenario gives my-tool no actions, so it calls no services during the checks."
+	core1, core2 := lookup(t, "CORE-01"), lookup(t, "CORE-02")
+	rep := &checks.Report{Results: []checks.Result{
+		{Check: core1, ID: "CORE-01", Status: checks.Failed, Got: launch.Rejected, Reason: "Expected accepted, got rejected.",
+			Attempts: []checks.AttemptResult{attempt("ex-1", "", launch.Rejected, 401, "/launch", "Status 401 counts as rejected.")}},
+		{Check: core2, ID: "CORE-02", Status: checks.Skipped, Reason: checks.SkippedByChoice},
+	}}
+	plan := &checks.Plan{Checks: []*checks.Check{core1}, Skipped: []*checks.Check{core2}}
+	for _, id := range []string{"SVC-01", "SVC-02", "SVC-03", "SVC-04", "SVC-05", "SVC-06"} {
+		c := lookup(t, id)
+		plan.Checks = append(plan.Checks, c)
+		rep.Results = append(rep.Results, checks.Result{Check: c, ID: id, Status: checks.Skipped, Reason: noActions})
+	}
+	fs := findings(rep)
+	if len(fs) != 2 || fs[0].result.ID != "CORE-01" || fs[1].kind != kindSkipped || fs[1].label() != "SVC-01, SVC-02, SVC-03 and 3 more" {
+		t.Fatalf("findings: %+v", fs)
+	}
+	var b bytes.Buffer
+	p := NewPretty(&b, PrettyOptions{})
+	p.Begin(Run{Version: "dev", Scenario: "s.yaml", Tool: "my-tool"}, plan)
+	p.End(rep)
+	out := b.String()
+	if !strings.Contains(out, "  - SVC-01, SVC-02, SVC-03 and 3 more\n") || strings.Count(out, noActions) != 1 ||
+		strings.Contains(out, checks.SkippedByChoice) || strings.Index(out, "CORE-01") > strings.Index(out, "SVC-01") {
+		t.Errorf("summary:\n%s", out)
+	}
+	var a bytes.Buffer
+	if err := GitHubAnnotations(&a, rep); err != nil || !strings.Contains(a.String(), "\n::notice title=SVC-01%2C SVC-02%2C SVC-03 and 3 more::reason: Not run: ") {
+		t.Errorf("annotations: %v\n%s", err, a.String())
+	}
+
+	// One skipped check says why it was skipped, not why the check matters.
+	one := &checks.Report{Results: []checks.Result{{Check: lookup(t, "SVC-01"), ID: "SVC-01", Status: checks.Skipped, Reason: noActions}}}
+	if fs := findings(one); len(fs) != 1 || len(fs[0].details()) != 1 || fs[0].details()[0].label != "reason" {
+		t.Errorf("one skipped check: %+v", fs)
+	}
+}

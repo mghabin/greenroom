@@ -19,10 +19,11 @@ import (
 // Section is one of the inspector's sections (UI-02).
 type Section string
 
-// The sections that exist so far. Services and Tests join the navigation
-// when they are built.
+// The sections that exist so far. Services joins the navigation when it is
+// built.
 const (
 	SectionLaunches  Section = "launches"
+	SectionTests     Section = "tests"
 	SectionRoster    Section = "roster"
 	SectionGradebook Section = "gradebook"
 	SectionKeys      Section = "keys"
@@ -60,9 +61,89 @@ type Home struct {
 	Courses []Course
 	Regs    []Registration
 	Last    *events.Exchange
+	// LastRun is the last run of the checks from the inspector, if any.
+	LastRun *TestRun
 	// DeepLinkingHint says how to turn deep linking on; empty when the tool
 	// takes deep linking requests.
 	DeepLinkingHint string
+}
+
+// Tests is the Tests section: the check catalogue by suite, the latest
+// result of each check against the tool, and buttons to run them (UI-02).
+type Tests struct {
+	// Tools, when the scenario has several, picks the tool the checks run against.
+	Tools []Choice
+	Tool  string
+	// Run is the run in progress, or the last one; nil before the first.
+	Run *TestRun
+	// Busy names the tool another run is checking, which keeps a new run from starting.
+	Busy   string
+	Suites []TestSuite
+}
+
+// Running reports whether a run is in progress, of this tool or another.
+func (t Tests) Running() bool { return t.Busy != "" || (t.Run != nil && !t.Run.Done) }
+
+// TestSuite is one suite of checks.
+type TestSuite struct {
+	// ID names the suite in the run form, as in "core".
+	ID     string
+	Name   string
+	Intro  string
+	Checks []TestCheck
+}
+
+// TestCheck is one check and its latest result against the tool.
+type TestCheck struct {
+	ID       string
+	Title    string
+	Severity string
+	// Status is the latest result: passed, failed, inconclusive, skipped or
+	// error; running or queued while a run includes it; empty before any.
+	Status string
+	// Warning marks a result that does not fail a run: a failed or
+	// inconclusive check of severity warning.
+	Warning bool
+	Reason  string
+	// Exchanges are the event log entries of the check's launches.
+	Exchanges []string
+	// At is when the result came; zero for none.
+	At time.Time
+}
+
+// TestRun is a run of the checks against one tool.
+type TestRun struct {
+	Tool    string
+	Started time.Time
+	Done    bool
+	// Finished and Total count the checks.
+	Finished, Total int
+	// Summary is the run's summary line, as the command line prints it, once done.
+	Summary string
+	// OK reports whether the run passed, once done.
+	OK bool
+}
+
+// TestDetail is one check's page: what it does, why, how to pass it, and
+// its latest result against the tool.
+type TestDetail struct {
+	Tool string
+	// Tools, when the scenario has several, picks the tool.
+	Tools    []Choice
+	Check    TestCheck
+	Suite    string
+	What     string
+	Why      string
+	Fix      string
+	Basis    []BasisLink
+	Launches []string
+	// Running is set while any run is in progress.
+	Running bool
+}
+
+// BasisLink is a public rule a check comes from.
+type BasisLink struct {
+	Name, Title, URL string
 }
 
 // Choice is a link that selects one of several things, such as a tool or a course.
