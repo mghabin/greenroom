@@ -53,8 +53,9 @@ func TestDiagnoseProblems(t *testing.T) {
 		}
 		m := diagnoses(ds)
 		auth := m[doctor.NameAuth]
+		// The launch and the clock wait for the problem to be fixed; the key set does not depend on them.
 		if doctor.Healthy(ds) || auth.Status != doctor.Problem || !strings.Contains(auth.Detail, "redirect_uri") ||
-			m[doctor.NameLaunch].Status != doctor.Skipped || m[doctor.NameClock].Status != doctor.Skipped || m[doctor.NameKeySet].Status != doctor.Skipped {
+			m[doctor.NameLaunch].Status != doctor.Skipped || m[doctor.NameClock].Status != doctor.Skipped || m[doctor.NameKeySet].Status != doctor.OK {
 			t.Errorf("%+v", ds)
 		}
 	})

@@ -25,6 +25,12 @@ func TestCanonical(t *testing.T) {
 }
 
 func TestSelect(t *testing.T) {
+	var security []string
+	for _, id := range wantIDs {
+		if strings.HasPrefix(id, "SEC-") {
+			security = append(security, id)
+		}
+	}
 	cases := []struct {
 		name    string
 		sel     Selection
@@ -33,15 +39,15 @@ func TestSelect(t *testing.T) {
 		control bool
 	}{
 		{"everything by default", Selection{}, strings.Join(wantIDs, " "), "", false},
-		{"core suite", Selection{Suites: []string{"core"}}, "CORE-01 CORE-02 CORE-03 CORE-04", "", false},
+		{"core suite", Selection{Suites: []string{"core"}}, "CORE-01 CORE-02 CORE-03 CORE-04 CORE-05 CORE-06", "", false},
 		{"security suite adds the control", Selection{Suites: []string{"Security"}},
-			"CORE-01 " + strings.Join(wantIDs[4:], " "), "", true},
+			"CORE-01 " + strings.Join(security, " "), "", true},
 		{"one check, loosely typed", Selection{Checks: []string{"sec5"}}, "CORE-01 SEC-05", "", true},
 		{"comma-separated, catalogue order", Selection{Checks: []string{"SEC-10,CORE-02", "SEC-01"}}, "CORE-01 CORE-02 SEC-01 SEC-10", "", true},
 		{"positive only needs no control", Selection{Checks: []string{"CORE-03"}}, "CORE-03", "", false},
 		{"suite and check add up", Selection{Suites: []string{"core"}, Checks: []string{"SEC-02"}},
-			"CORE-01 CORE-02 CORE-03 CORE-04 SEC-02", "", false},
-		{"skip", Selection{Suites: []string{"core"}, Skip: []string{"core-4", "CORE-02"}}, "CORE-01 CORE-03", "CORE-02 CORE-04", false},
+			"CORE-01 CORE-02 CORE-03 CORE-04 CORE-05 CORE-06 SEC-02", "", false},
+		{"skip", Selection{Suites: []string{"core"}, Skip: []string{"core-4", "CORE-02"}}, "CORE-01 CORE-03 CORE-05 CORE-06", "CORE-02 CORE-04", false},
 		{"skipping the control keeps it out", Selection{Checks: []string{"SEC-01"}, Skip: []string{"CORE-01"}}, "SEC-01", "CORE-01", false},
 		{"services suite is empty for now", Selection{Suites: []string{"services"}}, "", "", false},
 	}
