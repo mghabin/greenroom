@@ -90,6 +90,11 @@
             "pattern": "^https?://",
             "description": "The tool's public key set URL."
           },
+          "public_key": {
+            "type": "string",
+            "pattern": "-----BEGIN (RSA )?PUBLIC KEY-----",
+            "description": "The tool's RSA public key in PEM, for a tool with no key set URL. Greenroom verifies the tool's client assertions and deep-linking responses with it. Set jwks_url or public_key, not both."
+          },
           "deployments": {
             "type": "array",
             "items": {
