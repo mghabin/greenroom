@@ -133,10 +133,10 @@ var under = map[Condition]string{
 
 // judged says what a judge requires of what the tool sends, for people.
 var judged = map[Judge]string{
-	JudgeAssertions: "every token request behind its service calls must have a valid client assertion",
-	JudgeScopes:     "those token requests must ask only for the tool's scopes",
-	JudgeMediaTypes: "its grade and roster calls must send the right media types",
-	JudgeScores:     "the scores it posts must be well-formed",
+	JudgeAssertions:  "every token request behind its service calls must have a valid client assertion",
+	JudgeScopes:      "those token requests must ask only for the tool's scopes",
+	JudgeMediaTypes:  "its grade and roster calls must send the right media types",
+	JudgeScores:      "the scores it posts must be well-formed",
 	JudgePaging:      "it must read every page of the roster it starts",
 	JudgeServiceURLs: "it must call the service URLs as given, query and all",
 }

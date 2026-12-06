@@ -326,8 +326,8 @@ type serviceJudge struct {
 	// custom judges calls by more than their rules. It returns the problems,
 	// or why there was nothing to judge.
 	custom func(calls []events.Exchange) (problems []string, skip string)
-	kinds []string
-	step  string
+	kinds  []string
+	step   string
 	// covers picks the rules the check judges.
 	covers func(step events.Step, c events.Check) bool
 	// label names the call in a problem.
