@@ -67,7 +67,7 @@ run was interrupted.`,
 	fs.BoolVar(&f.github, "github", os.Getenv("GITHUB_ACTIONS") == "true",
 		"annotate the GitHub Actions run and write its job summary (on by default in GitHub Actions)")
 	fs.DurationVar(&f.wait, "wait", 0, "wait up to this long, such as 30s, for the tool to accept connections before the first check")
-	f.platform.register(fs, "the tested tool's")
+	f.platform.register(cmd, "the tested tool's")
 	return cmd
 }
 

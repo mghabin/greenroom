@@ -5,5 +5,10 @@
 FROM gcr.io/distroless/static-debian12:nonroot
 ARG TARGETPLATFORM
 COPY $TARGETPLATFORM/greenroom /greenroom
+# In a container, greenroom up listens on every interface so that a published
+# port reaches it; it still accepts only loopback host names unless
+# --allow-host adds one (CFG-06 sets --addr from the variable).
+ENV GREENROOM_ADDR=0.0.0.0:7357
 EXPOSE 7357
 ENTRYPOINT ["/greenroom"]
+CMD ["up"]

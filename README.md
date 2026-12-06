@@ -68,6 +68,14 @@ greenroom.yaml:3:16: tools[0].login_url: "localhost:3000/login" is not an absolu
 
 Files made by `greenroom init` start with a `yaml-language-server` comment, so editors with the YAML extension offer completion and checks from [schema/greenroom.schema.json](schema/greenroom.schema.json). Email addresses must use reserved example domains: Greenroom has no way to hold real people's data.
 
+A scenario can also hold the options you would otherwise type, by flag name, for every command that loads it:
+
+```yaml
+options:
+  token-lifetime: 30s
+  suite: [core, security]
+```
+
 ## Launch without a browser
 
 Greenroom has its own headless browser for scripts and CI. It follows redirects, submits auto-posting forms and keeps cookies by the rules current browsers use, SameSite included, then decides whether your tool **accepted**, **rejected** or gave an **inconclusive** answer to the launch. It runs no JavaScript, so a tool whose login page moves on only in script, as ltijs 7's does, needs a browser tab; the launch says when that happened.
@@ -217,6 +225,8 @@ Then ask the agent to "use Greenroom to make my LTI launch pass every check". It
 ## Command line
 
 `greenroom --help` lists the commands, and each command's `--help` starts with examples. A mistyped command, flag or check ID gets a suggestion. `--json` makes a command print JSON for scripts; `greenroom up --json` prints one line, with the URL and each tool's registration values, once it serves. Colour appears only on a terminal, and never with `NO_COLOR` set or `--no-color`.
+
+Every flag can also come from an environment variable, `GREENROOM_` and the flag's name in capitals, such as `GREENROOM_ADDR=0.0.0.0:7357` for `--addr`, or from the scenario's `options`. A flag beats a variable, which beats the scenario. A list flag takes a comma-separated variable, or a YAML list in the scenario. A misspelt option in a scenario is an error, with a suggestion.
 
 Exit codes: `0` success, `1` a check failed, `2` a usage or scenario error, `3` an environment problem, such as a tool that cannot be reached or a port already in use, and `130` interrupted.
 

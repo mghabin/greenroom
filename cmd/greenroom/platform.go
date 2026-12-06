@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/spf13/pflag"
+	"github.com/spf13/cobra"
 
 	"github.com/mghabin/greenroom/internal/core/clock"
 	"github.com/mghabin/greenroom/internal/core/keys"
@@ -40,11 +40,19 @@ type platformFlags struct {
 	verbose  bool
 	// tokenLifetime is how long access tokens for the services work (TOK-03).
 	tokenLifetime time.Duration
+
+	// sc is the scenario prepare loaded, and source where it came from.
+	sc     *scenario.Scenario
+	source string
 }
 
-// register adds the flags to fs. tool says which tool the URL overrides
-// change, such as "the first tool's".
-func (f *platformFlags) register(fs *pflag.FlagSet, tool string) {
+// register adds the flags to cmd, and has cmd load the scenario before it
+// runs, so that the scenario's options apply before anything reads a flag
+// (CFG-06). tool says which tool the URL overrides change, such as "the
+// first tool's".
+func (f *platformFlags) register(cmd *cobra.Command, tool string) {
+	cmd.PreRunE = f.prepare
+	fs := cmd.Flags()
 	fs.StringVar(&f.scenario, "scenario", "", "scenario file (default: the built-in Greenroom Academy demo)")
 	fs.StringVar(&f.login, "tool-login-url", "", "override "+tool+" login URL")
 	fs.StringVar(&f.launch, "tool-launch-url", "", "override "+tool+" launch URL (target_link_uri)")
@@ -84,9 +92,31 @@ func (f *platformFlags) signingKey() func() (*keys.Key, error) {
 	})
 }
 
-// loadScenario reads the scenario file, or takes the built-in demo, and
-// returns it with the name to show for it.
+// prepare loads the scenario, and sets each flag its options name that
+// neither a flag nor a GREENROOM_* variable set (CFG-06).
+func (f *platformFlags) prepare(cmd *cobra.Command, _ []string) error {
+	sc, source, err := f.readScenario()
+	if err != nil {
+		return err
+	}
+	if err := applyOptions(cmd, source, sc.Options); err != nil {
+		return err
+	}
+	f.sc, f.source = sc, source
+	return nil
+}
+
+// loadScenario returns the scenario prepare loaded, with the name to show
+// for it.
 func (f *platformFlags) loadScenario() (*scenario.Scenario, string, error) {
+	if f.sc == nil {
+		return f.readScenario()
+	}
+	return f.sc, f.source, nil
+}
+
+// readScenario reads the scenario file, or takes the built-in demo.
+func (f *platformFlags) readScenario() (*scenario.Scenario, string, error) {
 	if f.scenario == "" {
 		return scenario.Demo(), scenario.DemoName, nil
 	}

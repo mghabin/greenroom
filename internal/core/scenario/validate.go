@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -254,7 +255,52 @@ func (s *Scenario) problems() []Problem {
 			}
 		}
 	}
+	c.options(s.Options)
 	return c.probs
+}
+
+// optionName is what a flag's name can be: lower case words joined by
+// hyphens or underscores, such as token-lifetime or token_lifetime.
+var optionName = regexp.MustCompile(`^[a-z][a-z0-9]*([-_][a-z0-9]+)*$`)
+
+// options checks the shape of each option; the command that reads the
+// scenario checks that it names one of its flags (CFG-06).
+func (c *checker) options(options map[string]any) {
+	names := make([]string, 0, len(options))
+	for name := range options {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		p := "options." + name
+		if !optionName.MatchString(name) {
+			c.add(p, "Name an option after its flag, without the dashes in front, such as token-lifetime.", "%q is not a flag's name", name)
+			continue
+		}
+		if !optionValue(options[name], true) {
+			c.add(p, "Give a string, a number, true or false, or a list of strings and numbers.", "is %v", options[name])
+		}
+	}
+}
+
+// optionValue reports whether v can be a flag's value: a string, number or
+// boolean, or, when list is true, a list of strings and numbers.
+func optionValue(v any, list bool) bool {
+	switch v := v.(type) {
+	case string, bool, int, int64, uint64, float64:
+		return true
+	case []any:
+		if !list {
+			return false
+		}
+		for _, item := range v {
+			if _, ok := item.(bool); ok || !optionValue(item, false) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func (c *checker) marker(path string, m *Marker) {

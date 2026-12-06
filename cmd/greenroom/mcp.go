@@ -49,7 +49,7 @@ An agent can reach only Greenroom and the tools in the scenario.`,
 	fs.SortFlags = false
 	fs.StringVar(&f.transport, "transport", "stdio", "stdio, or http for streamable HTTP on --mcp-addr")
 	fs.StringVar(&f.mcpAddr, "mcp-addr", "127.0.0.1:7358", "loopback address for --transport http")
-	f.platform.register(fs, "the first tool's")
+	f.platform.register(cmd, "the first tool's")
 	return cmd
 }
 

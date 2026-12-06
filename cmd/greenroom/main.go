@@ -108,7 +108,11 @@ func newRoot(a *app) *cobra.Command {
 		Short: "A mock LMS for testing LTI 1.3 tools",
 		Long: `Greenroom is a mock LMS for testing LTI 1.3 tools. It launches your tool as a
 teacher or a student, its inspector shows every message of every launch, and its
-checks tell you whether your tool rejects forged and broken launches.`,
+checks tell you whether your tool rejects forged and broken launches.
+
+Every flag can also be set with an environment variable, GREENROOM_ and the
+flag's name, such as GREENROOM_ADDR for --addr, or in the options of the
+scenario. A flag beats a variable, which beats the scenario.`,
 		Example: `  # Start the demo platform and the inspector
   greenroom up
 
@@ -126,6 +130,9 @@ checks tell you whether your tool rejects forged and broken launches.`,
 	// Shell completion works, but is not one of the six commands (CLI-01, CLI-07).
 	root.CompletionOptions.HiddenDefaultCmd = true
 	root.SetFlagErrorFunc(flagError)
+	// A flag not given on the command line comes from its GREENROOM_*
+	// variable, if set (CFG-06).
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error { return applyEnv(cmd, os.LookupEnv) }
 	root.PersistentFlags().BoolVar(&a.json, "json", false, "print machine-readable JSON on standard output")
 	root.PersistentFlags().BoolVar(&a.noColor, "no-color", false, "turn colour off (setting NO_COLOR does too)")
 	root.AddCommand(newUpCmd(a), newTestCmd(a), newInitCmd(a), newExplainCmd(a), newDoctorCmd(a), newMCPCmd(a), newVersionCmd(a))
