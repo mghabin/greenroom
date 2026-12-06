@@ -28,7 +28,7 @@ for each tool, the values to register Greenroom with.`,
 		RunE: func(cmd *cobra.Command, _ []string) error { return up(cmd.Context(), a, &f) },
 	}
 	cmd.Flags().SortFlags = false
-	f.register(cmd.Flags(), "the first tool's")
+	f.register(cmd, "the first tool's")
 	return cmd
 }
 

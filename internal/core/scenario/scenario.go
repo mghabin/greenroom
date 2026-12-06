@@ -19,6 +19,10 @@ type Scenario struct {
 	Contexts    []Context    `yaml:"contexts" json:"contexts"`
 	Users       []User       `yaml:"users" json:"users"`
 	Memberships []Membership `yaml:"memberships" json:"memberships"`
+	// Options set the options of the commands that load the scenario, by
+	// flag name, such as token-lifetime: 30s. A flag or a GREENROOM_*
+	// environment variable beats them (CFG-06).
+	Options map[string]any `yaml:"options,omitempty" json:"options,omitempty"`
 }
 
 // Platform describes the LMS itself.

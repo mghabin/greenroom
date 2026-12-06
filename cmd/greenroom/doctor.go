@@ -41,7 +41,7 @@ usage or scenario error; 3 a problem was found; 130 interrupted.`,
 	fs := cmd.Flags()
 	fs.SortFlags = false
 	fs.StringVar(&f.tool, "tool", "", "the tool to check, by name (default: the scenario's only tool)")
-	f.platform.register(fs, "the checked tool's")
+	f.platform.register(cmd, "the checked tool's")
 	return cmd
 }
 
