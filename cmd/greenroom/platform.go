@@ -60,7 +60,8 @@ func (f *platformFlags) register(fs *pflag.FlagSet, tool string) {
 
 // signingKey starts loading or generating the signing key and returns a
 // function that waits for it. Generating an RSA key is the slowest part of
-// start-up, so it runs while the scenario loads and the port opens.
+// start-up, so it runs while the scenario loads and the port opens, and a
+// generated key goes on being made while Greenroom serves (see start).
 func (f *platformFlags) signingKey() func() (*keys.Key, error) {
 	type result struct {
 		key *keys.Key
@@ -164,15 +165,26 @@ func (f *platformFlags) start(cmd string, sc *scenario.Scenario, source string, 
 		fmt.Fprintf(stderr, "Warning: listening on %s, which other machines may reach. Use synthetic test tools only.\n", f.addr)
 	}
 
-	k, err := key()
-	if err != nil {
-		ln.Close()
-		if f.key != "" {
-			return nil, usage(fmt.Sprintf("%s: %v", cmd, err))
+	var srv *httpserver.Server
+	if f.key != "" {
+		// A key file is the user's to fix, so a bad one stops Greenroom
+		// before it serves.
+		k, kerr := key()
+		if kerr != nil {
+			ln.Close()
+			return nil, usage(fmt.Sprintf("%s: %v", cmd, kerr))
 		}
-		return nil, environment(fmt.Sprintf("%s: %v", cmd, err))
+		srv, err = httpserver.New(cfg, k)
+	} else {
+		// A new key is made while Greenroom serves; what signs waits for it
+		// (PERF-01). Making one fails only if the system's randomness does.
+		srv, err = httpserver.NewKeyPending(cfg, key)
+		go func() {
+			if _, kerr := key(); kerr != nil {
+				logger.Error("greenroom cannot make its signing key", "err", kerr)
+			}
+		}()
 	}
-	srv, err := httpserver.New(cfg, k)
 	if err != nil {
 		ln.Close()
 		return nil, usage(fmt.Sprintf("%s: %v", cmd, err))

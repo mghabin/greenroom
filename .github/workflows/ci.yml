@@ -233,25 +233,20 @@ jobs:
           done
           echo "::notice title=Binary sizes::${sizes# }"
 
-      - name: Start-up time and memory
+      - name: Performance budgets
+        # tests/perf measures the release build against PERF-01 to PERF-09; PERF-04 is in
+        # the end-to-end tests and PERF-05's time to interactive in the browser tests.
+        env:
+          GREENROOM_BIN: ${{ github.workspace }}/out/greenroom-linux-amd64
+          PERF_SUMMARY: ${{ runner.temp }}/perf.md
         run: |
-          bin=out/greenroom-linux-amd64
-          times=""
-          for i in 1 2 3 4 5; do
-            start=$(date +%s%N)
-            "$bin" up --addr 127.0.0.1:7357 --tool-login-url http://localhost:3000/login --tool-launch-url http://localhost:3000/launch > up.log 2>&1 &
-            pid=$!
-            if ! timeout 10 bash -c 'until curl -fs http://127.0.0.1:7357/healthz -H "Host: localhost:7357" > /dev/null 2>&1; do sleep 0.002; done'; then
-              cat up.log
-              echo "::error title=Start-up::greenroom up did not answer /healthz within 10 s"
-              exit 1
-            fi
-            end=$(date +%s%N)
-            rss=$(awk '/VmRSS/ { print $2 }' "/proc/$pid/status")
-            ms=$(( (end - start) / 1000000 ))
-            echo "run $i: ready in ${ms} ms, RSS ${rss} kB"
-            times="$times $ms"
-            kill "$pid"; wait "$pid" 2>/dev/null || true
-          done
-          sorted=$(echo $times | tr ' ' '\n' | sort -n | tr '\n' ' ')
-          echo "::notice title=Start-up::Ready to serve in (ms, 5 runs, sorted): ${sorted}. RSS after start: ${rss} kB."
+          printf '### Performance budgets\n\n| Requirement | Measures | Measured | Budget | |\n|---|---|---|---|---|\n' > "$PERF_SUMMARY"
+          go test -tags perf -count=1 -v -timeout 10m ./tests/perf/ 2>&1 | tee perf.log; status=${PIPESTATUS[0]}
+          cat "$PERF_SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+          numbers=$(grep -oE 'PERF-[0-9]+ .*(within|over) the budget of [0-9.]+ [A-Za-z]+' perf.log | awk 'BEGIN { ORS = "%0A" } { print }')
+          echo "::notice title=Performance budgets::${numbers}"
+          if [ "$status" -ne 0 ]; then
+            problems=$(grep -E -- '--- FAIL|over the budget|^FAIL|panic:|perf_test\.go:[0-9]+:' perf.log | head -40 | sed -e 's/%/%25/g' | awk 'BEGIN { ORS = "%0A" } { print }')
+            echo "::error title=Performance problems::${problems}"
+          fi
+          exit "$status"

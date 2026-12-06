@@ -34,9 +34,10 @@ const (
 
 // report is the part of Greenroom's JSON report these tests read.
 type report struct {
-	Format  string `json:"format"`
-	OK      bool   `json:"ok"`
-	Results []struct {
+	Format     string  `json:"format"`
+	OK         bool    `json:"ok"`
+	DurationMS float64 `json:"duration_ms"`
+	Results    []struct {
 		ID       string `json:"id"`
 		Status   string `json:"status"`
 		Reason   string `json:"reason"`
@@ -68,6 +69,13 @@ func TestDotnetToolPassesEveryCheck(t *testing.T) {
 		"SVC-01": "skipped", "SVC-02": "skipped", "SVC-03": "skipped", "SVC-04": "skipped", "SVC-05": "skipped", "SVC-06": "skipped"})
 	if code != 0 {
 		t.Fatalf("exit code %d, want 0. Logs:\n%s", code, logs)
+	}
+	// PERF-04: every suite against the .NET reference tool in 10 s.
+	took := time.Duration(rep.DurationMS * float64(time.Millisecond))
+	if took > 10*time.Second {
+		t.Errorf("PERF-04: the suites took %v against the .NET tool, over the budget of 10 s", took)
+	} else {
+		t.Logf("PERF-04: the suites took %v against the .NET tool, within the budget of 10 s", took.Round(time.Millisecond))
 	}
 }
 

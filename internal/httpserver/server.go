@@ -33,8 +33,11 @@ const (
 	pendingTTL = 5 * time.Minute
 	// maxPending bounds the number of open login initiations.
 	maxPending = 1000
-	// maxExchanges is how many exchanges the inspector keeps.
-	maxExchanges = 200
+	// maxExchanges is how many exchanges the event log keeps, the oldest
+	// going first. Views copy only what they show (events.Log.Latest), so a
+	// full log costs them no more than an empty one; PERF-07 and PERF-08
+	// measure search and memory at this size.
+	maxExchanges = 10000
 )
 
 // Config configures a Server.
@@ -84,9 +87,10 @@ type Registration struct {
 // Server is the platform: it starts launches, answers the tool's authentication
 // requests with signed ID tokens, publishes its keys and records every exchange.
 type Server struct {
-	cfg    Config
-	sc     *scenario.Scenario
-	key    *keys.Key
+	cfg Config
+	sc  *scenario.Scenario
+	// key returns the signing key, waiting while it is made (NewKeyPending).
+	key    func() (*keys.Key, error)
 	log    *events.Log
 	mux    *http.ServeMux
 	tokens *services.TokenService
@@ -115,11 +119,27 @@ type Server struct {
 	cancel context.CancelFunc
 }
 
-// New checks the configuration and builds a Server.
+// New checks the configuration and builds a Server that signs with key.
 func New(cfg Config, key *keys.Key) (*Server, error) {
 	if key == nil {
 		return nil, errors.New("a signing key is required")
 	}
+	return newServer(cfg, func() (*keys.Key, error) { return key, nil })
+}
+
+// NewKeyPending builds a Server whose signing key is still being made, as a
+// new RSA key is for up to a few hundred milliseconds. It serves at once,
+// and whatever signs with the key or publishes it waits for it (PERF-01).
+// key must give the same answer every time, as one made with
+// sync.OnceValues does.
+func NewKeyPending(cfg Config, key func() (*keys.Key, error)) (*Server, error) {
+	if key == nil {
+		return nil, errors.New("a signing key is required")
+	}
+	return newServer(cfg, key)
+}
+
+func newServer(cfg Config, key func() (*keys.Key, error)) (*Server, error) {
 	if cfg.Scenario == nil {
 		return nil, errors.New("a scenario is required")
 	}
@@ -205,6 +225,24 @@ func (s *Server) Registrations() []Registration {
 // Exchanges returns the recorded exchanges, newest first.
 func (s *Server) Exchanges() []events.Exchange { return s.log.List() }
 
+// LatestExchanges returns up to n recorded exchanges, newest first, only
+// those with a failed step if failuresOnly, with how many exchanges the log
+// holds and how many of them failed. It copies only what it returns.
+func (s *Server) LatestExchanges(n int, failuresOnly bool) (list []events.Exchange, total, failed int) {
+	s.log.Scan(func(e *events.Exchange) bool {
+		total++
+		if !e.OK() {
+			failed++
+		}
+		return true
+	})
+	var match func(*events.Exchange) bool
+	if failuresOnly {
+		match = func(e *events.Exchange) bool { return !e.OK() }
+	}
+	return s.log.Latest(n, match), total, failed
+}
+
 // Exchange returns one recorded exchange by its ID.
 func (s *Server) Exchange(id string) (events.Exchange, bool) { return s.log.Get(id) }
 
@@ -260,7 +298,12 @@ func handleHealth(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleJWKS(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, keys.Set{Keys: []keys.JWK{s.key.Public()}})
+	key, err := s.key()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Greenroom could not make its signing key: " + err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, keys.Set{Keys: []keys.JWK{key.Public()}})
 }
 
 func (s *Server) handleRegistration(w http.ResponseWriter, _ *http.Request) {

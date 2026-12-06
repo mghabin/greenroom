@@ -244,18 +244,11 @@ func (h handlers) listExchanges(_ context.Context, _ *mcp.CallToolRequest, in li
 	}
 	limit = min(limit, 200)
 	out := listOutput{Exchanges: []exchangeSummary{}}
-	all := h.srv.Exchanges()
-	failed := 0
-	for _, ex := range all {
-		if !ex.OK() {
-			failed++
-		}
-		if (in.FailuresOnly && ex.OK()) || len(out.Exchanges) >= limit {
-			continue
-		}
+	list, total, failed := h.srv.LatestExchanges(limit, in.FailuresOnly)
+	for _, ex := range list {
 		out.Exchanges = append(out.Exchanges, summarize(ex))
 	}
-	summary := fmt.Sprintf("%d exchanges, %d with a failed step; showing %d, newest first.", len(all), failed, len(out.Exchanges))
+	summary := fmt.Sprintf("%d exchanges, %d with a failed step; showing %d, newest first.", total, failed, len(out.Exchanges))
 	for _, ex := range out.Exchanges {
 		if !ex.OK {
 			return result(summary, out, "get_exchange id="+ex.ID)
