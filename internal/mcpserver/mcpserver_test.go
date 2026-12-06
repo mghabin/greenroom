@@ -44,8 +44,9 @@ func connect(t *testing.T, flaws ...testtool.Flaw) *mcp.ClientSession {
 		Platform: scenario.Platform{Name: "MCP School"},
 		Tools: []scenario.Tool{{
 			Name: "t1", ClientID: "client-1", LoginURL: tURL + "/login", TargetLinkURI: tURL + "/launch", Deployments: []string{"dep-1"},
+			Scopes: []string{"ags.score"},
 		}},
-		Contexts:    []scenario.Context{{ID: "c1", Title: "Course One", Links: []scenario.Link{{ID: "l1", Title: "Week 1"}}}},
+		Contexts:    []scenario.Context{{ID: "c1", Title: "Course One", Links: []scenario.Link{{ID: "l1", Title: "Week 1", ScoreMaximum: 10}}}},
 		Users:       []scenario.User{{ID: "teacher", Name: "Kim Teacher"}, {ID: "learner", Name: "Pat Learner"}},
 		Memberships: []scenario.Membership{{Context: "c1", User: "teacher", Roles: []string{"Instructor"}}, {Context: "c1", User: "learner", Roles: []string{"Learner"}}},
 	}
@@ -115,7 +116,7 @@ func TestToolsAndAnnotations(t *testing.T) {
 	for _, tl := range res.Tools {
 		got[tl.Name] = tl
 	}
-	for _, name := range []string{"get_registration", "list_exchanges", "get_exchange", "explain_check"} {
+	for _, name := range []string{"get_registration", "list_exchanges", "get_exchange", "explain_check", "view_gradebook"} {
 		if tl := got[name]; tl == nil || tl.Annotations == nil || !tl.Annotations.ReadOnlyHint {
 			t.Errorf("%s is missing or not read-only: %+v", name, tl)
 		}
@@ -131,8 +132,8 @@ func TestToolsAndAnnotations(t *testing.T) {
 			t.Errorf("%s must be non-destructive and closed-world: %+v", name, a)
 		}
 	}
-	if len(got) != 6 {
-		t.Errorf("want 6 tools, got %d", len(got))
+	if len(got) != 7 {
+		t.Errorf("want 7 tools, got %d", len(got))
 	}
 }
 
@@ -225,5 +226,31 @@ func TestRunAndExplainChecks(t *testing.T) {
 	}
 	if isErr, text := call(t, cs, "explain_check", map[string]any{"id": "SEC-99"}, nil); !isErr || !strings.Contains(text, "Did you mean SEC-09?") {
 		t.Errorf("explain_check SEC-99: %v %s", isErr, text)
+	}
+}
+
+func TestViewGradebook(t *testing.T) {
+	cs := connect(t)
+	var out struct {
+		Summary string
+		Data    struct {
+			Context   string
+			LineItems []struct {
+				ID, Label, Tool string
+				ScoreMaximum    float64 `json:"score_maximum"`
+			} `json:"line_items"`
+			Members []struct {
+				Name   string
+				Grades []any
+			}
+		}
+	}
+	if _, text := call(t, cs, "view_gradebook", nil, &out); out.Summary != "Course One: 1 line item; 0 of 2 members have a grade." ||
+		len(out.Data.LineItems) != 1 || out.Data.LineItems[0].Label != "Week 1" || out.Data.LineItems[0].ScoreMaximum != 10 ||
+		!strings.HasSuffix(out.Data.LineItems[0].ID, "/ags/c1/lineitems/1") || len(out.Data.Members) != 2 || len(out.Data.Members[0].Grades) != 0 {
+		t.Errorf("view_gradebook: %s", text)
+	}
+	if isErr, text := call(t, cs, "view_gradebook", map[string]any{"context": "nope"}, nil); !isErr || !strings.Contains(text, `the scenario has no course "nope"; its courses are c1`) {
+		t.Errorf("an unknown course: %v %s", isErr, text)
 	}
 }

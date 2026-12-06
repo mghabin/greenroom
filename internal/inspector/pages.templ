@@ -138,6 +138,86 @@ templ RosterView(r Roster) {
 	</table>
 }
 
+// GradebookView is the Gradebook section: each member's grades in each line
+// item of a course, with every score a tool posted (AGS-05).
+templ GradebookView(g Gradebook) {
+	<h1>Gradebook: { g.Course.Title }</h1>
+	if len(g.Courses) > 1 {
+		<nav class="choices" aria-label="Courses">
+			for _, c := range g.Courses {
+				<a
+					href={ safeURL(c.Href) }
+					hx-get={ c.Href }
+					hx-target="#detail"
+					hx-push-url="true"
+					if c.Selected {
+						aria-current="page"
+					}
+				>{ c.Name }</a>
+			}
+		</nav>
+	}
+	if len(g.Columns) == 0 {
+		<p class="muted">No line items in this course yet. A link with <code>score_maximum</code> in the scenario starts with one for each tool that has a grade passback scope, and tools can add more through the line items URL.</p>
+	} else {
+		<p class="muted">Each cell is the latest score a tool posted, on the line item's scale. Open a cell for every score in the order they arrived.</p>
+		<table>
+			<thead>
+				<tr>
+					<th scope="col">Name</th>
+					for _, c := range g.Columns {
+						<th scope="col">
+							<div>{ c.Label }</div>
+							<div class="muted">{ c.Tool } · out of { c.Maximum }</div>
+						</th>
+					}
+				</tr>
+			</thead>
+			<tbody>
+				for _, row := range g.Rows {
+					<tr>
+						<th scope="row">{ row.Name } <span class="muted value">{ row.UserID }</span></th>
+						for _, cell := range row.Cells {
+							<td>
+								@gradeCell(cell)
+							</td>
+						}
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
+}
+
+templ gradeCell(cell GradeCell) {
+	if len(cell.History) == 0 {
+		<span class="muted">none</span>
+	} else {
+		<details>
+			<summary>
+				if cell.Score != "" {
+					<strong>{ cell.Score }</strong>
+				} else {
+					<span class="muted">no score</span>
+				}
+				<span class="muted">{ cell.Progress }</span>
+			</summary>
+			<ol>
+				for _, e := range cell.History {
+					<li>
+						<span class="value">{ e.At }</span>
+						{ e.Score }
+						<span class="muted">{ e.Progress }</span>
+						if e.Comment != "" {
+							<q>{ e.Comment }</q>
+						}
+					</li>
+				}
+			</ol>
+		</details>
+	}
+}
+
 // KeysView is the Keys section.
 templ KeysView(k Keys) {
 	<h1>Keys</h1>
