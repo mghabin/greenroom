@@ -256,3 +256,24 @@ func TestLaunchAPI(t *testing.T) {
 		t.Fatalf("tool down: %d %v", resp.StatusCode, out)
 	}
 }
+
+// A tool whose login page moves on only in JavaScript, as ltijs 7's does,
+// stops a headless launch, and the launch says why (LCH-10).
+func TestScriptOnlyLogin(t *testing.T) {
+	scripted := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<script>localStorage.setItem("state", "s1"); window.location.href = "/auth";</script>`))
+	}))
+	t.Cleanup(scripted.Close)
+	e := startEnv(t, envOpts{loginMethod: "get", scenario: func(sc *scenario.Scenario) {
+		sc.Tools[0].LoginURL = scripted.URL + "/lti/login"
+		sc.Tools[0].TargetLinkURI = scripted.URL + "/lti/launch"
+	}})
+	res, err := e.srv.RunLaunch(context.Background(), httpserver.LaunchRequest{Context: "c2", User: "teacher"})
+	if err != nil || res.ReachedTool || res.Verdict != launch.Inconclusive ||
+		!strings.HasPrefix(res.Reason, "The launch never reached the tool's launch URL. The browser stopped at "+scripted.URL+"/lti/login?") ||
+		!strings.HasSuffix(res.Reason, ": the page continues only in JavaScript (it sets window.location and keeps state in browser storage), "+
+			"which Greenroom's headless browser does not run; open the launch in a browser tab from the inspector.") {
+		t.Fatalf("launch: %v %+v", err, res)
+	}
+}

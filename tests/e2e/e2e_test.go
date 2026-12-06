@@ -71,6 +71,17 @@ func TestDotnetToolPassesEveryCheck(t *testing.T) {
 	}
 }
 
+// The Python reference tool, built on PyLTI1p3, passes every check (CMP-05),
+// the services suite and deep linking included: its actions read the roster
+// and post a grade.
+func TestPythonToolPassesEveryCheck(t *testing.T) {
+	code, rep, logs := runChecks(t, "samples/python-tool/Dockerfile", "Listening at:", "python.yaml")
+	expect(t, rep, nil)
+	if code != 0 {
+		t.Fatalf("exit code %d, want 0. Logs:\n%s", code, logs)
+	}
+}
+
 // runChecks starts a tool from its Dockerfile, waits for its ready line, and
 // runs greenroom test against it with the scenario from testdata, all on an
 // internal network. It returns Greenroom's exit code, report and output.
