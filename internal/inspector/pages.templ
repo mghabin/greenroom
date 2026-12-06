@@ -286,16 +286,44 @@ templ gradeCell(cell GradeCell) {
 // KeysView is the Keys section.
 templ KeysView(k Keys) {
 	<h1>Keys</h1>
-	<p class="muted">Greenroom signs ID tokens with this key. It lives in memory for this run unless you started Greenroom with <code>--key</code>.</p>
+	<p class="muted">Greenroom signs ID tokens with the current key. Keys live in memory for this run, except one you gave with <code>--key</code>.</p>
 	<dl class="facts card">
-		<dt>Key ID (kid)</dt>
+		<dt>Signing key (kid)</dt>
 		<dd><code>{ k.Kid }</code></dd>
 		<dt>Algorithm</dt>
 		<dd><code>{ k.Alg }</code></dd>
 		<dt>Key set URL</dt>
 		<dd><a href={ safeURL(k.JWKSURL) }><code>{ k.JWKSURL }</code></a></dd>
 	</dl>
-	<h2>Public key (JWK)</h2>
+	if len(k.Retiring) > 0 {
+		<h2>Retiring</h2>
+		<p class="muted">Keys a rotation replaced. The key set keeps publishing each one until its time, so tokens it signed still verify.</p>
+		<table>
+			<thead>
+				<tr><th scope="col">Key ID (kid)</th><th scope="col">Published until</th></tr>
+			</thead>
+			<tbody>
+				for _, r := range k.Retiring {
+					<tr>
+						<td class="value">{ r.Kid }</td>
+						<td>{ r.Until.UTC().Format("15:04:05 MST") }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
+	<h2>Rotate</h2>
+	<p>Sign with a new key from now on, to test how your tool handles a kid it has not seen: it should fetch the key set again.</p>
+	<form class="rotate" method="post" action="/keys/rotate" hx-post="/keys/rotate" hx-target="#detail" hx-disabled-elt="find button">
+		<label for="keep">Keep publishing the old key for</label>
+		<select id="keep" name="keep">
+			for _, c := range keepChoices {
+				<option value={ c.Value } selected?={ c.Value == k.DefaultKeep }>{ c.Label }</option>
+			}
+		</select>
+		<button type="submit" class="secondary">Rotate the signing key</button>
+	</form>
+	<h2>Published key set (JWKS)</h2>
 	<pre>{ k.JWK }</pre>
 }
 

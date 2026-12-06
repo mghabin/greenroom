@@ -351,11 +351,33 @@ type GradeEvent struct {
 
 // Keys is the platform's signing key (the Keys section).
 type Keys struct {
+	// Kid is the key that signs.
 	Kid     string
 	Alg     string
 	JWKSURL string
-	// JWK is the public key as pretty-printed JSON.
+	// JWK is the key set as published, pretty-printed.
 	JWK string
+	// Retiring are the keys a rotation replaced that the key set still
+	// publishes, newest first (KEY-02).
+	Retiring []RetiringKey
+	// DefaultKeep is how long a rotation keeps the replaced key unless told
+	// otherwise, such as "5m0s".
+	DefaultKeep string
+}
+
+// RetiringKey is a replaced key, published until Until.
+type RetiringKey struct {
+	Kid   string
+	Until time.Time
+}
+
+// keepChoices are the rotate form's choices for how long to keep publishing
+// the replaced key, as durations and labels.
+var keepChoices = []struct{ Value, Label string }{
+	{"0s", "No time: retire it now"},
+	{"1m0s", "1 minute"},
+	{"5m0s", "5 minutes, as long as an ID token lasts"},
+	{"1h0m0s", "1 hour"},
 }
 
 // ScenarioView is the loaded scenario (the Scenario section).
