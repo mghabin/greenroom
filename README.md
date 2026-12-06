@@ -38,6 +38,7 @@ The inspector works from the keyboard: `j` and `k` move through the timeline and
 | `/.well-known/jwks.json` | Greenroom's public signing keys |
 | `/api/registration`, `/api/exchanges` | The same information as JSON |
 | `POST /api/launches` | Runs a launch without a browser and returns the verdict |
+| `POST /api/keys/rotate` | Signs with a new key from now on; see [Rotate keys](#rotate-keys) |
 | `/api/events` | A server-sent events stream of exchanges as they happen; the inspector uses it to update live |
 
 Greenroom listens on `127.0.0.1` only and accepts requests only for loopback host names. Use `--allow-host` to add one.
@@ -232,7 +233,7 @@ It waits up to a minute for the tool, then fails the step if a check fails, with
 { "mcpServers": { "greenroom": { "type": "stdio", "command": "greenroom", "args": ["mcp", "--scenario", "greenroom.yaml"] } } }
 ```
 
-Then ask the agent to "use Greenroom to make my LTI launch pass every check". It gets seven tools (`get_registration`, `launch`, `list_exchanges`, `get_exchange`, `run_checks`, `explain_check`, `view_gradebook`), the scenario, its schema and the check catalogue as resources, and two prompts, `verify_launch` and `fix_check`. Every tool result is JSON with a one-line `summary`, the `data`, and the calls worth making `next`. The agent can reach only Greenroom and the tools in your scenario.
+Then ask the agent to "use Greenroom to make my LTI launch pass every check". It gets eight tools (`get_registration`, `launch`, `list_exchanges`, `get_exchange`, `run_checks`, `explain_check`, `view_gradebook`, `rotate_keys`), the scenario, its schema and the check catalogue as resources, and two prompts, `verify_launch` and `fix_check`. Every tool result is JSON with a one-line `summary`, the `data`, and the calls worth making `next`. The agent can reach only Greenroom and the tools in your scenario.
 
 [Use Greenroom from an AI coding agent](docs/how-to/use-with-ai-agents.md) covers Cursor, the HTTP transport and troubleshooting; the [MCP reference](docs/reference/mcp.md) is generated from the server.
 
@@ -243,6 +244,16 @@ Then ask the agent to "use Greenroom to make my LTI launch pass every check". It
 Every flag can also come from an environment variable, `GREENROOM_` and the flag's name in capitals, such as `GREENROOM_ADDR=0.0.0.0:7357` for `--addr`, or from the scenario's `options`. A flag beats a variable, which beats the scenario. A list flag takes a comma-separated variable, or a YAML list in the scenario. A misspelt option in a scenario is an error, with a suggestion.
 
 Exit codes: `0` success, `1` a check failed, `2` a usage or scenario error, `3` an environment problem, such as a tool that cannot be reached or a port already in use, and `130` interrupted.
+
+## Rotate keys
+
+To test how your tool handles a new signing key, rotate Greenroom's: with **Rotate the signing key** in the inspector's Keys section, `rotate_keys` from an AI agent, or from a script:
+
+```sh
+curl -X POST -H 'Content-Type: application/json' -d '{"keep": "0s"}' http://localhost:7357/api/keys/rotate
+```
+
+Greenroom signs with the new key at once. Its key set keeps publishing the old key for `keep`, 5 minutes unless you say otherwise, which is as long as an ID token lasts, so tokens the old key signed still verify; `0s` retires it at once. A tool that caches the key set must fetch it again when a launch names a kid it has not seen. The timeline shows each rotation, and when the old key left the key set. Keys made by rotation live in memory only and are never written to disk.
 
 ## Reproducible runs
 

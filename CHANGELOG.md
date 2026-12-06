@@ -13,6 +13,7 @@ What the first release, 0.1.0, will hold.
 - A mock LMS for LTI 1.3: OpenID Connect login initiation, signed ID tokens, and the registration values a tool needs. Courses, people and tools come from a YAML scenario, or from the built-in Greenroom Academy.
 - Launch as anyone in any course, in a browser tab or with Greenroom's own headless browser, which reports whether the tool accepted the launch.
 - Deep linking: requests with their own return URLs, and responses verified rule by rule, whose content items join the course.
+- Key rotation from the inspector, the API or an AI agent: Greenroom signs with a new key at once and keeps publishing the old one for as long as you ask, to test how a tool handles a kid it has not seen.
 
 ### Install
 
@@ -52,7 +53,7 @@ What the first release, 0.1.0, will hold.
 
 ### For agents and CI
 
-- `greenroom mcp` gives AI coding agents seven tools, the scenario and the check catalogue as resources, and two prompts.
+- `greenroom mcp` gives AI coding agents eight tools, the scenario and the check catalogue as resources, and two prompts.
 - A GitHub Action runs the checks against a tool started earlier in the job.
 
 ### Samples

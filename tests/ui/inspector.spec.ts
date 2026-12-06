@@ -163,6 +163,20 @@ test("Ctrl+K opens a command palette that goes to any check, section or exchange
   await expect(palette).toBeHidden();
 });
 
+test("rotating the signing key lists the replaced key as retiring", async ({ page }) => {
+  await page.goto("/keys");
+  const signing = page.locator("main#detail dd code").first();
+  const kid = (await signing.textContent()) ?? "";
+  expect(kid).not.toBe("");
+  await page.getByLabel("Keep publishing the old key for").selectOption("1m0s");
+  await page.getByRole("button", { name: "Rotate the signing key" }).click();
+  await expect(page.getByRole("heading", { name: "Retiring" })).toBeVisible();
+  await expect(page.locator("main#detail table")).toContainText(kid);
+  await expect(signing).not.toHaveText(kid);
+  await expect(page).toHaveURL(/\/keys$/);
+  await expect(timeline(page).first()).toContainText("Signing key rotated");
+});
+
 // Every view, with what the tests above left in the timeline.
 for (const path of ["/", "/services", "/tests", "/tests/CORE-01", "/gradebook/bio-101", "/roster/bio-101", "/keys", "/scenario"]) {
   test(`${path} meets the automated WCAG 2.2 AA checks`, async ({ page }) => {
