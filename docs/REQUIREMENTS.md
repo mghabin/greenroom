@@ -243,7 +243,7 @@ Greenroom 0.1.0 · scenario greenroom.yaml · tool my-tool (http://localhost:500
 | ID | Requirement | Pri | Rel | Verify |
 |---|---|---|---|---|
 | MCP-01 | `greenroom mcp` serves MCP over stdio by default and over HTTP on the loopback interface with `--transport http`. | M | 0.1 | E2E |
-| MCP-02 | Offers the seven MCP tools in the table below. | M | 0.1 | E2E |
+| MCP-02 | Offers the eight MCP tools in the table below. | M | 0.1 | E2E |
 | MCP-03 | MCP tools carry annotations: read-only ones are marked read-only; `launch` and `run_checks` are marked non-destructive and closed-world, because they touch only Greenroom and the tools in the scenario. | M | 0.1 | Unit |
 | MCP-04 | Results are structured JSON that starts with a one-line summary, stays small by default (summaries and IDs, with details on request through `get_exchange`), and keeps its shape across minor releases. | M | 0.1 | Unit |
 | MCP-05 | Resources (the active scenario, its JSON Schema, the check catalogue) and prompts ("verify my LTI launch", "fix a failing check"). | S | 0.1 | E2E |
@@ -259,6 +259,7 @@ Greenroom 0.1.0 · scenario greenroom.yaml · tool my-tool (http://localhost:500
 | `run_checks` | Runs suites or single checks. Returns a summary and every failure with why it matters and how to fix it. | suites, check IDs | closed-world |
 | `explain_check` | A check's documentation. | check ID | read-only |
 | `view_gradebook` | Line items, scores and results for a context. | context | read-only |
+| `rotate_keys` | Signs with a new key from now on; the key set keeps publishing the old one for a set time (KEY-02). | how long to keep the old key | destructive, closed-world |
 
 ### 6.12 Distribution (DST)
 
