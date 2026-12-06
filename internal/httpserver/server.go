@@ -87,10 +87,10 @@ type Registration struct {
 // Server is the platform: it starts launches, answers the tool's authentication
 // requests with signed ID tokens, publishes its keys and records every exchange.
 type Server struct {
-	cfg    Config
-	sc     *scenario.Scenario
+	cfg Config
+	sc  *scenario.Scenario
 	// key returns the signing key, waiting while it is made (NewKeyPending).
-	key func() (*keys.Key, error)
+	key    func() (*keys.Key, error)
 	log    *events.Log
 	mux    *http.ServeMux
 	tokens *services.TokenService
