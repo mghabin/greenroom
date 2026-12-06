@@ -31,6 +31,9 @@ type LaunchRequest struct {
 	Role       string `json:"role,omitempty"`
 	Link       string `json:"link,omitempty"`
 	Deployment string `json:"deployment,omitempty"`
+	// MessageType is LtiDeepLinkingRequest for a deep linking request. Empty
+	// means a resource link launch.
+	MessageType string `json:"message_type,omitempty"`
 }
 
 // checkRun is what a check adds to a launch. The zero value is an ordinary launch.
@@ -51,6 +54,9 @@ type LaunchResult struct {
 	ReachedTool bool `json:"reached_tool"`
 	launch.Outcome
 	Browser []events.Hop `json:"browser"`
+	// DeepLinking is what came back from a deep linking request; nil for a
+	// resource link launch.
+	DeepLinking *DeepLinkingOutcome `json:"deep_linking,omitempty"`
 }
 
 // BadLaunchError means a LaunchRequest names something the scenario does not have.
@@ -79,7 +85,7 @@ func (s *Server) runLaunch(ctx context.Context, req LaunchRequest, chk checkRun)
 	q := url.Values{}
 	for k, v := range map[string]string{
 		"tool": req.Tool, "context": req.Context, "user": req.User, "role": req.Role,
-		"link": req.Link, "deployment": req.Deployment,
+		"link": req.Link, "deployment": req.Deployment, "message_type": req.MessageType,
 	} {
 		if v != "" {
 			q.Set(k, v)
@@ -235,6 +241,9 @@ func (s *Server) conclude(res *LaunchResult, trace *launch.Trace, at int, pl *pe
 		return
 	}
 	res.ReachedTool = true
+	if pl.deepLinking() && s.concludeDeepLinking(res, trace, at, pl) {
+		return
+	}
 	r := launch.Response{URL: last.URL, Status: last.Status, Header: last.Header, Body: last.Body}
 	for _, h := range trace.Hops[at+1:] {
 		r.Redirects = append(r.Redirects, h.URL)
@@ -250,11 +259,18 @@ func (s *Server) conclude(res *LaunchResult, trace *launch.Trace, at int, pl *pe
 	if trace.Stopped != "" && res.Verdict == launch.Inconclusive {
 		res.Reason += " The browser " + trace.Stopped + "."
 	}
+	if pl.deepLinking() {
+		res.Reason += " No deep linking response came back: Greenroom's browser does not pick content. " +
+			"Open the request in a browser tab to pick some, or have the tool answer by itself."
+	}
 }
 
 // whyNotReached explains a launch that never posted an ID token to the tool.
 func (s *Server) whyNotReached(exchange string, trace *launch.Trace, pl *pendingLaunch) string {
-	const prefix = "The launch never reached the tool's launch URL. "
+	prefix := "The launch never reached the tool's launch URL. "
+	if pl.deepLinking() {
+		prefix = "The deep linking request never reached the tool. "
+	}
 	if trace.Stopped != "" {
 		return prefix + "The browser " + trace.Stopped + "."
 	}

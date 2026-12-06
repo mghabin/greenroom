@@ -83,6 +83,14 @@ func NewTokenService(cfg TokenConfig) *TokenService {
 	return s
 }
 
+// Client returns the client registered with a client ID. Deep linking
+// responses are verified with its keys, so a tool's key set is fetched and
+// cached once for both (DL-02).
+func (s *TokenService) Client(clientID string) (*Client, bool) {
+	c, ok := s.clients[clientID]
+	return c, ok
+}
+
 // Endpoint returns the token endpoint's URL.
 func (s *TokenService) Endpoint() string { return s.cfg.Endpoint }
 

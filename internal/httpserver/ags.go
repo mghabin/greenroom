@@ -32,7 +32,8 @@ func (s *Server) agsRoutes(m *http.ServeMux) {
 // agsEndpoint is the launch's grade passback claim for a tool, or nil when
 // the tool has no grade passback scope. lineitems is there for a tool that
 // may read or manage line items; lineitem when the link has exactly one of
-// the tool's line items (AGS 2.0, section 3.1).
+// the tool's line items (AGS 2.0, section 3.1). A deep linking request has
+// no link, so its claim never has lineitem.
 func (s *Server) agsEndpoint(t *scenario.Tool, c *scenario.Context, link *scenario.Link) map[string]any {
 	var scopes []string
 	for _, sc := range t.ScopeURIs() {
@@ -46,6 +47,9 @@ func (s *Server) agsEndpoint(t *scenario.Tool, c *scenario.Context, link *scenar
 	claim := map[string]any{"scope": scopes}
 	if slices.Contains(scopes, services.ScopeLineItem) || slices.Contains(scopes, services.ScopeLineItemReadOnly) {
 		claim["lineitems"] = s.grades.LineItemsURL(c.ID)
+	}
+	if link == nil {
+		return claim
 	}
 	if u := s.grades.LinkLineItem(t.Name, c.ID, link.ID); u != "" {
 		claim["lineitem"] = u

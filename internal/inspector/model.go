@@ -190,6 +190,63 @@ type ScenarioView struct {
 // Field is a hidden input of an auto-submitting form.
 type Field struct{ Name, Value string }
 
+// DeepLinkingReturn is the page a tool's deep linking response lands on:
+// what Greenroom added to the course, or why it added nothing (DL-02 to DL-04).
+type DeepLinkingReturn struct {
+	OK     bool
+	Tool   string
+	Course string
+	// ExchangeHref opens the request's exchange in the inspector.
+	ExchangeHref string
+	// Messages are the tool's msg and errormsg, which are for the user.
+	Messages []events.Fact
+	// Failed are the checks the response failed.
+	Failed []events.Check
+	Added  []AddedItem
+}
+
+// Heading is the page's title.
+func (v DeepLinkingReturn) Heading() string {
+	switch {
+	case !v.OK:
+		return "Greenroom did not take this deep linking response"
+	case len(v.Added) == 0:
+		return v.Tool + " added nothing to " + v.Course
+	}
+	return fmt.Sprintf("%s added %s to %s", v.Tool, count(len(v.Added), "item"), v.Course)
+}
+
+// Lead says what the outcome means.
+func (v DeepLinkingReturn) Lead() string {
+	switch {
+	case !v.OK:
+		return fmt.Sprintf("The response failed %s, so nothing was added to %s.", count(len(v.Failed), "check"), v.Course)
+	case len(v.Added) == 0:
+		return "The response passed every check and had no content items: the user picked nothing."
+	}
+	return "The response passed every check. Members of the course can launch the new resource links."
+}
+
+// AddedItem is a content item Greenroom added to a course.
+type AddedItem struct {
+	// Kind is "Resource link" or "Link".
+	Kind  string
+	Title string
+	URL   string
+	// LaunchHref launches a new resource link in a tab, as the user who added it.
+	LaunchHref string
+	// Graded names the line item it came with, such as "graded out of 20".
+	Graded string
+}
+
+// count writes a count and a noun, adding an s for more than one.
+func count(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return strconv.Itoa(n) + " " + noun + "s"
+}
+
 // claimRow is one row of a decoded JWT header or payload.
 type claimRow struct {
 	Name    string

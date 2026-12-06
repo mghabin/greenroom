@@ -15,8 +15,10 @@ import (
 	"github.com/mghabin/greenroom/internal/core/jws"
 )
 
-// Deep linking messages, claims and content item types (LTI Deep Linking 2.0).
+// LTI message types, and the deep linking claims and content item types
+// (LTI Deep Linking 2.0).
 const (
+	MessageResourceLinkRequest = "LtiResourceLinkRequest"
 	MessageDeepLinkingRequest  = "LtiDeepLinkingRequest"
 	MessageDeepLinkingResponse = "LtiDeepLinkingResponse"
 
@@ -34,18 +36,21 @@ type DeepLinkingSettings struct {
 	AcceptTypes                       []string `json:"accept_types"`
 	AcceptPresentationDocumentTargets []string `json:"accept_presentation_document_targets"`
 	AcceptMultiple                    bool     `json:"accept_multiple"`
+	AcceptLineItem                    bool     `json:"accept_lineitem"`
 	AutoCreate                        bool     `json:"auto_create"`
 	Title                             string   `json:"title,omitempty"`
 	Data                              string   `json:"data,omitempty"`
 }
 
 // NewDeepLinkingSettings returns the settings Greenroom sends: resource links
-// and links, several at once, created as soon as they arrive.
+// and links, several at once, created as soon as they arrive, and the line
+// items declared with resource links created with them (accept_lineitem,
+// added to Deep Linking 2.0 in 2023).
 func NewDeepLinkingSettings(returnURL, title, data string) DeepLinkingSettings {
 	return DeepLinkingSettings{
 		ReturnURL: returnURL, AcceptTypes: []string{ItemResourceLink, ItemLink},
 		AcceptPresentationDocumentTargets: []string{"iframe", "window"},
-		AcceptMultiple:                    true, AutoCreate: true, Title: title, Data: data,
+		AcceptMultiple:                    true, AcceptLineItem: true, AutoCreate: true, Title: title, Data: data,
 	}
 }
 
@@ -74,10 +79,11 @@ type ContentItem struct {
 // DeclaredLineItem is the line item a resource link item asks the platform
 // to create with it (AGS 2.0, section 4.9).
 type DeclaredLineItem struct {
-	ScoreMaximum *float64 `json:"scoreMaximum"`
-	Label        string   `json:"label,omitempty"`
-	ResourceID   string   `json:"resourceId,omitempty"`
-	Tag          string   `json:"tag,omitempty"`
+	ScoreMaximum   *float64 `json:"scoreMaximum"`
+	Label          string   `json:"label,omitempty"`
+	ResourceID     string   `json:"resourceId,omitempty"`
+	Tag            string   `json:"tag,omitempty"`
+	GradesReleased *bool    `json:"gradesReleased,omitempty"`
 }
 
 // DeepLinkingResult is what a deep linking response led to.

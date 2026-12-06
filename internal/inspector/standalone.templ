@@ -79,3 +79,62 @@ templ launchErrorBody(c events.Check) {
 		<p>{ c.Fix }</p>
 	}
 }
+
+// DeepLinkingReturnPage is where a tool's deep linking response lands: what
+// Greenroom added to the course, with a launch for each new resource link,
+// or the checks the response failed (DL-02 to DL-04).
+templ DeepLinkingReturnPage(v DeepLinkingReturn) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>Greenroom: deep linking response</title>
+			<link rel="stylesheet" href="/assets/app.css"/>
+		</head>
+		<body>
+			<main class="page">
+				<p><a class="brand" href="/">Greenroom</a></p>
+				<h1>{ v.Heading() }</h1>
+				<p class="lead">{ v.Lead() }</p>
+				if len(v.Messages) > 0 {
+					<section class="card" aria-labelledby="tool-says">
+						<h2 id="tool-says">{ v.Tool } says</h2>
+						@factsView(v.Messages)
+					</section>
+				}
+				if len(v.Failed) > 0 {
+					<ul>
+						for _, c := range v.Failed {
+							<li>
+								<code>{ c.Param }</code> { c.Rule }.
+								if c.Fix != "" {
+									<span class="muted">{ c.Fix }</span>
+								}
+							</li>
+						}
+					</ul>
+				}
+				if len(v.Added) > 0 {
+					<ul class="launches">
+						for _, it := range v.Added {
+							<li>
+								<strong>{ it.Title }</strong>
+								<span class="muted small">{ it.Kind }</span>
+								if it.LaunchHref != "" {
+									<a class="button" href={ safeURL(it.LaunchHref) }>Launch</a>
+								} else if it.URL != "" {
+									<a href={ safeURL(it.URL) } target="_blank" rel="noopener noreferrer">{ it.URL }</a>
+								}
+								if it.Graded != "" {
+									<span class="muted small">{ it.Graded }</span>
+								}
+							</li>
+						}
+					</ul>
+				}
+				<p><a href={ safeURL(v.ExchangeHref) }>Open the exchange in the inspector</a> to see every check and the response decoded.</p>
+			</main>
+		</body>
+	</html>
+}

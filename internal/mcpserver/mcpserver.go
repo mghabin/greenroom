@@ -59,7 +59,9 @@ func build(h handlers, version string) *mcp.Server {
 		h.registration)
 	mcp.AddTool(s, tool("launch", "Launch the tool", launches,
 		"Launches the tool as a user of the scenario, with Greenroom's headless browser, and says whether the tool accepted. "+
-			"Returns the verdict and the exchange ID; get_exchange shows every message."),
+			"Returns the verdict and the exchange ID; get_exchange shows every message. "+
+			"With message_type LtiDeepLinkingRequest it asks the tool for content instead, and deep_linking says what came back: "+
+			"whether the response passed every check, and the IDs of the resource links it added, which launch takes as link."),
 		h.launch)
 	mcp.AddTool(s, tool("list_exchanges", "List exchanges", readOnly,
 		"Recent exchanges (launches), newest first, with their ID, title, whether they succeeded and which step failed."),
@@ -153,12 +155,13 @@ func (h handlers) registration(_ context.Context, _ *mcp.CallToolRequest, in too
 }
 
 type launchInput struct {
-	Tool       string `json:"tool,omitempty" jsonschema:"the tool to launch; may be left out when the scenario has one tool"`
-	User       string `json:"user,omitempty" jsonschema:"the user's ID in the scenario, such as noor; default: the first member of the context"`
-	Context    string `json:"context,omitempty" jsonschema:"the course's ID in the scenario, such as bio-101"`
-	Role       string `json:"role,omitempty" jsonschema:"launch as the first member with this context role, such as Learner or Instructor"`
-	Link       string `json:"link,omitempty" jsonschema:"the resource link's ID in the context"`
-	Deployment string `json:"deployment,omitempty" jsonschema:"the deployment ID; default: the tool's first"`
+	Tool        string `json:"tool,omitempty" jsonschema:"the tool to launch; may be left out when the scenario has one tool"`
+	User        string `json:"user,omitempty" jsonschema:"the user's ID in the scenario, such as noor; default: the first member of the context"`
+	Context     string `json:"context,omitempty" jsonschema:"the course's ID in the scenario, such as bio-101"`
+	Role        string `json:"role,omitempty" jsonschema:"launch as the first member with this context role, such as Learner or Instructor"`
+	Link        string `json:"link,omitempty" jsonschema:"the resource link's ID in the context, or the ID of one a tool added through deep linking"`
+	Deployment  string `json:"deployment,omitempty" jsonschema:"the deployment ID; default: the tool's first"`
+	MessageType string `json:"message_type,omitempty" jsonschema:"LtiDeepLinkingRequest to ask the tool for content to add to the course; default: a resource link launch"`
 }
 
 type stepSummary struct {
@@ -174,6 +177,8 @@ type launchOutput struct {
 	ReachedTool bool          `json:"reached_tool"`
 	Exchange    string        `json:"exchange"`
 	Steps       []stepSummary `json:"steps"`
+	// DeepLinking is what came back from a deep linking request.
+	DeepLinking *httpserver.DeepLinkingOutcome `json:"deep_linking,omitempty"`
 }
 
 func (h handlers) launch(ctx context.Context, _ *mcp.CallToolRequest, in launchInput) (*mcp.CallToolResult, any, error) {
@@ -183,6 +188,7 @@ func (h handlers) launch(ctx context.Context, _ *mcp.CallToolRequest, in launchI
 	}
 	res, err := h.srv.RunLaunch(ctx, httpserver.LaunchRequest{
 		Tool: tool, User: in.User, Context: in.Context, Role: in.Role, Link: in.Link, Deployment: in.Deployment,
+		MessageType: in.MessageType,
 	})
 	var bad *httpserver.BadLaunchError
 	if errors.As(err, &bad) || res == nil {
@@ -190,7 +196,7 @@ func (h handlers) launch(ctx context.Context, _ *mcp.CallToolRequest, in launchI
 	}
 	out := launchOutput{
 		Verdict: string(res.Verdict), Reason: res.Reason, Warning: res.Warning,
-		ReachedTool: res.ReachedTool, Exchange: res.Exchange, Steps: []stepSummary{},
+		ReachedTool: res.ReachedTool, Exchange: res.Exchange, Steps: []stepSummary{}, DeepLinking: res.DeepLinking,
 	}
 	if err != nil {
 		out.Verdict, out.Reason = "error", "The launch could not finish: "+err.Error()+". This is an environment problem, not a verdict on the tool."

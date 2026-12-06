@@ -8,10 +8,14 @@ import "strings"
 // ClaimPrefix starts every LTI claim name.
 const ClaimPrefix = "https://purl.imsglobal.org/spec/lti/claim/"
 
+// DeepLinkingPrefix starts every claim name that LTI Deep Linking 2.0 adds.
+const DeepLinkingPrefix = "https://purl.imsglobal.org/spec/lti-dl/claim/"
+
 const (
 	coreSpec = "https://www.imsglobal.org/spec/lti/v1p3/"
 	agsSpec  = "https://www.imsglobal.org/spec/lti-ags/v2p0/"
 	nrpsSpec = "https://www.imsglobal.org/spec/lti-nrps/v2p0"
+	dlSpec   = "https://www.imsglobal.org/spec/lti-dl/v2p0/"
 	oidc     = "https://openid.net/specs/openid-connect-core-1_0.html"
 	jwtSpec  = "https://www.rfc-editor.org/rfc/rfc7519"
 	jwsSpec  = "https://www.rfc-editor.org/rfc/rfc7515"
@@ -53,6 +57,14 @@ var claims = map[string]Claim{
 	ClaimPrefix + "role_scope_mentor":   {Meaning: "Users the launching mentor may see, such as a parent's children.", Spec: coreSpec + "#role-scope-mentor-claims"},
 	ClaimPrefix + "lis":                 {Meaning: "Identifiers from the student information system.", Spec: coreSpec + "#learning-information-services-lis-claim"},
 
+	DeepLinkingPrefix + "deep_linking_settings": {Meaning: "What the tool may send back: the return URL for this request alone, the content item types and presentation targets the platform accepts, whether it takes several items and creates their line items, and opaque data to send back unchanged.", Spec: dlSpec + "#deep-linking-settings"},
+	DeepLinkingPrefix + "content_items":         {Meaning: "What the user picked in the tool: resource links to add to the course, links, and the line items to create with them. Empty or missing means nothing was picked.", Spec: dlSpec + "#content-items"},
+	DeepLinkingPrefix + "data":                  {Meaning: "The data value from the request's deep_linking_settings, sent back unchanged so the platform can tie the response to its request.", Spec: dlSpec + "#data"},
+	DeepLinkingPrefix + "msg":                   {Meaning: "A message from the tool for the user, shown on return to the platform.", Spec: dlSpec + "#message"},
+	DeepLinkingPrefix + "log":                   {Meaning: "A message from the tool for the platform's logs.", Spec: dlSpec + "#log"},
+	DeepLinkingPrefix + "errormsg":              {Meaning: "An error message from the tool for the user: something went wrong in the tool.", Spec: dlSpec + "#error-message"},
+	DeepLinkingPrefix + "errorlog":              {Meaning: "An error message from the tool for the platform's logs.", Spec: dlSpec + "#errorlog"},
+
 	"https://purl.imsglobal.org/spec/lti-nrps/claim/namesroleservice": {Meaning: "The roster: where the tool reads the course's members and their roles, and the service versions it may use.", Spec: nrpsSpec + "#claim-for-inclusion-in-lti-messages"},
 	"https://purl.imsglobal.org/spec/lti-ags/claim/endpoint":          {Meaning: "Grade passback: the scopes the tool may ask a token for, the course's line items URL, and the line item of this link when it has exactly one.", Spec: agsSpec + "#assignment-and-grade-service-claim"},
 }
@@ -66,7 +78,7 @@ var headers = map[string]Claim{
 // DescribeClaim returns what a claim means. Unknown claims get their short name only.
 func DescribeClaim(name string) (Claim, bool) {
 	c, ok := claims[name]
-	c.Short = strings.TrimPrefix(name, ClaimPrefix)
+	c.Short = strings.TrimPrefix(strings.TrimPrefix(name, ClaimPrefix), DeepLinkingPrefix)
 	return c, ok
 }
 

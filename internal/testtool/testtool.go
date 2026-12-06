@@ -4,6 +4,8 @@
 // state to the browser with a cookie, and checks the ID token's signature,
 // issuer, audience, authorized party, issue and expiry times, nonce,
 // deployment, message type, version, resource link, roles and target link.
+// Given a key, it answers deep linking requests at once with content items
+// signed by that key, which it publishes at /jwks.
 //
 // Flaws switch single checks off, so that Greenroom's own tests can show
 // each of its checks failing against a tool with exactly that bug.
@@ -19,6 +21,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -31,7 +34,13 @@ import (
 	"github.com/mghabin/greenroom/internal/core/keys"
 )
 
-const claimPrefix = "https://purl.imsglobal.org/spec/lti/claim/"
+const (
+	claimPrefix = "https://purl.imsglobal.org/spec/lti/claim/"
+	dlPrefix    = "https://purl.imsglobal.org/spec/lti-dl/claim/"
+
+	resourceLinkRequest = "LtiResourceLinkRequest"
+	deepLinkingRequest  = "LtiDeepLinkingRequest"
+)
 
 // Config is how the tool is registered with the platform.
 type Config struct {
@@ -53,6 +62,19 @@ type Config struct {
 	HomeAfterLaunch bool
 	// Flaws are the bugs this tool has. None by default.
 	Flaws []Flaw
+	// Key signs the tool's deep linking responses; /jwks publishes it.
+	// Without a key the tool refuses deep linking requests.
+	Key *keys.Key
+	// ContentItems are what the tool sends back from a deep linking request.
+	// Nil sends a graded resource link, which launches at the tool's launch
+	// URL with ?quiz=7, and a link.
+	ContentItems []map[string]any
+	// PickManually shows a content picker for a deep linking request, as
+	// most tools do, instead of answering at once.
+	PickManually bool
+	// EditResponse changes a deep linking response's claims before the tool
+	// signs them, to make a response that breaks one rule.
+	EditResponse func(claims map[string]any)
 }
 
 // Flaw is one deliberate bug.
@@ -120,7 +142,7 @@ var knownClaims = map[string]bool{
 	claimPrefix + "message_type": true, claimPrefix + "version": true, claimPrefix + "deployment_id": true,
 	claimPrefix + "target_link_uri": true, claimPrefix + "resource_link": true, claimPrefix + "roles": true,
 	claimPrefix + "context": true, claimPrefix + "tool_platform": true, claimPrefix + "launch_presentation": true,
-	claimPrefix + "custom": true,
+	claimPrefix + "custom": true, dlPrefix + "deep_linking_settings": true,
 	// The LTI Advantage service claims are standard too.
 	"https://purl.imsglobal.org/spec/lti-ags/claim/endpoint":          true,
 	"https://purl.imsglobal.org/spec/lti-nrps/claim/namesroleservice": true,
@@ -149,11 +171,13 @@ func New(cfg Config) *Tool {
 	return t
 }
 
-// Handler serves /login and /launch.
+// Handler serves /login, /launch, where deep linking requests arrive too,
+// and /jwks.
 func (t *Tool) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("/login", t.login)
 	m.HandleFunc("POST /launch", t.launch)
+	m.HandleFunc("GET /jwks", t.jwks)
 	m.HandleFunc("GET /home", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = io.WriteString(w, `<!doctype html><title>Course home</title><main data-greenroom="launched">Course home</main>`)
@@ -235,6 +259,10 @@ func (t *Tool) launch(w http.ResponseWriter, r *http.Request) {
 	claims, err := t.verify(r.PostForm.Get("id_token"), nonce, checkNonce)
 	if err != nil {
 		http.Error(w, "launch rejected: "+err.Error(), http.StatusUnauthorized)
+		return
+	}
+	if claims[claimPrefix+"message_type"] == deepLinkingRequest {
+		t.deepLink(w, claims)
 		return
 	}
 	if t.cfg.HomeAfterLaunch {
@@ -324,13 +352,13 @@ func (t *Tool) checkClaims(c map[string]any, nonce string, checkNonce bool) erro
 		return fmt.Errorf("unknown deployment %v", c[claimPrefix+"deployment_id"])
 	case !hasMsgType && !t.flaws[MessageTypeOptional]:
 		return errors.New("the message_type claim is missing")
-	case hasMsgType && msgType != "LtiResourceLinkRequest" && !t.flaws[AnyMessageType]:
+	case hasMsgType && msgType != resourceLinkRequest && msgType != deepLinkingRequest && !t.flaws[AnyMessageType]:
 		return fmt.Errorf("unexpected message type %v", msgType)
 	case !hasVersion && !t.flaws[VersionOptional]:
 		return errors.New("the version claim is missing")
 	case hasVersion && version != "1.3.0" && !t.flaws[AnyVersion]:
 		return fmt.Errorf("unexpected version %v", version)
-	case !t.flaws[SkipResourceLink] && (rl == nil || rl["id"] == nil || rl["id"] == ""):
+	case !t.flaws[SkipResourceLink] && msgType != deepLinkingRequest && (rl == nil || rl["id"] == nil || rl["id"] == ""):
 		return errors.New("resource_link.id is missing")
 	case !t.flaws[SkipRoles] && !hasRoles:
 		return errors.New("the roles claim is missing")
@@ -349,6 +377,79 @@ func (t *Tool) checkClaims(c map[string]any, nonce string, checkNonce bool) erro
 		}
 	}
 	return nil
+}
+
+// deepLink answers a deep linking request. Unless the user picks by hand,
+// it answers at once, as if the user had picked the configured content
+// items: an auto-submitting form posts the signed response to the request's
+// return URL (Deep Linking 2.0, section 2.3).
+func (t *Tool) deepLink(w http.ResponseWriter, req map[string]any) {
+	settings, _ := req[dlPrefix+"deep_linking_settings"].(map[string]any)
+	returnURL, _ := settings["deep_link_return_url"].(string)
+	switch {
+	case returnURL == "":
+		http.Error(w, "deep linking request rejected: deep_linking_settings has no deep_link_return_url", http.StatusBadRequest)
+		return
+	case t.cfg.Key == nil:
+		http.Error(w, "deep linking request rejected: this tool has no key to sign a response with", http.StatusBadRequest)
+		return
+	case t.cfg.PickManually:
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, `<!doctype html><title>Pick content</title><main data-greenroom="launched"><form method="post" action="/pick"><button>Add</button></form></main>`)
+		return
+	}
+	items := t.cfg.ContentItems
+	if items == nil {
+		quiz, err := url.Parse(t.cfg.LaunchURL)
+		if err != nil {
+			http.Error(w, "the tool's launch URL: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		quiz.RawQuery = url.Values{"quiz": {"7"}}.Encode()
+		items = []map[string]any{
+			{"type": "ltiResourceLink", "title": "Cell quiz", "text": "Ten questions on cells", "url": quiz.String(),
+				"custom":   map[string]string{"quiz": "7"},
+				"lineItem": map[string]any{"scoreMaximum": 20, "label": "Cell quiz", "resourceId": "quiz-7", "tag": "grade"}},
+			{"type": "link", "title": "Reading", "url": "https://example.com/reading"},
+		}
+	}
+	now := time.Now()
+	claims := map[string]any{
+		"iss": t.cfg.ClientID, "aud": t.cfg.Issuer, "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(), "nonce": random(),
+		claimPrefix + "deployment_id": req[claimPrefix+"deployment_id"],
+		claimPrefix + "message_type":  "LtiDeepLinkingResponse",
+		claimPrefix + "version":       "1.3.0",
+		dlPrefix + "content_items":    items,
+		dlPrefix + "msg":              fmt.Sprintf("Added %d items", len(items)),
+	}
+	if data, ok := settings["data"]; ok {
+		claims[dlPrefix+"data"] = data
+	}
+	if t.cfg.EditResponse != nil {
+		t.cfg.EditResponse(claims)
+	}
+	token, err := jws.SignRS256(t.cfg.Key.ID, claims, t.cfg.Key.Private)
+	if err != nil {
+		http.Error(w, "sign the deep linking response: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	nonce := random()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'")
+	_, _ = fmt.Fprintf(w, `<!doctype html><title>Returning to the platform</title>`+
+		`<form method="post" action="%s"><input type="hidden" name="JWT" value="%s"></form>`+
+		`<script nonce="%s">document.forms[0].submit()</script>`,
+		html.EscapeString(returnURL), html.EscapeString(token), nonce)
+}
+
+// jwks publishes the key the tool signs its deep linking responses with.
+func (t *Tool) jwks(w http.ResponseWriter, _ *http.Request) {
+	set := keys.Set{Keys: []keys.JWK{}}
+	if t.cfg.Key != nil {
+		set.Keys = append(set.Keys, t.cfg.Key.Public())
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(set)
 }
 
 func (t *Tool) fetchJWKS() (keys.Set, error) {

@@ -30,7 +30,7 @@ func gradebook(t *testing.T) *Gradebook {
 			{Context: "bio", User: "rivera", Roles: []string{"Instructor"}},
 		},
 	}
-	return NewGradebook(sc, agsBase)
+	return NewGradebook(sc, agsBase, nil)
 }
 
 func call(tool, method, item, op, body string, query url.Values) AGSCall {

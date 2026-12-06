@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/mutate"
 	"github.com/mghabin/greenroom/internal/core/scenario"
+	"github.com/mghabin/greenroom/internal/core/services"
 	"github.com/mghabin/greenroom/internal/inspector"
 )
 
@@ -39,6 +41,32 @@ type pendingLaunch struct {
 	// replayToken, when set, is sent instead of a new ID token: an earlier
 	// launch's token, replayed in this login by check SEC-10.
 	replayToken string
+	// messageType is LtiResourceLinkRequest or LtiDeepLinkingRequest (LCH-05).
+	messageType string
+	// added is set when link is a resource link a tool added through deep
+	// linking. It carries the link's own launch URL and custom parameters.
+	added *services.AddedLink
+	// returnID and data belong to a deep linking request: the last segment
+	// of its return URL, and the opaque value the tool sends back (DL-01).
+	returnID, data string
+}
+
+// deepLinking reports whether the launch is a deep linking request.
+func (pl *pendingLaunch) deepLinking() bool {
+	return pl.messageType == services.MessageDeepLinkingRequest
+}
+
+// targetLinkURI is where the launch takes the user: the tool's deep linking
+// URL for a deep linking request, the launch URL a tool gave a resource link
+// it added (Deep Linking 2.0, section 3.2), or else the tool's launch URL.
+func (pl *pendingLaunch) targetLinkURI() string {
+	switch {
+	case pl.deepLinking():
+		return pl.tool.DeepLinkingURL
+	case pl.added != nil && pl.added.URL != "":
+		return pl.added.URL
+	}
+	return pl.tool.TargetLinkURI
 }
 
 func check(param, desc, got, want string, ok bool, fix string) events.Check {
@@ -49,11 +77,24 @@ func check(param, desc, got, want string, ok bool, fix string) events.Check {
 	return c
 }
 
-// resolve picks the tool, context, user, link and deployment for a launch from
-// the query string. Anything left out defaults to the first match in the scenario.
+// resolve picks the message type, tool, context, user, link and deployment
+// for a launch from the query string. Anything left out defaults to the
+// first match in the scenario; a link a tool added through deep linking
+// defaults to that tool and to the deployment it was added in.
 func (s *Server) resolve(q url.Values) (*pendingLaunch, *events.Check) {
 	sc := s.sc
-	pl := &pendingLaunch{}
+	pl := &pendingLaunch{messageType: q.Get("message_type")}
+	switch pl.messageType {
+	case "":
+		pl.messageType = services.MessageResourceLinkRequest
+	case services.MessageResourceLinkRequest, services.MessageDeepLinkingRequest:
+	default:
+		return nil, &events.Check{
+			Param: "message_type", Rule: "the message type is one Greenroom sends", Got: pl.messageType,
+			Want: services.MessageResourceLinkRequest + " or " + services.MessageDeepLinkingRequest,
+			Fix:  "Leave message_type out for a resource link launch, or set it to " + services.MessageDeepLinkingRequest + " for a deep linking request.",
+		}
+	}
 
 	tool := q.Get("tool")
 	if tool == "" {
@@ -109,22 +150,58 @@ func (s *Server) resolve(q url.Values) (*pendingLaunch, *events.Check) {
 	pl.membership = m
 
 	link := q.Get("link")
-	if link == "" {
+	switch {
+	case pl.deepLinking():
+		if pl.tool.DeepLinkingURL == "" {
+			return nil, &events.Check{
+				Param: "message_type", Rule: "the tool has a deep_linking_url", Got: pl.messageType, Want: "a tool with deep_linking_url set",
+				Fix: "Set deep_linking_url for " + pl.tool.Name + " in the scenario: it is where the tool takes deep linking requests.",
+			}
+		}
+		if link != "" {
+			return nil, &events.Check{Param: "link", Rule: "a deep linking request launches no resource link", Got: link,
+				Fix: "Leave link out: a deep linking request asks the tool for new links instead of launching one."}
+		}
+	case link == "":
 		pl.link = &c.Links[0]
-	} else if l, ok := c.Link(link); ok {
-		pl.link = l
-	} else {
-		return nil, &events.Check{Param: "link", Rule: "the link is in the context", Got: link, Fix: "Use a link id from the context."}
+	default:
+		if l, ok := c.Link(link); ok {
+			pl.link = l
+		} else if bad := s.resolveAdded(pl, c, link, tool); bad != nil {
+			return nil, bad
+		}
 	}
 
 	pl.deployment = q.Get("deployment")
 	if pl.deployment == "" {
 		pl.deployment = pl.tool.Deployments[0]
+		if pl.added != nil {
+			pl.deployment = pl.added.Deployment
+		}
 	} else if !slices.Contains(pl.tool.Deployments, pl.deployment) {
 		return nil, &events.Check{Param: "deployment", Rule: "the deployment belongs to the tool", Got: pl.deployment,
 			Want: strings.Join(pl.tool.Deployments, " or "), Fix: "Use one of the tool's deployments."}
 	}
 	return pl, nil
+}
+
+// resolveAdded picks a resource link a tool added to the context through
+// deep linking. The tool that added it launches it; naming another tool is
+// refused, as an LMS would never send one tool's link to another.
+func (s *Server) resolveAdded(pl *pendingLaunch, c *scenario.Context, link, tool string) *events.Check {
+	a, ok := s.added.ResourceLink(c.ID, link)
+	if !ok {
+		return &events.Check{Param: "link", Rule: "the link is in the context", Got: link, Fix: "Use a link id from the context."}
+	}
+	if tool != "" && tool != a.Tool {
+		return &events.Check{Param: "tool", Rule: "the link belongs to the tool", Got: tool, Want: a.Tool,
+			Fix: "Launch a link added through deep linking with the tool that added it, or leave tool out."}
+	}
+	if t, ok := s.sc.Tool(a.Tool); ok {
+		pl.tool = t
+	}
+	pl.link, pl.added = &scenario.Link{ID: a.ID, Title: a.Title}, &a
+	return nil
 }
 
 // memberWithRole finds the first membership, in file order, with a context
@@ -168,12 +245,15 @@ func (s *Server) begin(pl *pendingLaunch) (loginInitiation, error) {
 	if fresh {
 		pl.exchangeID = s.cfg.IDs.New("ex")
 	}
+	if pl.deepLinking() && pl.returnID == "" {
+		pl.returnID, pl.data = s.cfg.IDs.New("dl"), s.cfg.IDs.New("data")
+	}
 	pl.created = now
 	hint := s.cfg.IDs.New("mh")
 	q := url.Values{}
 	q.Set("iss", s.cfg.Issuer)
 	q.Set("login_hint", pl.user.ID)
-	q.Set("target_link_uri", t.TargetLinkURI)
+	q.Set("target_link_uri", pl.targetLinkURI())
 	q.Set("lti_message_hint", hint)
 	q.Set("client_id", t.ClientID)
 	q.Set("lti_deployment_id", pl.deployment)
@@ -208,17 +288,26 @@ func (s *Server) begin(pl *pendingLaunch) (loginInitiation, error) {
 // newExchange starts the event log entry for a launch.
 func newExchange(pl *pendingLaunch, now time.Time) events.Exchange {
 	title := fmt.Sprintf("%s in %s (%s)", pl.user.Name, contextName(pl.context), pl.tool.Name)
+	if pl.deepLinking() {
+		title = fmt.Sprintf("%s adds content in %s (%s)", pl.user.Name, contextName(pl.context), pl.tool.Name)
+	}
 	if pl.check != "" {
 		title = pl.check + ": " + title
 	}
-	return events.Exchange{ID: pl.exchangeID, Kind: "LtiResourceLinkRequest", Tool: pl.tool.Name, Started: now, Title: title}
+	return events.Exchange{ID: pl.exchangeID, Kind: pl.messageType, Tool: pl.tool.Name, Started: now, Title: title}
 }
 
 // launchSummary describes a launch for the event log.
 func launchSummary(pl *pendingLaunch) map[string]any {
 	w := map[string]any{
 		"tool": pl.tool.Name, "user": pl.user.ID, "context": pl.context.ID,
-		"roles": pl.membership.Roles, "link": pl.link.ID, "deployment": pl.deployment,
+		"roles": pl.membership.Roles, "deployment": pl.deployment,
+	}
+	if pl.link != nil {
+		w["link"] = pl.link.ID
+	}
+	if pl.deepLinking() {
+		w["message_type"] = pl.messageType
 	}
 	if pl.check != "" {
 		w["check"] = pl.check
@@ -336,6 +425,9 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	if pl.mutation.FlowStep() == mutate.WrongState {
 		out.Set("state", s.cfg.IDs.New("wrong-state"))
 	}
+	if pl.deepLinking() {
+		s.awaitResponse(pl, now)
+	}
 	s.log.Add(pl.exchangeID, tokenStep(now, pl, token, redirect, out, "Posted to the tool's redirect URI."))
 	s.autopost(w, r, redirect, out)
 }
@@ -401,12 +493,13 @@ func requestURL(r *http.Request) string {
 	return scheme + "://" + r.Host + r.URL.Path
 }
 
-// shortenToken copies form values with the ID token shortened, since the
-// step shows the token in full and decoded already.
+// shortenToken copies form values with the ID token, or the JWT of a deep
+// linking response, shortened, since the step shows the token in full and
+// decoded already.
 func shortenToken(v url.Values) map[string][]string {
 	out := make(map[string][]string, len(v))
 	for k, vs := range v {
-		if k == "id_token" {
+		if (k == "id_token" || k == "JWT") && len(vs) > 0 {
 			out[k] = []string{jws.Short(vs[0])}
 			continue
 		}
@@ -448,7 +541,8 @@ func authRules(p url.Values, pl pendingLaunch) []events.Check {
 	}
 }
 
-// launchClaims builds the ID token for a resource link launch (LCH-03, LCH-06).
+// launchClaims builds the ID token for a resource link launch or a deep
+// linking request (LCH-03, LCH-05, LCH-06, DL-01).
 func (s *Server) launchClaims(now time.Time, nonce string, pl pendingLaunch) map[string]any {
 	t, u, c := pl.tool, pl.user, pl.context
 	// The roles claim is required and is an array even when empty, never null.
@@ -462,12 +556,11 @@ func (s *Server) launchClaims(now time.Time, nonce string, pl pendingLaunch) map
 		"exp":   now.Add(5 * time.Minute).Unix(),
 		"nonce": nonce,
 
-		claimPrefix + "message_type":    "LtiResourceLinkRequest",
+		claimPrefix + "message_type":    pl.messageType,
 		claimPrefix + "version":         "1.3.0",
 		claimPrefix + "deployment_id":   pl.deployment,
-		claimPrefix + "target_link_uri": t.TargetLinkURI,
+		claimPrefix + "target_link_uri": pl.targetLinkURI(),
 		claimPrefix + "roles":           roles,
-		claimPrefix + "resource_link":   map[string]any{"id": pl.link.ID, "title": pl.link.Title},
 		claimPrefix + "context": map[string]any{
 			"id": c.ID, "label": c.Label, "title": c.Title,
 			"type": []string{"http://purl.imsglobal.org/vocab/lis/v2/course#CourseOffering"},
@@ -480,11 +573,16 @@ func (s *Server) launchClaims(now time.Time, nonce string, pl pendingLaunch) map
 			"document_target": "window", "return_url": s.cfg.Issuer + "/",
 		},
 	}
+	if pl.deepLinking() {
+		claims[services.ClaimDeepLinkingSettings] = s.deepLinkingSettings(pl)
+	} else {
+		claims[claimPrefix+"resource_link"] = resourceLink(pl)
+	}
 	if !u.Private { // a private user's name and email stay with the LMS (NRPS-02)
 		claims["name"], claims["given_name"], claims["family_name"], claims["email"] = u.Name, u.GivenName, u.FamilyName, u.Email
 	}
-	if len(t.Custom) > 0 {
-		claims[claimPrefix+"custom"] = t.Custom
+	if custom := launchCustom(t, pl.added); len(custom) > 0 {
+		claims[claimPrefix+"custom"] = custom
 	}
 	if ep := s.nrpsEndpoint(t, c); ep != nil {
 		claims[nrpsClaim] = ep
@@ -493,6 +591,30 @@ func (s *Server) launchClaims(now time.Time, nonce string, pl pendingLaunch) map
 		claims[agsClaim] = ep
 	}
 	return claims
+}
+
+// resourceLink is a launch's resource_link claim: the link's ID and title,
+// and the text a tool gave a link it added through deep linking.
+func resourceLink(pl pendingLaunch) map[string]any {
+	rl := map[string]any{"id": pl.link.ID, "title": pl.link.Title}
+	if pl.added != nil && pl.added.Text != "" {
+		rl["description"] = pl.added.Text
+	}
+	return rl
+}
+
+// launchCustom is a launch's custom claim: the tool's custom parameters and,
+// for a link the tool added through deep linking, the link's own, which win
+// (Deep Linking 2.0, section 3.2).
+func launchCustom(t *scenario.Tool, added *services.AddedLink) map[string]string {
+	custom := maps.Clone(t.Custom)
+	if added != nil && len(added.Custom) > 0 {
+		if custom == nil {
+			custom = make(map[string]string, len(added.Custom))
+		}
+		maps.Copy(custom, added.Custom)
+	}
+	return custom
 }
 
 // prune drops expired login initiations and keeps the map bounded. Callers hold s.mu.
