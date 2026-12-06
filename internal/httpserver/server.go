@@ -170,6 +170,11 @@ func (s *Server) Exchanges() []events.Exchange { return s.log.List() }
 // Exchange returns one recorded exchange by its ID.
 func (s *Server) Exchange(id string) (events.Exchange, bool) { return s.log.Get(id) }
 
+// Scenario returns the scenario the platform runs and where it came from: a
+// file path, or a description such as the built-in demo's. Callers must not
+// change it.
+func (s *Server) Scenario() (sc *scenario.Scenario, source string) { return s.sc, s.cfg.ScenarioSource }
+
 func (s *Server) routes() {
 	m := http.NewServeMux()
 	// Platform endpoints.
