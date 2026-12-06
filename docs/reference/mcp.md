@@ -62,13 +62,14 @@ The values the tool must be configured with to trust Greenroom: issuer, client I
 
 ### launch
 
-Launches the tool as a user of the scenario, with Greenroom's headless browser, and says whether the tool accepted. Returns the verdict and the exchange ID; get_exchange shows every message.
+Launches the tool as a user of the scenario, with Greenroom's headless browser, and says whether the tool accepted. Returns the verdict and the exchange ID; get_exchange shows every message. With message_type LtiDeepLinkingRequest it asks the tool for content instead, and deep_linking says what came back: whether the response passed every check, and the IDs of the resource links it added, which launch takes as link.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `context` | string | no | the course's ID in the scenario, such as bio-101 |
 | `deployment` | string | no | the deployment ID; default: the tool's first |
-| `link` | string | no | the resource link's ID in the context |
+| `link` | string | no | the resource link's ID in the context, or the ID of one a tool added through deep linking |
+| `message_type` | string | no | LtiDeepLinkingRequest to ask the tool for content to add to the course; default: a resource link launch |
 | `role` | string | no | launch as the first member with this context role, such as Learner or Instructor |
 | `tool` | string | no | the tool to launch; may be left out when the scenario has one tool |
 | `user` | string | no | the user's ID in the scenario, such as noor; default: the first member of the context |
