@@ -18,7 +18,7 @@ func TestTestsView(t *testing.T) {
 	}}}
 	out := render(t, TestsView(tests))
 	for _, want := range []string{
-		`hx-trigger="every 700ms"`, `hx-get="/fragments/tests?tool=t1"`, "Running: 1 of 3 checks done.",
+		`hx-trigger="every 700ms"`, `hx-get="/fragments/tests?tool=t1"`, `hx-disinherit="*"`, "Running: 1 of 3 checks done.",
 		"✓ Passed", "… Running", "Queued", `href="/exchanges/ex_1"`, ">Exchange</a>", `href="/tests/CORE-01?tool=t1"`,
 		`name="suite" value="core"`, `name="check" value="CORE-04"`, " disabled>",
 	} {

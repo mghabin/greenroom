@@ -135,7 +135,8 @@ templ Nav(items []NavItem, active Section, oob bool) {
 // with the filter's inputs, when the event stream reports changes and when
 // the filter changes (app.js fires gr:exchange, at most every 150 ms and
 // always after the last change, and gr:filter); a newer fetch replaces one
-// still in flight.
+// still in flight. Its links keep none of these attributes (hx-disinherit):
+// an inherited outerHTML swap would replace the detail pane itself.
 templ Timeline(list []events.Exchange, filtered bool) {
 	<div
 		id="timeline"
@@ -144,6 +145,7 @@ templ Timeline(list []events.Exchange, filtered bool) {
 		hx-include="#timeline-search, #timeline-failures"
 		hx-sync="this:replace"
 		hx-swap="outerHTML"
+		hx-disinherit="*"
 	>
 		if len(list) == 0 && filtered {
 			<p class="empty muted small" role="status">No exchange matches.</p>

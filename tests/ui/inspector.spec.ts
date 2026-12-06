@@ -48,9 +48,15 @@ test("j and k move through the timeline, and Enter opens an exchange", async ({ 
   await page.keyboard.press("k");
   await expect(timeline(page).nth(0)).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/exchanges\/ex_/);
-  await expect(page.locator("[data-exchange-detail]")).toContainText("Token request");
+  // The exchange's own URL, with nothing the timeline's fetch sends.
+  await expect(page).toHaveURL(/\/exchanges\/ex_[0-9a-f]+$/);
+  await expect(page.locator("main#detail [data-exchange-detail]")).toContainText("Token request");
   await expect(timeline(page).nth(0)).toHaveAttribute("aria-current", "true");
+  // The detail pane is still there for the next navigation.
+  await page.keyboard.press("g");
+  await page.keyboard.press("k");
+  await expect(page).toHaveURL(/\/keys$/);
+  await expect(page.locator("main#detail h1")).toHaveText("Keys");
 });
 
 test("f shows failures only, and / searches the timeline", async ({ page }) => {

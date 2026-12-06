@@ -10,6 +10,7 @@ templ TestsView(t Tests) {
 			hx-get={ testsFragmentURL(t.Tool) }
 			hx-trigger="every 700ms"
 			hx-swap="outerHTML"
+			hx-disinherit="*"
 		}
 	>
 		<h1>Tests</h1>
