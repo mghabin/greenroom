@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -193,8 +194,10 @@ func (p *platform) serve(ctx context.Context) error {
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_ = p.hs.Shutdown(shutdown)
-	<-errc
+	_ = p.hs.Shutdown(shutdown) // on a timeout, the connections left close with the process
+	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
+		return environment(fmt.Sprintf("greenroom: the server stopped: %v", err))
+	}
 	return nil
 }
 
