@@ -188,6 +188,12 @@ The file is parsed with goccy/go-yaml, whose errors point at the exact line and 
 
 - HTML is rendered on the server with templ components, which are type-checked and compiled to Go. htmx swaps page fragments for navigation and filters, and one server-sent events stream pushes new exchanges [UI-04].
 - The Tests section runs the checks against a tool in the background, as `greenroom test` does, through the same runner and launcher, one run at a time: a tool keeps state between launches. While a run is in progress the section polls a fragment of itself, so each check's result appears as it finishes and its launches stream into the timeline. Each check keeps its latest result per tool, in memory, so running one check again updates its row and leaves the rest. The home page shows the last run.
+- **Replay with edits** [UI-08]. A launch's exchange offers its ID token claims as JSON to edit. `POST /exchanges/{id}/replay`, same-origin only, makes the launch again (same tool, person, course, link, deployment and message type) with a claims mutation, through the engine the checks use. The token carries exactly the edited claims. The claims that belong to one login (`nonce`, `iat`, `exp`, and a deep linking request's `deep_link_return_url` and `data`) are made fresh unless they were changed, so a replay is valid wherever it was not edited.
+  - Headless, the new exchange answers in the detail pane.
+  - In a tab, the edits wait under a single-use replay ID for five minutes, and the browser makes the launch from `/launch?replay=…`.
+  - The new exchange's title starts "Replay of ex_…", and its ID token step says which claims were changed, added or removed.
+  - The live refresh leaves the pane alone while its replay form is open, so edits are never lost.
+  - `POST /api/launches` and the MCP tool `launch` take `claims` to set, or to leave out with `null`, the same way.
 - **Sharing** [UI-07]:
   - Each request in an exchange copies as a curl command for a POSIX shell, and each token as it was sent. Tokens the event log shortened stay shortened (SAFE-09), except the step's own ID token, which the step shows in full anyway, so a launch's form post can be replayed. The buttons need the script, so they show only when it marks the page.
   - An exchange downloads as JSON from `/api/exchanges/{id}`.
