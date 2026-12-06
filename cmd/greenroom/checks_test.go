@@ -42,11 +42,11 @@ func freeAddr(t *testing.T) string {
 // writeScenario writes a starter scenario for a tool at toolURL.
 func writeScenario(t *testing.T, toolURL string) string {
 	t.Helper()
-	return writeStarter(t, scenario.StarterOptions{ToolName: "my-tool", LoginURL: toolURL + "/login", LaunchURL: toolURL + "/launch"})
+	return writeStarterScenario(t, scenario.StarterOptions{ToolName: "my-tool", LoginURL: toolURL + "/login", LaunchURL: toolURL + "/launch"})
 }
 
-// writeStarter writes a starter scenario made with the options.
-func writeStarter(t *testing.T, o scenario.StarterOptions) string {
+// writeStarterScenario writes a starter scenario made with the options.
+func writeStarterScenario(t *testing.T, o scenario.StarterOptions) string {
 	t.Helper()
 	data, err := scenario.Starter(o)
 	if err != nil {
@@ -105,7 +105,7 @@ func startToolEnv(t *testing.T, deepLinking bool, flaws ...testtool.Flaw) toolEn
 	ts.Start()
 	t.Cleanup(ts.Close)
 	key, _ := keyFile(t)
-	return toolEnv{scenario: writeStarter(t, opts), addr: addr, key: key, toolURL: toolURL}
+	return toolEnv{scenario: writeStarterScenario(t, opts), addr: addr, key: key, toolURL: toolURL}
 }
 
 func (e toolEnv) test(extra ...string) (code int, stdout, stderr string) {
