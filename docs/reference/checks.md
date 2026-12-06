@@ -2,7 +2,7 @@
 
 # Check reference
 
-Greenroom has 23 checks. Each one changes a single thing in an otherwise valid launch, so a failure points at one rule. A check's ID never changes ([ADR-008](../adr/008-permanent-check-ids.md)). Run one with `greenroom test --check ID`, or read it in the terminal with `greenroom explain ID`.
+Greenroom has 27 checks. Each one changes a single thing in an otherwise valid launch, so a failure points at one rule. A check's ID never changes ([ADR-008](../adr/008-permanent-check-ids.md)). Run one with `greenroom test --check ID`, or read it in the terminal with `greenroom explain ID`.
 
 A security check counts only if the positive control, CORE-01, passed in the same run: until a valid launch is accepted, a rejection proves nothing.
 
@@ -31,6 +31,10 @@ A security check counts only if the positive control, CORE-01, passed in the sam
 | [SEC-15](#sec-15) | rejects a resource-link launch with no resource link ID | security | warning |
 | [SEC-16](#sec-16) | rejects a launch with no roles claim | security | warning |
 | [SEC-17](#sec-17) | rejects a target_link_uri outside its own domain | security | error |
+| [SVC-01](#svc-01) | requests tokens with a valid client assertion | services | error |
+| [SVC-02](#svc-02) | asks only for scopes it was granted | services | warning |
+| [SVC-03](#svc-03) | sends the right media types in Accept and Content-Type | services | warning |
+| [SVC-04](#svc-04) | posts well-formed scores | services | error |
 
 ## Core: valid launches your tool must accept
 
@@ -292,3 +296,49 @@ A security check counts only if the positive control, CORE-01, passed in the sam
 - **Launches:**
   1. As Instructor: target_link_uri set to https://attacker.example/launch.
 - **Based on:** [LTI Advantage Implementation Guide](https://www.imsglobal.org/spec/lti/v1p3/impl/)
+
+## Services: the calls your tool makes to the platform's services
+
+### SVC-01
+
+**Requests tokens with a valid client assertion.** Severity: error. The tool must accept every launch this check makes.
+
+- **What it does:** Launches the tool as an instructor and runs the scenario's actions, then checks every token request behind the service calls they made, including one for a token the tool kept from earlier: the client credentials grant, an RS256 client assertion signed by the tool's key, iss and sub its client ID, aud the token endpoint, iat not in the future, exp in the future and at most an hour after iat, and a jti never used before.
+- **Why it matters:** A platform refuses a token for an assertion it cannot verify, and every grade and roster call after it fails. An assertion that lasts for hours can be replayed for hours by anyone who captures it.
+- **How to fix it:** Sign a new assertion for each token request: iss and sub your client ID, aud the token endpoint, exp a few minutes after iat (five is typical), and a new random jti. The exchanges list each rule a request failed. The check is skipped when the scenario gives the tool no actions, or its actions made it ask for no token.
+- **Launches:**
+  1. As Instructor: a valid launch, then the scenario's actions; every token request behind its service calls must have a valid client assertion.
+- **Based on:** [1EdTech Security Framework 1.0](https://www.imsglobal.org/spec/security/v1p0/)
+
+### SVC-02
+
+**Asks only for scopes it was granted.** Severity: warning. The tool must accept every launch this check makes.
+
+- **What it does:** Runs the scenario's actions after a launch, then checks that the token requests behind the calls they made ask for at least one scope, and only for scopes in the tool's registration.
+- **Why it matters:** A platform grants a token only the scopes it registered for the tool, or refuses it. A tool that asks for more gets less than it expects, and its calls fail where it does not look for the cause.
+- **How to fix it:** Ask for the scopes your calls need, from the scope list in the launch's service claims. The check is skipped when the scenario gives the tool no actions, or its actions made it ask for no token.
+- **Launches:**
+  1. As Instructor: a valid launch, then the scenario's actions; those token requests must ask only for the tool's scopes.
+- **Based on:** [1EdTech Security Framework 1.0](https://www.imsglobal.org/spec/security/v1p0/)
+
+### SVC-03
+
+**Sends the right media types in Accept and Content-Type.** Severity: warning. The tool must accept every launch this check makes.
+
+- **What it does:** Runs the scenario's actions after a launch, then checks the Accept header of every grade and roster call they made the tool send, and the Content-Type of every body: the media types Assignment and Grade Services and Names and Role Provisioning Services define, such as application/vnd.ims.lis.v1.score+json for a score.
+- **Why it matters:** Greenroom reads other JSON anyway, but platforms may answer a call with the wrong media type with 406 or 415, or with a format the tool does not expect.
+- **How to fix it:** Send Accept and Content-Type as the specifications say: application/vnd.ims.lis.v2.lineitemcontainer+json and application/vnd.ims.lis.v2.lineitem+json for line items, application/vnd.ims.lis.v1.score+json for scores, application/vnd.ims.lis.v2.resultcontainer+json for results, and application/vnd.ims.lti-nrps.v2.membershipcontainer+json for the roster. The check is skipped when the scenario gives the tool no actions, or its actions made no grade or roster call.
+- **Launches:**
+  1. As Instructor: a valid launch, then the scenario's actions; its grade and roster calls must send the right media types.
+- **Based on:** [LTI Assignment and Grade Services 2.0](https://www.imsglobal.org/spec/lti-ags/v2p0/), [LTI Names and Role Provisioning Services 2.0](https://www.imsglobal.org/spec/lti-nrps/v2p0/)
+
+### SVC-04
+
+**Posts well-formed scores.** Severity: error. The tool must accept every launch this check makes.
+
+- **What it does:** Runs the scenario's actions after a launch, then checks every score they made the tool post: JSON with the userId of a member of the context, an ISO 8601 timestamp with a time zone and sub-second precision, activityProgress and gradingProgress from the AGS values, and scoreMaximum above 0 with any scoreGiven of 0 or more.
+- **Why it matters:** Platforms refuse a malformed score, and the learner's grade never arrives. Without sub-second precision, two updates in one second can be applied in the wrong order.
+- **How to fix it:** Post each score as application/vnd.ims.lis.v1.score+json with userId, a timestamp such as 2026-12-01T09:00:00.000Z, activityProgress, gradingProgress, and scoreGiven with scoreMaximum. A score no newer than the last one is ignored, as on any platform, but does not count against the tool: sending the same score again is safe. The check is skipped when the scenario gives the tool no actions, or its actions made it post no score.
+- **Launches:**
+  1. As Instructor: a valid launch, then the scenario's actions; the scores it posts must be well-formed.
+- **Based on:** [LTI Assignment and Grade Services 2.0](https://www.imsglobal.org/spec/lti-ags/v2p0/)
