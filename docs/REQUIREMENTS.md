@@ -122,6 +122,7 @@ One name per concept. The inspector, CLI, MCP server and docs use exactly these 
 | LCH-07 | Classify the tool's final response as accepted, rejected or inconclusive using the tool's markers (status, header, body text or regex, redirect target). Inconclusive never counts as a pass. | M | 0.1 | Unit |
 | LCH-08 | Run whole launches headless with a built-in user agent (cookie jar with browser SameSite rules, redirects, auto-submitting forms). Launches started from the inspector use the same engine. | M | 0.1 | E2E |
 | LCH-09 | Launch inside an iframe from the inspector to reproduce third-party cookie problems. | S | 0.2 | Manual |
+| LCH-10 | Run headless launches through a real browser engine, when one is installed, for tools whose login or launch pages continue only in JavaScript, such as ltijs 7, which keeps its state in `localStorage` or the platform's storage (LTI Client Side postMessages). Until then, a launch that stops at such a page says why. | S | 0.2 | E2E |
 
 ### 6.3 Keys (KEY)
 
@@ -403,7 +404,7 @@ Budgets are measured on GitHub's `ubuntu-latest` runner with the release build (
 | CMP-02 | The inspector works in the latest two versions of Chrome, Edge, Firefox and Safari. | Manual |
 | CMP-03 | Works with tools on localhost, in Docker networks and at remote URLs. | E2E |
 | CMP-04 | (S) Optional HTTPS with a generated development certificate, for tools that require an HTTPS issuer. | E2E |
-| CMP-05 | CI proves it works with reference tools built on LtiAdvantage (.NET), ltijs v7 (Node) and pylti1.3 (Python). | E2E |
+| CMP-05 | CI proves it works with reference tools built on LtiAdvantage (.NET) and pylti1.3 (Python), and, once LCH-10 lands, ltijs 7 (Node). | E2E |
 
 ### 8.6 Accessibility (A11Y)
 

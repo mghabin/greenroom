@@ -1,0 +1,10 @@
+# Pinned, so the end-to-end tests run against the same libraries every time.
+PyLTI1p3==2.0.0
+PyJWT==2.10.1
+jwcrypto==1.5.6
+requests==2.32.3
+Flask==3.0.3
+Werkzeug==3.0.6
+Flask-Caching==2.3.0
+cryptography==44.0.0
+gunicorn==23.0.0

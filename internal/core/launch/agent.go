@@ -215,6 +215,12 @@ func (a *Agent) Navigate(ctx context.Context, method, rawURL string, form url.Va
 			}
 			continue
 		}
+
+		// A page that moves on only in JavaScript: the agent runs no script (LCH-10).
+		if how := scriptNavigation(hop); how != "" {
+			tr.Stopped = fmt.Sprintf("stopped at %s: the page continues only in JavaScript (%s), which Greenroom's headless browser does not run; "+
+				"open the launch in a browser tab from the inspector", u.Redacted(), how)
+		}
 		return tr, nil
 	}
 }
