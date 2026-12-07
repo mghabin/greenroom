@@ -11,6 +11,9 @@ import (
 	"testing"
 )
 
+// CFG-02: with no scenario, Greenroom serves Greenroom Academy: two
+// courses, an instructor, a teaching assistant, three learners and an
+// administrator.
 func TestDemo(t *testing.T) {
 	s := Demo()
 	if len(s.Contexts) != 2 || len(s.Users) != 6 || len(s.Tools) != 1 {

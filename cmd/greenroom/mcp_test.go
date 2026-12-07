@@ -10,6 +10,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// MCP-07: CI drives the server with the MCP SDK's own client, over the
+// streamable HTTP transport an agent connects to.
 func TestMCPOverHTTP(t *testing.T) {
 	keyPath, _ := keyFile(t)
 	mcpAddr := freeAddr(t)

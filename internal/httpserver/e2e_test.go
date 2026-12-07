@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"html"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -26,6 +27,14 @@ type env struct {
 	tool     string
 	srv      *httpserver.Server
 	client   *http.Client
+	// posts are the auto-submitting forms browse submitted, in order.
+	posts []formPost
+}
+
+// formPost is one auto-submitting form: where it posted and what.
+type formPost struct {
+	action string
+	form   url.Values
 }
 
 // testScenario is a small school: two courses, a teacher and two learners.
@@ -169,6 +178,7 @@ func (e *env) browse(t *testing.T, path string) (*http.Response, string) {
 		for _, in := range reInput.FindAllStringSubmatch(page, -1) {
 			form.Set(html.UnescapeString(in[1]), html.UnescapeString(in[2]))
 		}
+		e.posts = append(e.posts, formPost{html.UnescapeString(m[1]), form})
 		resp, err = e.client.PostForm(html.UnescapeString(m[1]), form)
 		if err != nil {
 			t.Fatal(err)
@@ -218,6 +228,15 @@ func TestResourceLinkLaunch(t *testing.T) {
 			resp, page := e.browse(t, "/launch")
 			if resp.StatusCode != http.StatusOK || !strings.Contains(page, "Launch verified") {
 				t.Fatalf("tool response: status %d: %s", resp.StatusCode, page)
+			}
+			// LCH-04: the ID token and state reach the tool's redirect URI
+			// in an auto-submitting form post, and nothing else does.
+			if len(e.posts) == 0 {
+				t.Fatal("no auto-submitting form")
+			}
+			last := e.posts[len(e.posts)-1]
+			if fields := slices.Sorted(maps.Keys(last.form)); last.action != e.tool+"/launch" || !slices.Equal(fields, []string{"id_token", "state"}) {
+				t.Fatalf("launch form posted %v to %s, want id_token and state to %s/launch", fields, last.action, e.tool)
 			}
 			ex := e.onlyExchange(t)
 			if !ex.OK() || len(ex.Steps) != 3 {
