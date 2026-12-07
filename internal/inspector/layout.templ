@@ -46,9 +46,21 @@ templ Page(s Shell, content templ.Component) {
 			@shortcutsDialog(s.Nav)
 			@paletteDialog()
 			<p class="sr-only" id="announce" role="status"></p>
-			@templ.JSONScript("palette-data", s.Palette)
+			@paletteLinks(s.Palette)
 		</body>
 	</html>
+}
+
+// paletteLinks are the places the command palette offers besides the
+// sections and the timeline. They are real links, as those are, so a URL
+// that came from the scenario goes through templ's URL sanitising and the
+// script never turns text into a URL (UI-05).
+templ paletteLinks(items []PaletteItem) {
+	<div id="palette-links" hidden>
+		for _, it := range items {
+			<a href={ safeURL(it.Href) } hx-get={ it.Href } hx-target="#detail" hx-push-url="true" data-group={ it.Group }>{ it.Label }</a>
+		}
+	</div>
 }
 
 // shortcutsDialog lists the keyboard shortcuts; ? opens it (UI-05).

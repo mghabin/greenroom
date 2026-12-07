@@ -60,10 +60,10 @@ type Shell struct {
 
 // PaletteItem is a place the command palette can go.
 type PaletteItem struct {
-	Label string `json:"label"`
+	Label string
 	// Group says what kind of place it is, as in "Course" or "Check".
-	Group string `json:"group"`
-	Href  string `json:"href"`
+	Group string
+	Href  string
 }
 
 // Home is the Launches section: launch buttons, registration values and the
