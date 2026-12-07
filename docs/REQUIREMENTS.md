@@ -387,7 +387,7 @@ Budgets are measured on GitHub's `ubuntu-latest` runner with the release build (
 
 | ID | Requirement | Verify |
 |---|---|---|
-| SAFE-01 | Listens on loopback by default. Any other interface needs `--host` and prints a warning; the container docs publish ports to 127.0.0.1 only. | E2E |
+| SAFE-01 | Listens on loopback by default. Any other interface needs `--addr` and prints a warning; the container docs publish ports to 127.0.0.1 only. | E2E |
 | SAFE-02 | Every HTTP surface checks the `Host` header against an allow list (DNS rebinding). | Unit |
 | SAFE-03 | Outbound requests go only to URLs from the scenario's tool entries. Link-local and cloud metadata addresses are blocked unless explicitly allowed. | Unit |
 | SAFE-04 | Signing keys exist only in memory for the run. Greenroom signs only its own launch messages to registered tools and never signs caller-supplied content for any other audience. | Review |

@@ -106,6 +106,8 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any,
 	return false, tc.Text
 }
 
+// MCP-02: the eight tools, each with the annotations an agent's host uses
+// to decide what needs the user's approval.
 func TestToolsAndAnnotations(t *testing.T) {
 	cs := connect(t)
 	res, e := cs.ListTools(context.Background(), nil)

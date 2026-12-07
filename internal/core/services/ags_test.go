@@ -92,6 +92,8 @@ func TestGradebookSeedsAndLinks(t *testing.T) {
 	}
 }
 
+// AGS-01, AGS-02: the line items container and each line item, created,
+// read, replaced and deleted.
 func TestLineItems(t *testing.T) {
 	g := gradebook(t)
 	r := g.Serve(call("t1", http.MethodPost, "", "", `{"label":"Essay","scoreMaximum":20,"resourceId":"essay-1","tag":"`+strings.Repeat("é", 256)+`",`+

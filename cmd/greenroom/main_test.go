@@ -246,6 +246,37 @@ func TestUpPortInUse(t *testing.T) {
 	}
 }
 
+// SAFE-01: Greenroom listens on loopback unless --addr says otherwise, and
+// says so when it does.
+func TestUpWarnsBeyondLoopback(t *testing.T) {
+	up, _, _ := newRoot(&app{stdout: io.Discard, stderr: io.Discard}).Find([]string{"up"})
+	if def := up.Flags().Lookup("addr").DefValue; def != "127.0.0.1:7357" {
+		t.Errorf("--addr defaults to %s, want loopback", def)
+	}
+	keyPath, _ := keyFile(t)
+	for addr, warns := range map[string]bool{"127.0.0.1:0": false, "localhost:0": false, "0.0.0.0:0": true, ":0": true} {
+		ctx, cancel := context.WithCancel(context.Background())
+		var out, errb syncBuffer
+		done := make(chan int, 1)
+		go func() { done <- run(ctx, []string{"up", "--addr", addr, "--key", keyPath}, &out, &errb) }()
+		for deadline := time.Now().Add(10 * time.Second); !strings.Contains(out.String(), "running at ") && time.Now().Before(deadline); {
+			time.Sleep(10 * time.Millisecond)
+		}
+		cancel()
+		select {
+		case code := <-done:
+			if code != exitOK {
+				t.Errorf("--addr %s: exit code %d; stderr %q", addr, code, errb.String())
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("--addr %s: the server did not stop", addr)
+		}
+		if got := strings.Contains(errb.String(), "which other machines may reach"); got != warns {
+			t.Errorf("--addr %s: warned %v, want %v; stderr %q", addr, got, warns, errb.String())
+		}
+	}
+}
+
 func TestUpServesDemoAndStops(t *testing.T) {
 	keyPath, k := keyFile(t)
 
