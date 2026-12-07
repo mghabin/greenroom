@@ -4,6 +4,7 @@ package httpserver
 import (
 	"context"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,7 @@ import (
 	"github.com/mghabin/greenroom/internal/core/clock"
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/keys"
+	"github.com/mghabin/greenroom/internal/core/launch"
 	"github.com/mghabin/greenroom/internal/core/scenario"
 	"github.com/mghabin/greenroom/internal/core/services"
 	"github.com/mghabin/greenroom/internal/inspector"
@@ -66,6 +68,10 @@ type Config struct {
 	IDs *clock.IDs
 	// Logger receives request and launch logs. Nil discards them.
 	Logger *slog.Logger
+	// RootCAs are the certificate authorities Greenroom's headless browser
+	// trusts for HTTPS: the system's, plus the one that signed Greenroom's
+	// own certificate when it serves HTTPS (CMP-04). Nil means the system's.
+	RootCAs *x509.CertPool
 }
 
 // Registration is what a tool needs to know about the platform, and what the platform knows about the tool.
@@ -333,6 +339,20 @@ func (s *Server) handleExchange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, e)
+}
+
+// newAgent is a headless browser for one launch, check or fetch, with the
+// outbound rules every one of them follows (SAFE-03). bodyLimit is the most
+// of each response it reads; zero means the agent's default.
+func (s *Server) newAgent(bodyLimit int64) *launch.Agent {
+	return launch.NewAgent(launch.Options{
+		Allow:          s.allowOutbound,
+		Timeout:        s.cfg.OutboundTimeout,
+		AllowLinkLocal: s.cfg.AllowLinkLocal,
+		Now:            s.cfg.Now,
+		BodyLimit:      bodyLimit,
+		RootCAs:        s.cfg.RootCAs,
+	})
 }
 
 // render writes a templ component as an HTML response.

@@ -46,13 +46,17 @@ greenroom up [flags]
 | `--tool-login-url` | none | `GREENROOM_TOOL_LOGIN_URL` | Override the first tool's login URL. |
 | `--tool-launch-url` | none | `GREENROOM_TOOL_LAUNCH_URL` | Override the first tool's launch URL (target_link_uri). |
 | `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` | Address to listen on (loopback by default). |
-| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else http://localhost:\<port>). |
+| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else http://localhost:\<port>, or https:// with TLS). |
 | `--allow-host` | none | `GREENROOM_ALLOW_HOST` | An extra Host header value to accept; repeat for more. |
 | `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key. |
 | `--clock` | none | `GREENROOM_CLOCK` | Freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it. |
 | `--seed` | none | `GREENROOM_SEED` | Make exchange IDs and message hints follow a fixed sequence, for reproducible runs. |
 | `--verbose` | `false` | `GREENROOM_VERBOSE` | Log every request, with tokens in full. |
 | `--token-lifetime` | `1h0m0s` | `GREENROOM_TOKEN_LIFETIME` | How long access tokens for the services work; shorten it, such as to 30s, to test expiry. |
+| `--tls` | `false` | `GREENROOM_TLS` | Serve HTTPS with a certificate from Greenroom's development CA, which your tool must trust. |
+| `--tls-cert` | none | `GREENROOM_TLS_CERT` | Serve HTTPS with this certificate (PEM), such as one from mkcert, instead. |
+| `--tls-key` | none | `GREENROOM_TLS_KEY` | The private key (PEM) of --tls-cert. |
+| `--tls-ca-dir` | none | `GREENROOM_TLS_CA_DIR` | Where Greenroom keeps its development CA (default: greenroom in your user configuration directory). |
 
 ### Examples
 
@@ -91,13 +95,17 @@ greenroom test [flags]
 | `--tool-login-url` | none | `GREENROOM_TOOL_LOGIN_URL` | Override the tested tool's login URL. |
 | `--tool-launch-url` | none | `GREENROOM_TOOL_LAUNCH_URL` | Override the tested tool's launch URL (target_link_uri). |
 | `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` | Address to listen on (loopback by default). |
-| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else http://localhost:\<port>). |
+| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else http://localhost:\<port>, or https:// with TLS). |
 | `--allow-host` | none | `GREENROOM_ALLOW_HOST` | An extra Host header value to accept; repeat for more. |
 | `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key. |
 | `--clock` | none | `GREENROOM_CLOCK` | Freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it. |
 | `--seed` | none | `GREENROOM_SEED` | Make exchange IDs and message hints follow a fixed sequence, for reproducible runs. |
 | `--verbose` | `false` | `GREENROOM_VERBOSE` | Log every request, with tokens in full. |
 | `--token-lifetime` | `1h0m0s` | `GREENROOM_TOKEN_LIFETIME` | How long access tokens for the services work; shorten it, such as to 30s, to test expiry. |
+| `--tls` | `false` | `GREENROOM_TLS` | Serve HTTPS with a certificate from Greenroom's development CA, which your tool must trust. |
+| `--tls-cert` | none | `GREENROOM_TLS_CERT` | Serve HTTPS with this certificate (PEM), such as one from mkcert, instead. |
+| `--tls-key` | none | `GREENROOM_TLS_KEY` | The private key (PEM) of --tls-cert. |
+| `--tls-ca-dir` | none | `GREENROOM_TLS_CA_DIR` | Where Greenroom keeps its development CA (default: greenroom in your user configuration directory). |
 
 ### Examples
 
@@ -185,13 +193,17 @@ greenroom doctor [flags]
 | `--tool-login-url` | none | `GREENROOM_TOOL_LOGIN_URL` | Override the checked tool's login URL. |
 | `--tool-launch-url` | none | `GREENROOM_TOOL_LAUNCH_URL` | Override the checked tool's launch URL (target_link_uri). |
 | `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` | Address to listen on (loopback by default). |
-| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else http://localhost:\<port>). |
+| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else http://localhost:\<port>, or https:// with TLS). |
 | `--allow-host` | none | `GREENROOM_ALLOW_HOST` | An extra Host header value to accept; repeat for more. |
 | `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key. |
 | `--clock` | none | `GREENROOM_CLOCK` | Freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it. |
 | `--seed` | none | `GREENROOM_SEED` | Make exchange IDs and message hints follow a fixed sequence, for reproducible runs. |
 | `--verbose` | `false` | `GREENROOM_VERBOSE` | Log every request, with tokens in full. |
 | `--token-lifetime` | `1h0m0s` | `GREENROOM_TOKEN_LIFETIME` | How long access tokens for the services work; shorten it, such as to 30s, to test expiry. |
+| `--tls` | `false` | `GREENROOM_TLS` | Serve HTTPS with a certificate from Greenroom's development CA, which your tool must trust. |
+| `--tls-cert` | none | `GREENROOM_TLS_CERT` | Serve HTTPS with this certificate (PEM), such as one from mkcert, instead. |
+| `--tls-key` | none | `GREENROOM_TLS_KEY` | The private key (PEM) of --tls-cert. |
+| `--tls-ca-dir` | none | `GREENROOM_TLS_CA_DIR` | Where Greenroom keeps its development CA (default: greenroom in your user configuration directory). |
 
 ### Examples
 
@@ -224,13 +236,17 @@ greenroom mcp [flags]
 | `--tool-login-url` | none | `GREENROOM_TOOL_LOGIN_URL` | Override the first tool's login URL. |
 | `--tool-launch-url` | none | `GREENROOM_TOOL_LAUNCH_URL` | Override the first tool's launch URL (target_link_uri). |
 | `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` | Address to listen on (loopback by default). |
-| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else http://localhost:\<port>). |
+| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else http://localhost:\<port>, or https:// with TLS). |
 | `--allow-host` | none | `GREENROOM_ALLOW_HOST` | An extra Host header value to accept; repeat for more. |
 | `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key. |
 | `--clock` | none | `GREENROOM_CLOCK` | Freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it. |
 | `--seed` | none | `GREENROOM_SEED` | Make exchange IDs and message hints follow a fixed sequence, for reproducible runs. |
 | `--verbose` | `false` | `GREENROOM_VERBOSE` | Log every request, with tokens in full. |
 | `--token-lifetime` | `1h0m0s` | `GREENROOM_TOKEN_LIFETIME` | How long access tokens for the services work; shorten it, such as to 30s, to test expiry. |
+| `--tls` | `false` | `GREENROOM_TLS` | Serve HTTPS with a certificate from Greenroom's development CA, which your tool must trust. |
+| `--tls-cert` | none | `GREENROOM_TLS_CERT` | Serve HTTPS with this certificate (PEM), such as one from mkcert, instead. |
+| `--tls-key` | none | `GREENROOM_TLS_KEY` | The private key (PEM) of --tls-cert. |
+| `--tls-ca-dir` | none | `GREENROOM_TLS_CA_DIR` | Where Greenroom keeps its development CA (default: greenroom in your user configuration directory). |
 
 ### Examples
 

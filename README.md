@@ -266,6 +266,16 @@ curl -X POST -H 'Content-Type: application/json' -d '{"keep": "0s"}' http://loca
 
 Greenroom signs with the new key at once. Its key set keeps publishing the old key for `keep`, 5 minutes unless you say otherwise, which is as long as an ID token lasts, so tokens the old key signed still verify; `0s` retires it at once. A tool that caches the key set must fetch it again when a launch names a kid it has not seen. The timeline shows each rotation, and when the old key left the key set. Keys made by rotation live in memory only and are never written to disk.
 
+## Serve HTTPS
+
+Some tools accept only an HTTPS issuer. `--tls` serves Greenroom at `https://localhost:7357` with a certificate from Greenroom's development certificate authority. Greenroom makes the authority the first time, in your user configuration directory (`--tls-ca-dir` chooses another), and reuses it after, so your tool trusts it once. Greenroom names the file to trust when it starts:
+
+- Node: `NODE_EXTRA_CA_CERTS=<file>`.
+- Python with requests, as PyLTI1p3 uses: `REQUESTS_CA_BUNDLE=<file>`.
+- Anything else, and your browser for **Open in a tab**: add the file to the system's trust store. **Run headless** needs no browser set up: Greenroom's own browser trusts it already.
+
+The authority can vouch only for `localhost`, loopback addresses and names under `.test`, `.example` and `.invalid`, the names reserved for testing. Those limits are written into the authority itself, so trusting it puts no real site at risk, even if its key leaked. For any other name, bring your own certificate: `--tls-cert` and `--tls-key`, such as from [mkcert](https://github.com/FiloSottile/mkcert). Greenroom's headless browser trusts the system's authorities for your tool.
+
 ## Reproducible runs
 
 For snapshot tests and bug reports, make every message come out byte for byte the same:

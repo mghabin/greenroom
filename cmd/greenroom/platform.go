@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,6 +42,8 @@ type platformFlags struct {
 	verbose  bool
 	// tokenLifetime is how long access tokens for the services work (TOK-03).
 	tokenLifetime time.Duration
+	// tls says whether and how to serve HTTPS (CMP-04).
+	tls tlsFlags
 
 	// sc is the scenario prepare loaded, and source where it came from.
 	sc     *scenario.Scenario
@@ -58,13 +61,14 @@ func (f *platformFlags) register(cmd *cobra.Command, tool string) {
 	fs.StringVar(&f.login, "tool-login-url", "", "override "+tool+" login URL")
 	fs.StringVar(&f.launch, "tool-launch-url", "", "override "+tool+" launch URL (target_link_uri)")
 	fs.StringVar(&f.addr, "addr", "127.0.0.1:7357", "address to listen on (loopback by default)")
-	fs.StringVar(&f.issuer, "issuer", "", "issuer and base URL (default: the scenario's, else http://localhost:<port>)")
+	fs.StringVar(&f.issuer, "issuer", "", "issuer and base URL (default: the scenario's, else http://localhost:<port>, or https:// with TLS)")
 	fs.StringArrayVar(&f.hosts, "allow-host", nil, "an extra Host header value to accept; repeat for more")
 	fs.StringVar(&f.key, "key", "", "sign with this RSA private key (PEM) instead of a new in-memory key")
 	fs.StringVar(&f.clock, "clock", "", "freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it")
 	fs.StringVar(&f.seed, "seed", "", "make exchange IDs and message hints follow a fixed sequence, for reproducible runs")
 	fs.BoolVar(&f.verbose, "verbose", false, "log every request, with tokens in full")
 	fs.DurationVar(&f.tokenLifetime, "token-lifetime", services.DefaultTokenLifetime, "how long access tokens for the services work; shorten it, such as to 30s, to test expiry")
+	f.tls.register(fs)
 }
 
 // signingKey starts loading or generating the signing key and returns a
@@ -186,16 +190,35 @@ func (f *platformFlags) start(cmd string, sc *scenario.Scenario, source string, 
 	if err != nil {
 		return nil, environment(fmt.Sprintf("%s: cannot listen on %s: %v\nIf another Greenroom is running there, stop it, or choose another address with --addr.", cmd, f.addr, err))
 	}
+	scheme := "http"
+	if f.tls.enabled() {
+		scheme = "https"
+	}
 	cfg.Issuer = f.issuer
 	if cfg.Issuer == "" {
 		cfg.Issuer = sc.Platform.Issuer
 	}
 	if cfg.Issuer == "" {
-		cfg.Issuer = fmt.Sprintf("http://localhost:%d", ln.Addr().(*net.TCPAddr).Port)
+		cfg.Issuer = fmt.Sprintf("%s://localhost:%d", scheme, ln.Addr().(*net.TCPAddr).Port)
+	}
+	if scheme == "https" && strings.HasPrefix(strings.ToLower(cfg.Issuer), "http://") {
+		ln.Close()
+		return nil, usage(fmt.Sprintf("%s: the issuer %s starts with http://, but Greenroom serves HTTPS. Make it https://, in --issuer or the scenario's platform.issuer.", cmd, cfg.Issuer))
 	}
 	if host, _, _ := net.SplitHostPort(f.addr); host != "127.0.0.1" && host != "localhost" && host != "::1" {
 		fmt.Fprintf(stderr, "Warning: listening on %s, which other machines may reach. Use synthetic test tools only.\n", f.addr)
 	}
+	// Certificates are checked against the real time, whatever --clock says.
+	f.tls.stderr = stderr
+	tlsConfig, roots, err := f.tls.setup(cmd, certHosts(cfg.Issuer, f.hosts), time.Now())
+	if err != nil {
+		ln.Close()
+		return nil, err
+	}
+	if tlsConfig != nil {
+		ln = tls.NewListener(ln, tlsConfig)
+	}
+	cfg.RootCAs = roots
 
 	var srv *httpserver.Server
 	if f.key != "" {

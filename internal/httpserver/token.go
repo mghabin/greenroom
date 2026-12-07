@@ -12,7 +12,6 @@ import (
 
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/jws"
-	"github.com/mghabin/greenroom/internal/core/launch"
 	"github.com/mghabin/greenroom/internal/core/scenario"
 	"github.com/mghabin/greenroom/internal/core/services"
 )
@@ -55,13 +54,7 @@ func (s *Server) newTokenService() (*services.TokenService, error) {
 // fetchKeySet fetches a tool's key set with Greenroom's own user agent, so
 // the request follows the outbound rules of launches (SAFE-03, KEY-03).
 func (s *Server) fetchKeySet(ctx context.Context, rawURL string) ([]byte, error) {
-	agent := launch.NewAgent(launch.Options{
-		Allow:          s.allowOutbound,
-		Timeout:        s.cfg.OutboundTimeout,
-		AllowLinkLocal: s.cfg.AllowLinkLocal,
-		Now:            s.cfg.Now,
-		BodyLimit:      64 << 10,
-	})
+	agent := s.newAgent(64 << 10)
 	trace, err := agent.Navigate(ctx, http.MethodGet, rawURL, nil, "")
 	if err != nil {
 		return nil, err

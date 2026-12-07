@@ -3,6 +3,8 @@ package launch
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -37,6 +39,9 @@ type Options struct {
 	AllowLinkLocal bool
 	// Now is the clock for cookie expiry. Nil means time.Now.
 	Now func() time.Time
+	// RootCAs are the certificate authorities the agent trusts for HTTPS.
+	// Nil means the system's (CMP-04).
+	RootCAs *x509.CertPool
 	// Transport replaces the agent's own transport, for tests. It bypasses
 	// the link-local block, but not Allow.
 	Transport http.RoundTripper
@@ -70,6 +75,7 @@ func NewAgent(o Options) *Agent {
 		rt = &http.Transport{
 			Proxy:                 nil, // launches go straight to the tool; the allow list is checked per URL
 			DialContext:           d.DialContext,
+			TLSClientConfig:       &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12},
 			TLSHandshakeTimeout:   o.Timeout,
 			ResponseHeaderTimeout: o.Timeout,
 			MaxIdleConnsPerHost:   4,

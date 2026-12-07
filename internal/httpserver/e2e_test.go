@@ -1,6 +1,8 @@
 package httpserver_test
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"html"
 	"io"
@@ -18,6 +20,7 @@ import (
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/keys"
 	"github.com/mghabin/greenroom/internal/core/scenario"
+	"github.com/mghabin/greenroom/internal/devcert"
 	"github.com/mghabin/greenroom/internal/httpserver"
 	"github.com/mghabin/greenroom/internal/testtool"
 )
@@ -88,6 +91,10 @@ type envOpts struct {
 	tool     func(*testtool.Config)
 	// now is Greenroom's clock; nil is the real one.
 	now func() time.Time
+	// tls serves Greenroom over HTTPS with a development certificate,
+	// which the tool, the test's browser and Greenroom's headless browser
+	// trust (CMP-04).
+	tls bool
 }
 
 // startEnv runs Greenroom and the test tool as the options say.
@@ -97,6 +104,25 @@ func startEnv(t *testing.T, o envOpts) *env {
 	tts := httptest.NewUnstartedServer(nil)
 	pURL := "http://" + pts.Listener.Addr().String()
 	tURL := "http://" + tts.Listener.Addr().String()
+	var roots *x509.CertPool
+	if o.tls {
+		ca, err := devcert.LoadOrCreate(t.TempDir(), time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert, err := ca.Leaf([]string{"127.0.0.1"}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A tool that needs an HTTPS issuer is served over HTTPS itself; the
+		// browser's site is schemeful, so the two must match.
+		pts.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+		tts.TLS = pts.TLS.Clone()
+		roots = x509.NewCertPool() // only the test CA: nothing passes on the system's
+		roots.AddCert(ca.Cert)
+		pURL = "https://" + pts.Listener.Addr().String()
+		tURL = "https://" + tts.Listener.Addr().String()
+	}
 
 	key, err := keys.Generate()
 	if err != nil {
@@ -111,6 +137,7 @@ func startEnv(t *testing.T, o envOpts) *env {
 		Scenario: sc,
 		Version:  "test",
 		Now:      o.now,
+		RootCAs:  roots,
 	}, key)
 	if err != nil {
 		t.Fatal(err)
@@ -123,14 +150,22 @@ func startEnv(t *testing.T, o envOpts) *env {
 		JWKSURL:      pURL + "/.well-known/jwks.json",
 		LaunchURL:    tURL + "/launch",
 	}
+	if o.tls {
+		cfg.HTTPClient = &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}}
+	}
 	if o.tool != nil {
 		o.tool(&cfg)
 	}
 	tool := testtool.New(cfg)
 	pts.Config.Handler = srv.Handler()
 	tts.Config.Handler = tool.Handler()
-	pts.Start()
-	tts.Start()
+	if o.tls {
+		pts.StartTLS()
+		tts.StartTLS()
+	} else {
+		pts.Start()
+		tts.Start()
+	}
 	t.Cleanup(pts.Close)
 	t.Cleanup(tts.Close)
 	t.Cleanup(srv.Close) // runs first: ends event streams so the servers can close
@@ -139,7 +174,11 @@ func startEnv(t *testing.T, o envOpts) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{platform: pURL, tool: tURL, srv: srv, client: &http.Client{Jar: jar}}
+	client := &http.Client{Jar: jar}
+	if o.tls {
+		client.Transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}
+	}
+	return &env{platform: pURL, tool: tURL, srv: srv, client: client}
 }
 
 var (
@@ -485,5 +524,40 @@ func TestNewRejectsBadConfig(t *testing.T) {
 	}
 	if _, err := httpserver.New(httpserver.Config{Issuer: "http://localhost:7357", Scenario: good()}, nil); err == nil {
 		t.Error("a nil key was accepted")
+	}
+}
+
+// CMP-04: over HTTPS, launches work end to end, in a browser and headless.
+// Every party trusts only the CA that signed the certificates, so a
+// connection that skipped verification or fell back to the system's roots
+// would fail.
+func TestLaunchOverHTTPS(t *testing.T) {
+	e := startEnv(t, envOpts{loginMethod: "post", tls: true})
+	if !strings.HasPrefix(e.platform, "https://") || !strings.HasPrefix(e.tool, "https://") {
+		t.Fatalf("platform %s, tool %s", e.platform, e.tool)
+	}
+
+	resp, page := e.browse(t, "/launch")
+	if resp.StatusCode != http.StatusOK || !strings.Contains(page, "Launch verified") {
+		t.Fatalf("in a browser: status %d: %s", resp.StatusCode, page)
+	}
+	if last := e.posts[len(e.posts)-1]; last.action != e.tool+"/launch" {
+		t.Fatalf("the ID token went to %s", last.action)
+	}
+
+	// Greenroom's own headless browser trusts the CA through Config.RootCAs.
+	req, _ := http.NewRequest(http.MethodPost, e.platform+"/api/launches", strings.NewReader(`{"context":"c2","user":"teacher"}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := e.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || out["verdict"] != "accepted" {
+		t.Fatalf("headless: %d %v", resp.StatusCode, out)
 	}
 }

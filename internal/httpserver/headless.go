@@ -118,12 +118,7 @@ func (s *Server) runLaunch(ctx context.Context, req LaunchRequest, chk checkRun)
 	if expect == "" {
 		expect = launch.Accepted
 	}
-	agent := launch.NewAgent(launch.Options{
-		Allow:          s.allowOutbound,
-		Timeout:        s.cfg.OutboundTimeout,
-		AllowLinkLocal: s.cfg.AllowLinkLocal,
-		Now:            s.cfg.Now,
-	})
+	agent := s.newAgent(0)
 	issuer, _ := url.Parse(s.cfg.Issuer)
 	site := launch.Site(issuer)
 	res := &LaunchResult{Tool: pl.tool.Name}

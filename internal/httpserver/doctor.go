@@ -9,7 +9,6 @@ import (
 
 	"github.com/mghabin/greenroom/internal/core/doctor"
 	"github.com/mghabin/greenroom/internal/core/events"
-	"github.com/mghabin/greenroom/internal/core/launch"
 	"github.com/mghabin/greenroom/internal/core/scenario"
 )
 
@@ -67,12 +66,7 @@ func (s *Server) diagnoseKeySet(ctx context.Context, t *scenario.Tool) doctor.Di
 	if t.JWKSURL == "" {
 		return doctor.KeySet("", 0, nil, nil)
 	}
-	agent := launch.NewAgent(launch.Options{
-		Allow:          s.allowOutbound,
-		Timeout:        s.cfg.OutboundTimeout,
-		AllowLinkLocal: s.cfg.AllowLinkLocal,
-		Now:            s.cfg.Now,
-	})
+	agent := s.newAgent(0)
 	trace, err := agent.Navigate(ctx, http.MethodGet, t.JWKSURL, nil, "")
 	if err != nil {
 		return doctor.KeySet(t.JWKSURL, 0, nil, err)
