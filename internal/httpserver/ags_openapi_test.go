@@ -251,3 +251,43 @@ func TestAGSMatchesOpenAPI(t *testing.T) {
 		}
 	}
 }
+
+// The check catches what it is there to catch: a gate that cannot fail
+// proves nothing. Each response breaks 1EdTech's description of
+// LineItem.GET in one way, except those Greenroom may send.
+func TestAGSCheckCatchesMistakes(t *testing.T) {
+	op := agsDescription(t)["LineItem.GET"]
+	if op == nil {
+		t.Fatal("the description has no LineItem.GET")
+	}
+	const item = `"id":"http://localhost:7357/ags/c1/lineitems/1","label":"Quiz","scoreMaximum":10`
+	for name, c := range map[string]struct {
+		status      int
+		contentType string
+		body        string
+		want        string // in the problem; empty for none
+	}{
+		"conforms":          {200, services.MediaLineItem, `{` + item + `,"startDateTime":"2026-12-01T09:00:00Z"}`, ""},
+		"no id":             {200, services.MediaLineItem, `{"label":"Quiz","scoreMaximum":10}`, "is missing"},
+		"zero maximum":      {200, services.MediaLineItem, `{"id":"http://localhost:7357/ags/c1/lineitems/1","label":"Quiz","scoreMaximum":0}`, "scoreMaximum"},
+		"no such day":       {200, services.MediaLineItem, `{` + item + `,"startDateTime":"2026-02-30T09:00:00Z"}`, "startDateTime"},
+		"relative id":       {200, services.MediaLineItem, `{"id":"/ags/c1/lineitems/1","label":"Quiz","scoreMaximum":10}`, "^https?://"},
+		"long tag":          {200, services.MediaLineItem, `{` + item + `,"tag":"` + strings.Repeat("t", 257) + `"}`, "tag"},
+		"plain JSON":        {200, "application/json", `{` + item + `}`, `Content-Type "application/json"`},
+		"unlisted success":  {202, "", "", "status 202"},
+		"a missing scope":   {403, "application/json", `{"error":"x"}`, ""},
+		"an unlisted error": {418, "application/json", `{"error":"x"}`, "status 418"},
+	} {
+		resp := &http.Response{StatusCode: c.status, Header: http.Header{}}
+		if c.contentType != "" {
+			resp.Header.Set("Content-Type", c.contentType)
+		}
+		problems := strings.Join(responseProblems(op, resp, c.body), "; ")
+		switch {
+		case c.want == "" && problems != "":
+			t.Errorf("%s: %s", name, problems)
+		case c.want != "" && !strings.Contains(problems, c.want):
+			t.Errorf("%s: problems %q, want one about %s", name, problems, c.want)
+		}
+	}
+}
