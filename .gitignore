@@ -14,3 +14,7 @@ coverage.out
 .idea/
 .vscode/
 .DS_Store
+
+# 1EdTech's descriptions, downloaded for the conformance tests by
+# go run ./internal/tools/specs; not ours to redistribute.
+/.specs/
