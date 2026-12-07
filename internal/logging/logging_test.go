@@ -31,6 +31,15 @@ func TestRedaction(t *testing.T) {
 	}
 }
 
+func TestLine(t *testing.T) {
+	if got := Line("/a\r\nlevel=ERROR msg=forged"); got != `/a\r\nlevel=ERROR msg=forged` {
+		t.Errorf("Line = %q", got)
+	}
+	if got := Line("/plain?x=1"); got != "/plain?x=1" {
+		t.Errorf("Line changed a clean value: %q", got)
+	}
+}
+
 func TestLevels(t *testing.T) {
 	var b bytes.Buffer
 	New(&b, false).Debug("hidden")

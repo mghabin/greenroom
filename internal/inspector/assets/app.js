@@ -117,27 +117,6 @@
     link.click();
   }
 
-  // goTo navigates to any inspector URL the way a link in the page would:
-  // htmx swaps the detail pane and pushes the URL.
-  let goLink = null;
-  function goTo(href) {
-    if (!window.htmx) {
-      window.location.assign(href);
-      return;
-    }
-    if (!goLink) {
-      goLink = document.createElement("a");
-      goLink.hidden = true;
-      goLink.setAttribute("hx-target", "#detail");
-      goLink.setAttribute("hx-push-url", "true");
-      document.body.append(goLink);
-    }
-    goLink.setAttribute("href", href);
-    goLink.setAttribute("hx-get", href);
-    window.htmx.process(goLink);
-    go(goLink);
-  }
-
   document.addEventListener("htmx:afterSettle", (ev) => {
     markCurrent();
     if (focusDetail && ev.target && ev.target.id === "detail") {
@@ -159,14 +138,10 @@
   let active = 0;
   const maxMatches = 12;
 
+  // serverItems are the palette's other places: courses, tools and
+  // checks, which the page links to in #palette-links.
   function serverItems() {
-    const data = $("#palette-data");
-    if (!data) return [];
-    try {
-      return JSON.parse(data.textContent) || [];
-    } catch {
-      return [];
-    }
+    return $$("#palette-links a").map((a) => ({ label: a.textContent.trim(), group: a.dataset.group || "", link: a }));
   }
 
   // allCommands lists what the palette offers now: the sections, its own
@@ -185,7 +160,7 @@
     });
     out.push({ label: "Keyboard shortcuts", group: "Action", hint: "?", run: () => openDialog("shortcuts") });
     for (const item of serverItems()) {
-      out.push({ label: item.label, group: item.group, hint: "", run: () => goTo(item.href) });
+      out.push({ label: item.label, group: item.group, hint: "", run: () => go(item.link) });
     }
     for (const a of $$("#timeline a[data-id]")) {
       const title = a.querySelector(".title");

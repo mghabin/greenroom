@@ -43,7 +43,7 @@ func TestInspectorPages(t *testing.T) {
 		want   []string
 	}{
 		{"/", http.StatusOK, []string{"<html", "Course Two", "Quiz", "Open in a tab as Kim Teacher", "Run headless", "client-1", ex.ID, "Kim Teacher in Course Two (t1)",
-			`data-key="s"`, `id="palette-data"`, `"label":"Roster: Course Two","group":"Course","href":"/roster/c2"`, `"label":"CORE-01 `, `"href":"/tests/CORE-01"`}},
+			`data-key="s"`, `<div id="palette-links" hidden>`, `<a href="/roster/c2" hx-get="/roster/c2" hx-target="#detail" hx-push-url="true" data-group="Course">Roster: Course Two</a>`, `href="/tests/CORE-01"`, `>CORE-01 `}},
 		{"/exchanges/" + ex.ID, http.StatusOK, []string{"<html", `data-exchange-detail="` + ex.ID + `"`, "Login initiation", "Authentication request", "ID token",
 			"redirect_uri exactly matches", "membership#Instructor", "#roles-claim", "RS256"}},
 		{"/exchanges/ex_nope", http.StatusNotFound, []string{"No exchange ex_nope"}},
@@ -75,7 +75,7 @@ func TestInspectorPages(t *testing.T) {
 	// htmx navigation gets the detail pane only, with the section list out of band.
 	resp, page := get(t, e.platform+"/keys", htmxDetail)
 	if resp.StatusCode != http.StatusOK || strings.Contains(page, "<html") || !strings.Contains(page, `hx-swap-oob="true"`) ||
-		strings.Contains(page, "palette-data") || !strings.Contains(resp.Header.Get("Vary"), "HX-Request") {
+		strings.Contains(page, "palette-links") || !strings.Contains(resp.Header.Get("Vary"), "HX-Request") {
 		t.Fatalf("fragment: %d %q\n%s", resp.StatusCode, resp.Header.Get("Vary"), page)
 	}
 	// A history restore wants the whole page.

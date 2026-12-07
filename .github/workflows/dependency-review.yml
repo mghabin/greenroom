@@ -1,0 +1,30 @@
+name: dependency-review
+
+# Dependency review (SAFE-07): a pull request may not add a dependency with
+# a known vulnerability of moderate severity or worse, or under a licence
+# outside the permissive list DESIGN §15 allows. Tests' dependencies are
+# held to the same list; MPL-2.0 is there for axe-core, which only the
+# browser tests use.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # the summary comment when the review fails
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          allow-licenses: Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, MPL-2.0, Unlicense, CC0-1.0, BlueOak-1.0.0, Python-2.0
+          comment-summary-in-pr: on-failure

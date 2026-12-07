@@ -1,0 +1,46 @@
+name: scorecard
+
+# OpenSSF Scorecard (SAFE-07): the score must be 7 or more at v0.1 and 8 by
+# v1.0. Each run reports the score and every check below 10 with its
+# reason, as annotations on the run. Results are not published to the
+# Scorecard API. Scorecard runs only on the default branch.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "29 4 * * 1"
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  scorecard:
+    name: Scorecard
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: scorecard.json
+          results_format: json
+          publish_results: false
+      - name: Score
+        env:
+          MINIMUM: "7"
+        run: |
+          score=$(jq -r '.score' scorecard.json)
+          below=$(jq -r '[.checks[] | select(.score >= 0 and .score < 10) | "\(.name) \(.score): \(.reason)"] | join("%0A")' scorecard.json)
+          echo "::notice title=Scorecard::${score} of 10 (SAFE-07 asks ${MINIMUM} or more).%0A${below}"
+          if ! awk -v s="$score" -v m="$MINIMUM" 'BEGIN { exit !(s >= m) }'; then
+            echo "::error title=SAFE-07::The Scorecard is ${score}, under ${MINIMUM}."
+            exit 1
+          fi
