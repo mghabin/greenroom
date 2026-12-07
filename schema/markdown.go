@@ -224,31 +224,33 @@ func constraints(n *node) []string {
 		out = append(out, sentence(s))
 	}
 	if n.MinItems != nil && *n.MinItems > 0 {
-		out = append(out, fmt.Sprintf("At least %d.", *n.MinItems))
+		out = append(out, fmt.Sprintf("At least %s.", plural(*n.MinItems, "item")))
 	}
 	if n.MinProperties != nil && *n.MinProperties > 0 {
-		out = append(out, fmt.Sprintf("At least %d entries.", *n.MinProperties))
+		out = append(out, fmt.Sprintf("At least %s.", plural(*n.MinProperties, "field")))
 	}
 	if n.PropertyNames != nil && n.PropertyNames.Pattern != "" {
 		out = append(out, fmt.Sprintf("Names match `%s`.", n.PropertyNames.Pattern))
 	}
 	if n.Items != nil && len(n.Items.Properties.names) == 0 {
 		if s := accepted(n.Items); s != "" {
-			out = append(out, "Each: "+lowerFirst(sentence(s)))
+			out = append(out, "Each item: "+s+".")
 		}
 	}
 	return out
 }
 
-// accepted describes a single value's allowed values: an enum, a pattern,
-// a format, bounds, or alternatives of these.
+// formats name the JSON Schema formats the scenario schema uses.
+var formats = map[string]string{
+	"uri":       "an absolute URI",
+	"email":     "an email address",
+	"date":      "a date, YYYY-MM-DD",
+	"date-time": "an RFC 3339 date and time",
+}
+
+// accepted describes a single value's allowed values: an enum, a format, a
+// pattern, a length or bounds, or alternatives of these, in lower case.
 func accepted(n *node) string {
-	var alts []string
-	for _, alt := range append(slices.Clone(n.OneOf), n.AnyOf...) {
-		if s := accepted(alt); s != "" {
-			alts = append(alts, s)
-		}
-	}
 	var own []string
 	if len(n.Enum) > 0 {
 		values := make([]string, len(n.Enum))
@@ -258,27 +260,50 @@ func accepted(n *node) string {
 		own = append(own, "one of "+strings.Join(values, ", "))
 	}
 	if n.Format != "" {
-		own = append(own, "format "+n.Format)
+		f, ok := formats[n.Format]
+		if !ok {
+			f = "format " + n.Format
+		}
+		own = append(own, f)
 	}
 	if n.Pattern != "" {
-		own = append(own, "matching `"+n.Pattern+"`")
+		own = append(own, "pattern `"+n.Pattern+"`")
 	}
 	if n.MinLength != nil && *n.MinLength > 0 {
-		own = append(own, fmt.Sprintf("at least %d characters", *n.MinLength))
+		own = append(own, "at least "+plural(*n.MinLength, "character"))
 	}
-	if n.Minimum != nil {
+	switch {
+	case n.Minimum != nil && n.Maximum != nil:
+		own = append(own, "from "+number(*n.Minimum)+" to "+number(*n.Maximum))
+	case n.Minimum != nil:
 		own = append(own, "at least "+number(*n.Minimum))
+	case n.Maximum != nil:
+		own = append(own, "at most "+number(*n.Maximum))
 	}
 	if n.ExclusiveMinimum != nil {
 		own = append(own, "more than "+number(*n.ExclusiveMinimum))
 	}
-	if n.Maximum != nil {
-		own = append(own, "at most "+number(*n.Maximum))
-	}
+	alts := []string{}
 	if len(own) > 0 {
-		alts = append([]string{strings.Join(own, ", ")}, alts...)
+		alts = append(alts, strings.Join(own, "; "))
 	}
-	return strings.Join(alts, "; or ")
+	for _, alt := range append(slices.Clone(n.OneOf), n.AnyOf...) {
+		if s := accepted(alt); s != "" {
+			alts = append(alts, s)
+		}
+	}
+	if len(alts) > 1 {
+		return "either " + strings.Join(alts, ", or ")
+	}
+	return strings.Join(alts, "")
+}
+
+// plural writes a count with its noun: 1 item, 2 items.
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return strconv.Itoa(n) + " " + noun + "s"
 }
 
 func literal(v any) string {
@@ -311,13 +336,6 @@ func sentence(s string) string {
 	return s
 }
 
-func lowerFirst(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToLower(s[:1]) + s[1:]
-}
-
 // firstSentence is the summary of a description, for the overview table.
 func firstSentence(s string) string {
 	if i := strings.Index(s, ". "); i >= 0 {
@@ -342,3 +360,4 @@ func prose(s string) string {
 	}
 	return strings.Join(parts, "`")
 }
+
