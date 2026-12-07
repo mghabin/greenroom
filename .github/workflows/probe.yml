@@ -13,31 +13,21 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
-      - name: Image digests
+      - name: Upgrade what OSV flags, and check again
         run: |
-          out=""
-          for img in golang:1.26 gcr.io/distroless/static-debian12:nonroot mcr.microsoft.com/dotnet/sdk:10.0 mcr.microsoft.com/dotnet/aspnet:10.0 python:3.12-slim; do
-            d=$(docker buildx imagetools inspect "$img" --format '{{json .Manifest}}' | jq -r .digest)
-            out="${out}${img}@${d}%0A"
-          done
-          echo "::notice title=Digests::${out}"
-      - name: OSV
-        run: |
-          go run github.com/google/osv-scanner/v2/cmd/osv-scanner@latest scan source --format json -r . > osv.json || true
-          found=$(jq -r '[.results[]? | .source.path as $p | .packages[]? | .package as $k | .vulnerabilities[]? | "\($p) \($k.ecosystem) \($k.name)@\($k.version) \(.id) \((.summary // "")[:90])"] | join("%0A")' osv.json)
-          echo "::notice title=OSV::${found:-none}"
-      - name: Locks
-        run: |
+          otel=$(grep -oE 'go\.opentelemetry\.io/otel[^ ]*' go.mod | sort -u | sed 's/$/@latest/' | tr '\n' ' ')
+          go get github.com/klauspost/compress@latest $otel
+          go mod tidy
           cd samples/python-tool
-          cp requirements.txt requirements.in
-          docker run --rm -v "$PWD":/w -w /w python:3.12-slim sh -c 'pip install --quiet --root-user-action=ignore pip-tools && pip-compile --quiet --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url --output-file requirements.txt requirements.in'
-          cd ../dotnet-tool
-          docker run --rm -v "$PWD":/src -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet restore --use-lock-file
+          docker run --rm -v "$PWD":/w -w /w python:3.12-slim sh -c 'pip install --quiet --root-user-action=ignore pip-tools && pip-compile --quiet --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url --upgrade-package certifi --upgrade-package idna --output-file requirements.txt requirements.in'
           cd ../..
           sudo chown -R "$(id -u):$(id -g)" samples
+          go run github.com/google/osv-scanner/v2/cmd/osv-scanner@latest scan source --format json -r . > osv.json || true
+          found=$(jq -r '[.results[]? | .source.path as $p | .packages[]? | .package as $k | .vulnerabilities[]? | "\($p) \($k.name)@\($k.version) \(.id)"] | join("%0A")' osv.json)
+          echo "::notice title=OSV after::${found:-none}"
+          echo "::notice title=Versions::$(grep -E 'klauspost/compress|go.opentelemetry.io/otel' go.mod | tr -s ' \t' ' ' | tr '\n' ';') $(grep -E '^(certifi|idna)==' samples/python-tool/requirements.txt | tr '\n' ' ')"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add samples/python-tool/requirements.in samples/python-tool/requirements.txt samples/dotnet-tool/packages.lock.json
-          git commit -m "probe: lock files"
+          git add go.mod go.sum samples/python-tool/requirements.txt
+          git commit -m "probe: upgrade what OSV flags"
           git push origin "HEAD:$GITHUB_REF"
-          echo "::notice title=Locks::$(wc -l < samples/python-tool/requirements.txt) lines of Python requirements; $(wc -c < samples/dotnet-tool/packages.lock.json) bytes of packages.lock.json"
