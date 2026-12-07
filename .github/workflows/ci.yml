@@ -107,6 +107,21 @@ jobs:
             echo "::error title=Go problems::${msg}"
           fi
 
+      - name: Coverage of internal/core (QLT-02)
+        env:
+          MINIMUM: "85"
+        run: |
+          # Statements covered over statements in internal/core, from the test
+          # profile; each block counts once, covered if any test ran it.
+          pct=$(awk 'NR > 1 && $1 ~ /\/internal\/core\// { stmts[$1] = $2; if ($3 > 0) hit[$1] = 1 }
+            END { for (b in stmts) { total += stmts[b]; if (b in hit) covered += stmts[b] }
+                  if (total == 0) { print "0"; exit } printf "%.1f", 100 * covered / total }' coverage.out)
+          echo "::notice title=Core coverage::internal/core ${pct}% of statements (QLT-02 asks ${MINIMUM}% or more)."
+          if ! awk -v p="$pct" -v m="$MINIMUM" 'BEGIN { exit !(p >= m) }'; then
+            echo "::error title=QLT-02::internal/core is ${pct}% covered, under ${MINIMUM}%. Add tests for what the change left uncovered: go test -coverprofile=c.out ./internal/core/... && go tool cover -html=c.out"
+            exit 1
+          fi
+
       - name: Known vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 

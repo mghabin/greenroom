@@ -24,7 +24,7 @@ go run ./internal/tools/specs
 
 That puts it in `.specs`, which git ignores. If 1EdTech publishes a new version, the download stops on a SHA-256 mismatch. Review what changed, then update the pin in `internal/specs`.
 
-CI runs the same commands, plus `govulncheck` and cross-platform builds. It also measures the performance budgets (PERF-01 to PERF-09) with the release build; to run them yourself (the memory budgets need Linux):
+CI runs the same commands, plus `govulncheck` and cross-platform builds, and fails if `internal/core` falls below 85% statement coverage (QLT-02). It also measures the performance budgets (PERF-01 to PERF-09) with the release build; to run them yourself (the memory budgets need Linux):
 
 ```sh
 go test -tags perf -count=1 -v ./tests/perf
