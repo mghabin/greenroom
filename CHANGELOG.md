@@ -20,6 +20,7 @@ What the first release, 0.1.0, will hold.
 - Binaries for Linux, macOS and Windows on amd64 and arm64, with checksums signed with cosign, an SBOM per archive and build provenance.
 - Every archive and the image carry `THIRD_PARTY_NOTICES.txt`: the licence and notice files of Go, each module compiled in, and htmx.
 - A container image, `ghcr.io/mghabin/greenroom`, that runs `greenroom up` by default: `docker run --rm -p 127.0.0.1:7357:7357 ghcr.io/mghabin/greenroom`.
+- Every change is scanned with CodeQL; pull requests get dependency review, and the OpenSSF Scorecard is checked weekly and on every change to `main`.
 
 ### Configuration
 
