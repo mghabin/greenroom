@@ -1,14 +1,12 @@
 # Temporary: summarises 1EdTech's AGS OpenAPI description for AGS-06's
 # design. python3 probe-ags-openapi.py PART: 0 = header and operations,
 # 1.. = component schemas, ten notices per step at most.
-import hashlib, json, sys, urllib.request
-import yaml
+import hashlib, json, os, sys
 
-URL = "https://www.imsglobal.org/sites/default/files/specs/lti/1p3/openapi/openapi_full_0.yaml"
 part = int(sys.argv[1])
-req = urllib.request.Request(URL, headers={"User-Agent": "greenroom-ci-probe"})
-raw = urllib.request.urlopen(req, timeout=30).read()
-doc = yaml.safe_load(raw)
+tmp = os.environ["RUNNER_TEMP"]
+raw = open(os.path.join(tmp, "ags.yaml"), "rb").read()
+doc = json.load(open(os.path.join(tmp, "ags.json")))
 
 def notice(title, msg):
     msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")

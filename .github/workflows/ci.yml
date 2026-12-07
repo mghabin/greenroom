@@ -107,7 +107,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: pip install --quiet pyyaml
+      - name: Download the description and convert it to JSON
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ags.yaml" https://www.imsglobal.org/sites/default/files/specs/lti/1p3/openapi/openapi_full_0.yaml
+          yq -o=json '.' "$RUNNER_TEMP/ags.yaml" > "$RUNNER_TEMP/ags.json"
+          echo "::notice title=Converted::$(wc -c < "$RUNNER_TEMP/ags.json") bytes of JSON"
       - run: python3 scripts/probe-ags-openapi.py 0
       - run: python3 scripts/probe-ags-openapi.py 1
       - run: python3 scripts/probe-ags-openapi.py 2
