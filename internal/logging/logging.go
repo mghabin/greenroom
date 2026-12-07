@@ -56,6 +56,14 @@ func Redactor(verbose bool) func([]string, slog.Attr) slog.Attr {
 	}
 }
 
+// Line keeps a value that came from a request on one log line, so that a
+// path or query cannot forge log entries. The text handler quotes such
+// values already; this holds whichever handler writes the log.
+func Line(s string) string {
+	s = strings.ReplaceAll(s, "\r", `\r`)
+	return strings.ReplaceAll(s, "\n", `\n`)
+}
+
 // Clean removes private keys from s and, unless verbose, shortens JWTs.
 func Clean(s string, verbose bool) string {
 	s = privateKey.ReplaceAllString(s, "[private key redacted]")

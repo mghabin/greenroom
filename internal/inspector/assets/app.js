@@ -121,6 +121,18 @@
   // htmx swaps the detail pane and pushes the URL.
   let goLink = null;
   function goTo(href) {
+    // Only this inspector's own pages: the palette's links come from the
+    // scenario, which must not be able to point the page anywhere else.
+    let url;
+    try {
+      url = new URL(href, window.location.origin);
+    } catch {
+      return;
+    }
+    if (url.origin !== window.location.origin) {
+      return;
+    }
+    href = url.pathname + url.search + url.hash;
     if (!window.htmx) {
       window.location.assign(href);
       return;

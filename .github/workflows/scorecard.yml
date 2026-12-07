@@ -3,11 +3,11 @@ name: scorecard
 # OpenSSF Scorecard (SAFE-07): the score must be 7 or more at v0.1 and 8 by
 # v1.0. Each run reports the score and every check below 10 with its
 # reason, as annotations on the run. Results are not published to the
-# Scorecard API.
+# Scorecard API. Scorecard runs only on the default branch.
 
 on:
   push:
-    branches: [main, "safe07/**"]
+    branches: [main]
   schedule:
     - cron: "29 4 * * 1"
   workflow_dispatch:

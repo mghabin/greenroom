@@ -341,7 +341,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c te
 	w.WriteHeader(status)
 	if err := c.Render(r.Context(), w); err != nil && !errors.Is(err, context.Canceled) {
 		// Headers are already sent; the page is cut short and the log says why.
-		s.cfg.Logger.Error("render page", "path", r.URL.Path, "err", err)
+		s.cfg.Logger.Error("render page", "path", logging.Line(r.URL.Path), "err", err)
 	}
 }
 
@@ -438,7 +438,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(sw, r)
-		s.cfg.Logger.Debug("request", "method", r.Method, "path", r.URL.Path, "query", r.URL.RawQuery,
+		s.cfg.Logger.Debug("request", "method", logging.Line(r.Method), "path", logging.Line(r.URL.Path), "query", logging.Line(r.URL.RawQuery),
 			"status", sw.status, "ms", float64(time.Since(start).Microseconds())/1000)
 	})
 }
