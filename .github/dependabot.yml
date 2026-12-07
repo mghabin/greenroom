@@ -12,3 +12,20 @@ updates:
     directory: /tests/ui
     schedule:
       interval: weekly
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /samples/broken-tool
+      - /samples/dotnet-tool
+      - /samples/python-tool
+      - /tests/e2e
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /samples/python-tool
+    schedule:
+      interval: weekly
+  - package-ecosystem: nuget
+    directory: /samples/dotnet-tool
+    schedule:
+      interval: weekly

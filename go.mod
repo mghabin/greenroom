@@ -2,7 +2,10 @@ module github.com/mghabin/greenroom
 
 go 1.26.0
 
-tool github.com/a-h/templ/cmd/templ
+tool (
+	github.com/a-h/templ/cmd/templ
+	golang.org/x/vuln/cmd/govulncheck
+)
 
 require (
 	github.com/a-h/templ v0.3.1118

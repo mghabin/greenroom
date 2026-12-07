@@ -1,4 +1,6 @@
-# Pinned, so the end-to-end tests run against the same libraries every time.
+# The tool's own dependencies, pinned so the end-to-end tests run against the
+# same libraries every time. requirements.txt locks them and everything they
+# need by hash: pip-compile --generate-hashes --allow-unsafe --strip-extras requirements.in
 PyLTI1p3==2.0.0
 PyJWT==2.15.0
 jwcrypto==1.5.7

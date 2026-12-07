@@ -2,7 +2,7 @@
 # static, as a non-root user. GoReleaser puts each platform's binary in the
 # build context under that platform, as in linux/arm64/greenroom. To build
 # Greenroom from source in a container, see tests/e2e/greenroom.Dockerfile.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 ARG TARGETPLATFORM
 COPY $TARGETPLATFORM/greenroom /greenroom
 # Greenroom's licence and the third-party notices (LGL-04).

@@ -40,3 +40,5 @@ greenroom test --scenario greenroom.yaml
 | `CLIENT_ID`, `DEPLOYMENT_ID` | The registration | `python-tool`, `dep-1` |
 
 Run one worker: the tool keeps its launches, nonces and caches in memory.
+
+`requirements.in` lists the tool's own dependencies. `requirements.txt` locks them, and everything they need, by hash; regenerate it with `pip-compile --generate-hashes --allow-unsafe --strip-extras requirements.in`.
