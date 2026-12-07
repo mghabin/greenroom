@@ -1,6 +1,6 @@
 # python-tool
 
-A reference LTI 1.3 tool built on [PyLTI1p3](https://github.com/dmitry-viskov/pylti1.3) 2.0 and Flask. Greenroom's end-to-end tests launch it, and it must pass every check, the services suite included (CMP-05).
+A reference LTI 1.3 tool built on [PyLTI1p3](https://github.com/dmitry-viskov/pylti1.3) 2.0 and Flask. Greenroom's end-to-end tests launch it, and it must pass every check, the services suite included (CMP-05). [The tutorial](../../docs/tutorials/python-tool.md) walks through it step by step.
 
 PyLTI1p3 checks the state against the cookie its login set, the signature against the platform's key set (RS256, with the key the header's `kid` names), `exp`, the issuer and the first audience against the registration, the deployment, the message type, version, resource link and roles, and that the nonce is one this tool issued. [app.py](app.py) adds what is left to the tool:
 
