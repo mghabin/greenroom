@@ -107,8 +107,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Find 1EdTech's AGS OpenAPI description
-        run: python3 scripts/probe-ags-openapi.py
+      - run: pip install --quiet pyyaml
+      - run: python3 scripts/probe-ags-openapi.py 0
+      - run: python3 scripts/probe-ags-openapi.py 1
+      - run: python3 scripts/probe-ags-openapi.py 2
+      - run: python3 scripts/probe-ags-openapi.py 3
 
   lint:
     name: Lint
