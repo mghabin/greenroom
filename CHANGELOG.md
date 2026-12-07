@@ -25,6 +25,7 @@ What the first release, 0.1.0, will hold.
 ### Configuration
 
 - Every flag can also come from a `GREENROOM_*` environment variable, such as `GREENROOM_ADDR` for `--addr`, or from the scenario's `options`. A flag beats a variable, which beats the scenario.
+- HTTPS, for tools that accept only an HTTPS issuer: `--tls` serves a certificate from Greenroom's development certificate authority, which can vouch only for localhost and test names; `--tls-cert` and `--tls-key` serve your own.
 
 ### Checks
 

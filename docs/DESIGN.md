@@ -57,7 +57,7 @@ greenroom/
 └── go.mod
 ```
 
-`internal/core` is split into small packages: `scenario`, `keys`, `jws` (signer and the writer primitives for broken tokens), `mutate` (one change to one launch: header, claims, signature or flow), `launch` (user agent, launch engine, outcome classifier), `services` (token service, AGS, NRPS, deep linking), `checks` (catalogue, runner, results), `doctor` (judging the setup between Greenroom and a tool), `events` (event log) and `clock` (time and randomness). Everything sits under `internal/`, so no public Go API is promised until v1.0.
+`internal/core` is split into small packages: `scenario`, `keys`, `jws` (signer and the writer primitives for broken tokens), `mutate` (one change to one launch: header, claims, signature or flow), `launch` (user agent, launch engine, outcome classifier), `services` (token service, AGS, NRPS, deep linking), `checks` (catalogue, runner, results), `doctor` (judging the setup between Greenroom and a tool), `events` (event log) and `clock` (time and randomness). `internal/devcert` makes the development certificates for HTTPS (CMP-04). Everything sits under `internal/`, so no public Go API is promised until v1.0.
 
 ## 3. Launch engine
 
@@ -295,6 +295,7 @@ Stable URLs [UI-06]:
 | Server-side request forgery through scenario or MCP input | Outbound URLs come only from tool entries; link-local and metadata addresses are blocked. | SAFE-03, MCP-06 |
 | A web page attacking the local inspector (DNS rebinding, cross-site request forgery) | `Host` allow list; every change is a POST that `http.CrossOriginProtection` limits to same-origin requests. | SAFE-02 |
 | Exposure on a shared network | Loopback by default; any other interface needs a flag and prints a warning. | SAFE-01 |
+| A development certificate authority that a user's tools trust, used to impersonate real sites | `internal/devcert` writes name constraints into the authority itself: it can vouch only for loopback addresses and names under `localhost`, `.test`, `.example` and `.invalid` (RFC 2606, RFC 6761), so a client that checks constraints rejects anything it signs for a real domain, even with the key. The key is stored readable by the user only, and certificates it signs last a week. Other names need the user's own certificate. | CMP-04 |
 | Supply-chain compromise | Few dependencies, govulncheck, CodeQL, signed releases with provenance and an SBOM. | SAFE-07, DST-05 |
 | Attack checks aimed at someone else's system | Targets come only from the scenario; the docs cover authorised testing. | SAFE-06 |
 | The deliberately broken sample deployed by mistake | It binds to loopback only, refuses to start anywhere else and says so on every page. | — |
