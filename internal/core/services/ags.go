@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mghabin/greenroom/internal/core/events"
 	"github.com/mghabin/greenroom/internal/core/scenario"
@@ -412,6 +413,10 @@ func paginate[T any](items []T, query url.Values, base string, most int) (page [
 	return page, next, checks
 }
 
+// maxIdentifier is the longest resourceId or tag a line item may have, in
+// characters (AGS 2.0, sections 3.2.10 and 3.2.11).
+const maxIdentifier = 256
+
 // writeItem creates a line item (POST on the container) or replaces one (PUT).
 func (g *Gradebook) writeItem(call AGSCall, ctx *scenario.Context, li *LineItem) Reply {
 	verb := "POST line item"
@@ -432,6 +437,18 @@ func (g *Gradebook) writeItem(call AGSCall, ctx *scenario.Context, li *LineItem)
 		"Give every line item a label: it is the column's name in the gradebook."))
 	add(rule("scoreMaximum", "is a number above 0", number(in.ScoreMaximum), "above 0", in.ScoreMaximum != nil && *in.ScoreMaximum > 0 && !math.IsInf(*in.ScoreMaximum, 0),
 		"Set scoreMaximum to the most points the activity gives, such as 10."))
+	// Greenroom answers with the line item as the tool sent it, so what it
+	// keeps must fit 1EdTech's schema for line items (AGS-06).
+	for _, f := range []struct{ name, value string }{{"startDateTime", in.StartDateTime}, {"endDateTime", in.EndDateTime}} {
+		_, err := time.Parse(time.RFC3339Nano, f.value)
+		add(rule(f.name, "is left out or is a date and time with a time zone", f.value, "such as 2026-12-01T09:00:00Z", f.value == "" || err == nil,
+			"Write "+f.name+" as an ISO 8601 date and time with a time zone, such as 2026-12-01T09:00:00Z, or leave it out."))
+	}
+	for _, f := range []struct{ name, value string }{{"resourceId", in.ResourceID}, {"tag", in.Tag}} {
+		n := utf8.RuneCountInString(f.value)
+		add(rule(f.name, "is at most 256 characters", fmt.Sprintf("%d characters", n), "256 characters or fewer", n <= maxIdentifier,
+			"Shorten "+f.name+" to 256 characters or fewer, as AGS allows."))
+	}
 	if in.ResourceLinkID != "" {
 		_, known := ctx.Link(in.ResourceLinkID)
 		if l, ok := g.added.ResourceLink(ctx.ID, in.ResourceLinkID); ok && l.Tool == call.Tool {

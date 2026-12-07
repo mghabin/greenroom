@@ -70,6 +70,17 @@ jobs:
             exit 1
           fi
 
+      # 1EdTech's descriptions that the conformance tests check against
+      # (AGS-06) are not in the repository: internal/tools/specs downloads
+      # each one and keeps it only if it matches its pinned SHA-256. The
+      # cache spares 1EdTech's site a download on every run.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .specs
+          key: specs-${{ hashFiles('internal/specs/specs.go') }}
+      - name: Descriptions for the conformance tests
+        run: go run ./internal/tools/specs
+
       - name: Vet
         run: go vet ./... 2>&1 | tee vet.log
 

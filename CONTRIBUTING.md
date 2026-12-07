@@ -16,6 +16,14 @@ go vet ./...
 gofmt -l .
 ```
 
+One test checks grade passback against 1EdTech's OpenAPI description of AGS (AGS-06). The repository doesn't carry the description, so download it first, or the test is skipped:
+
+```sh
+go run ./internal/tools/specs
+```
+
+That puts it in `.specs`, which git ignores. If 1EdTech publishes a new version, the download stops on a SHA-256 mismatch. Review what changed, then update the pin in `internal/specs`.
+
 CI runs the same commands, plus `govulncheck` and cross-platform builds. It also measures the performance budgets (PERF-01 to PERF-09) with the release build; to run them yourself (the memory budgets need Linux):
 
 ```sh

@@ -94,10 +94,15 @@ func TestGradebookSeedsAndLinks(t *testing.T) {
 
 func TestLineItems(t *testing.T) {
 	g := gradebook(t)
-	r := g.Serve(call("t1", http.MethodPost, "", "", `{"label":"Essay","scoreMaximum":20,"resourceId":"essay-1","tag":"grade"}`, nil), start)
+	r := g.Serve(call("t1", http.MethodPost, "", "", `{"label":"Essay","scoreMaximum":20,"resourceId":"essay-1","tag":"`+strings.Repeat("é", 256)+`",`+
+		`"startDateTime":"2026-12-01T09:00:00Z","endDateTime":"2026-12-08T17:00:00.5+02:00"}`, nil), start)
 	item := decode(t, r.Body).(map[string]any)
-	if r.Status != http.StatusCreated || r.ContentType != MediaLineItem || item["id"] != agsBase+"/bio/lineitems/3" || item["scoreMaximum"] != 20.0 || !r.Applied {
+	if r.Status != http.StatusCreated || r.ContentType != MediaLineItem || item["id"] != agsBase+"/bio/lineitems/3" || item["scoreMaximum"] != 20.0 || !r.Applied ||
+		item["endDateTime"] != "2026-12-08T17:00:00.5+02:00" {
 		t.Fatalf("POST: %+v", r)
+	}
+	if r := g.Serve(call("t1", http.MethodPut, "3", "", `{"label":"Essay","scoreMaximum":20,"resourceId":"essay-1","tag":"grade"}`, nil), start); r.Status != http.StatusOK {
+		t.Fatalf("PUT back to a short tag: %+v", r)
 	}
 
 	// The container lists only the tool's own items, filtered and paged.
@@ -145,6 +150,11 @@ func TestLineItems(t *testing.T) {
 		"zero maximum": {`{"label":"Quiz","scoreMaximum":0}`, "scoreMaximum is a number above 0", 400},
 		"no maximum":   {`{"label":"Quiz"}`, "scoreMaximum is a number above 0", 400},
 		"unknown link": {`{"label":"Quiz","scoreMaximum":5,"resourceLinkId":"nope"}`, "resourceLinkId is a resource link in this context", 404},
+		// Greenroom echoes these, so they must fit 1EdTech's schema (AGS-06).
+		"not a date":    {`{"label":"Quiz","scoreMaximum":5,"startDateTime":"next week"}`, "startDateTime is left out or is a date and time with a time zone", 400},
+		"no time zone":  {`{"label":"Quiz","scoreMaximum":5,"endDateTime":"2026-12-08T17:00:00"}`, "endDateTime is left out or is a date and time with a time zone", 400},
+		"long tag":      {`{"label":"Quiz","scoreMaximum":5,"tag":"` + strings.Repeat("é", 257) + `"}`, "tag is at most 256 characters", 400},
+		"long resource": {`{"label":"Quiz","scoreMaximum":5,"resourceId":"` + strings.Repeat("r", 257) + `"}`, "resourceId is at most 256 characters", 400},
 	} {
 		if r := g.Serve(call("t1", http.MethodPost, "", "", c.body, nil), start); r.Status != c.status || failedRules(r) != c.failed || r.Applied {
 			t.Errorf("%s: %d %q", name, r.Status, failedRules(r))
