@@ -162,7 +162,6 @@ func prose(s string) string {
 	return strings.Join(parts, "`")
 }
 
-
 // sentenceCase starts flag help, written in lower case for the terminal,
 // with a capital and ends it with a full stop.
 func sentenceCase(s string) string {

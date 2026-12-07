@@ -59,13 +59,13 @@ func TestReferenceIsCurrent(t *testing.T) {
 func TestTypeName(t *testing.T) {
 	min1 := 1
 	for want, n := range map[string]*node{
-		"string":                       {Type: "string"},
-		"string or number":             {Type: []any{"string", "number"}},
-		"list of (string or number)":   {Type: "array", Items: &node{Type: []any{"string", "number"}}},
-		"map of boolean":               {Type: "object", AdditionalProperties: &node{Type: "boolean"}},
-		"string or boolean":            {OneOf: []*node{{Type: "string"}, {Type: "boolean"}}},
-		"number":                       {Enum: []any{1.0, 2.0}},
-		"list":                         {Type: "array", MinItems: &min1},
+		"string":                     {Type: "string"},
+		"string or number":           {Type: []any{"string", "number"}},
+		"list of (string or number)": {Type: "array", Items: &node{Type: []any{"string", "number"}}},
+		"map of boolean":             {Type: "object", AdditionalProperties: &node{Type: "boolean"}},
+		"string or boolean":          {OneOf: []*node{{Type: "string"}, {Type: "boolean"}}},
+		"number":                     {Enum: []any{1.0, 2.0}},
+		"list":                       {Type: "array", MinItems: &min1},
 	} {
 		if got := typeName(n); got != want {
 			t.Errorf("typeName = %q, want %q", got, want)
