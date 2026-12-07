@@ -3,6 +3,8 @@
 # 1.. = component schemas, ten notices per step at most.
 import hashlib, json, os, sys
 
+import traceback
+sys.excepthook = lambda t, v, tb: print("::error title=Probe::" + "".join(traceback.format_exception(t, v, tb)).replace("%", "%25").replace("\n", "%0A"), flush=True)
 part = int(sys.argv[1])
 tmp = os.environ["RUNNER_TEMP"]
 raw = open(os.path.join(tmp, "ags.yaml"), "rb").read()
@@ -38,8 +40,8 @@ if part == 0:
     lines = []
     for path, item in doc.get("paths", {}).items():
         for method, op in item.items():
-            if method == "parameters":
-                lines.append(f"{path} parameters {c(op)}")
+            if not isinstance(op, dict) or method == "parameters":
+                lines.append(f"{path} {method} {c(op)}")
                 continue
             lines.append(f"{method.upper()} {path} {op.get('operationId')}: params {c(op.get('parameters'))} body {c(op.get('requestBody'))} responses {c(op.get('responses'))}")
     for i, t in enumerate(chunks(head + lines)[:10]):
