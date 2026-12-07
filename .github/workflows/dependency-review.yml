@@ -6,7 +6,9 @@ name: dependency-review
 # held to the same list; MPL-2.0 is there for axe-core, which only the
 # browser tests use. MIT-0 and the Python Software Foundation licence
 # (Python-2.0.1, PSF-2.0) are permissive too: the Python sample's cffi and
-# typing-extensions use them.
+# typing-extensions use them. Every golang.org/x module adds the Go
+# project's patent grant to BSD-3-Clause, which licence scanners name
+# LicenseRef-scancode-google-patent-license-golang; it only grants rights.
 
 on:
   pull_request:
@@ -28,5 +30,5 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
-          allow-licenses: Apache-2.0, MIT, MIT-0, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, MPL-2.0, Unlicense, CC0-1.0, BlueOak-1.0.0, Python-2.0, Python-2.0.1, PSF-2.0
+          allow-licenses: Apache-2.0, MIT, MIT-0, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, MPL-2.0, Unlicense, CC0-1.0, BlueOak-1.0.0, Python-2.0, Python-2.0.1, PSF-2.0, LicenseRef-scancode-google-patent-license-golang
           comment-summary-in-pr: on-failure
