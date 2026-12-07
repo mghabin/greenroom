@@ -2,7 +2,8 @@ name: nightly
 
 # REL-01: no flaky checks. Every check runs 50 times against the strict test
 # tool, with and without each flaw, and must give the same result each time;
-# the container end-to-end test runs 10 times.
+# the container end-to-end test runs 10 times. The fuzz targets run for five
+# minutes each (SAFE-07).
 on:
   schedule:
     - cron: "17 2 * * *"
@@ -48,3 +49,36 @@ jobs:
           check-latest: true
       - name: E2E, 10 times
         run: go test -tags e2e -count=10 -timeout 50m ./tests/e2e/
+
+  fuzz:
+    name: Fuzz
+    # The fuzz targets' seeds run with every go test; here each target is
+    # fuzzed for five minutes. A failing input is uploaded, to be added to
+    # the target's testdata/fuzz corpus with the fix.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - { package: ./internal/core/jws, name: FuzzVerifyRS256 }
+          - { package: ./internal/core/scenario, name: FuzzParse }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+      - name: Fuzz ${{ matrix.target.name }}
+        env:
+          PKG: ${{ matrix.target.package }}
+          TARGET: ${{ matrix.target.name }}
+        run: go test -run '^$' -fuzz "^${TARGET}\$" -fuzztime 5m "$PKG"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-${{ matrix.target.name }}
+          path: ${{ matrix.target.package }}/testdata/fuzz
+          if-no-files-found: ignore
