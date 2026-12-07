@@ -5,6 +5,8 @@
 FROM gcr.io/distroless/static-debian12:nonroot
 ARG TARGETPLATFORM
 COPY $TARGETPLATFORM/greenroom /greenroom
+# Greenroom's licence and the third-party notices (LGL-04).
+COPY LICENSE THIRD_PARTY_NOTICES.txt /usr/share/doc/greenroom/
 # In a container, greenroom up listens on every interface so that a published
 # port reaches it; it still accepts only loopback host names unless
 # --allow-host adds one (CFG-06 sets --addr from the variable).

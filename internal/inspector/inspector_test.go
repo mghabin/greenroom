@@ -149,6 +149,14 @@ func TestOtherViews(t *testing.T) {
 // (SAFE-07) and that the JavaScript budget holds (PERF-05).
 func TestVendoredAssets(t *testing.T) {
 	a := Assets()
+	// Every vendored file comes with its project's licence (LGL-04).
+	for _, v := range Vendored {
+		for _, p := range []string{v.File, v.License} {
+			if b, err := fs.ReadFile(a, p); err != nil || len(b) == 0 {
+				t.Errorf("%s %s: %s is missing or empty (%v); run scripts/vendor-assets.sh", v.Name, v.Version, p, err)
+			}
+		}
+	}
 	b, err := fs.ReadFile(a, "vendor/htmx.min.js")
 	if err != nil {
 		t.Fatal(err)

@@ -24,6 +24,20 @@ const htmxConfig = `{"includeIndicatorStyles":false,"allowEval":false,"allowScri
 	`"selfRequestsOnly":true,"historyCacheSize":0,` +
 	`"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}`
 
+// VendoredFile is a third-party file the inspector embeds, with the
+// licence its project publishes, for the third-party notices (LGL-04).
+type VendoredFile struct {
+	Name, Version, Home string
+	// File and License are paths in Assets.
+	File, License string
+}
+
+// Vendored lists every third-party file the inspector embeds.
+// scripts/vendor-assets.sh downloads each one and its licence.
+var Vendored = []VendoredFile{
+	{Name: "htmx", Version: "2.0.10", Home: "https://htmx.org", File: "vendor/htmx.min.js", License: "vendor/htmx.LICENSE"},
+}
+
 //go:embed assets
 var assets embed.FS
 
