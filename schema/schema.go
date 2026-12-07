@@ -7,6 +7,8 @@ package schema
 
 import _ "embed"
 
+//go:generate go run ../internal/tools/refdocs -page scenario -out ../docs/reference/scenario.md
+
 // JSON is the scenario JSON Schema (draft 2020-12).
 //
 //go:embed greenroom.schema.json

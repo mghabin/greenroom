@@ -67,7 +67,7 @@ greenroom.yaml:3:16: tools[0].login_url: "localhost:3000/login" is not an absolu
     fix: Write the full URL with http:// or https://, for example http://localhost:3000/login.
 ```
 
-Files made by `greenroom init` start with a `yaml-language-server` comment, so editors with the YAML extension offer completion and checks from [schema/greenroom.schema.json](schema/greenroom.schema.json). Email addresses must use reserved example domains: Greenroom has no way to hold real people's data.
+Files made by `greenroom init` start with a `yaml-language-server` comment, so editors with the YAML extension offer completion and checks from [schema/greenroom.schema.json](schema/greenroom.schema.json); the [scenario reference](docs/reference/scenario.md), generated from it, lists every field. Email addresses must use reserved example domains: Greenroom has no way to hold real people's data.
 
 A scenario can also hold the options you would otherwise type, by flag name, for every command that loads it:
 
@@ -251,6 +251,8 @@ Then ask the agent to "use Greenroom to make my LTI launch pass every check". It
 Every flag can also come from an environment variable, `GREENROOM_` and the flag's name in capitals, such as `GREENROOM_ADDR=0.0.0.0:7357` for `--addr`, or from the scenario's `options`. A flag beats a variable, which beats the scenario. A list flag takes a comma-separated variable, or a YAML list in the scenario. A misspelt option in a scenario is an error, with a suggestion.
 
 Exit codes: `0` success, `1` a check failed, `2` a usage or scenario error, `3` an environment problem, such as a tool that cannot be reached or a port already in use, and `130` interrupted.
+
+The [command reference](docs/reference/commands.md), generated from the commands themselves, lists every flag with its default and variable.
 
 ## Rotate keys
 

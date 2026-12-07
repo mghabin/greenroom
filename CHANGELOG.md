@@ -59,6 +59,10 @@ What the first release, 0.1.0, will hold.
 - `greenroom mcp` gives AI coding agents eight tools, the scenario and the check catalogue as resources, and two prompts.
 - A GitHub Action runs the checks against a tool started earlier in the job.
 
+### Docs
+
+- Reference pages generated from the source for every check, command, MCP tool and scenario field, so they cannot drift from what Greenroom does.
+
 ### Samples
 
 - Reference tools on LtiAdvantage (.NET) and PyLTI1p3 (Python) that pass every check, and a deliberately broken tool for seeing the security checks fail.
