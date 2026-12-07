@@ -1,6 +1,6 @@
 # Greenroom's .NET reference tool, built on LtiAdvantage. Build from the repository root:
 #   docker build -f samples/dotnet-tool/Dockerfile -t greenroom-dotnet-tool .
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112 AS build
 WORKDIR /src
 COPY samples/dotnet-tool/ ./
 # packages.lock.json pins every package by hash (SAFE-07).
