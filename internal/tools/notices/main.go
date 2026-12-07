@@ -139,7 +139,9 @@ type module struct {
 	ReplacePath, ReplaceVersion string
 }
 
-func (m module) title() string { return moduleTitle(m.Path, m.Version, m.ReplacePath, m.ReplaceVersion) }
+func (m module) title() string {
+	return moduleTitle(m.Path, m.Version, m.ReplacePath, m.ReplaceVersion)
+}
 
 // listFormat makes go list print, for each package of a module other than
 // Greenroom's own: path, version and directory, then, for a replaced
