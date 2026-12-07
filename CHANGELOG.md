@@ -62,6 +62,7 @@ What the first release, 0.1.0, will hold.
 ### Docs
 
 - Reference pages generated from the source for every check, command, MCP tool and scenario field, so they cannot drift from what Greenroom does.
+- Tutorials for the .NET and Python reference tools: launch, services, deep linking, the checks, and a rule taken out to watch its check fail.
 
 ### Samples
 

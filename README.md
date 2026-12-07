@@ -43,6 +43,8 @@ The inspector works from the keyboard: `j` and `k` move through the timeline and
 
 Greenroom listens on `127.0.0.1` only and accepts requests only for loopback host names. Use `--allow-host` to add one.
 
+Two tutorials walk through a real tool from first launch to a failing check: [a .NET tool](docs/tutorials/dotnet-tool.md) built on LtiAdvantage, and [a Python tool](docs/tutorials/python-tool.md) built on PyLTI1p3, with grades, the roster and deep linking.
+
 ## Scenarios
 
 A scenario is a small YAML file describing the LMS Greenroom pretends to be: the platform, your tools, courses, made-up people and their roles. Short role names (`Learner`, `TeachingAssistant`, `system:Administrator`) and scope aliases (`ags.score`) expand to the full URIs in every message.

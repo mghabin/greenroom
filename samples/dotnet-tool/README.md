@@ -1,6 +1,6 @@
 # dotnet-tool
 
-A reference LTI 1.3 tool built on [LtiAdvantage](https://github.com/LtiLibrary/LtiAdvantage) and ASP.NET Core 10. Greenroom's end-to-end tests launch it, and it must pass every check (CMP-05).
+A reference LTI 1.3 tool built on [LtiAdvantage](https://github.com/LtiLibrary/LtiAdvantage) and ASP.NET Core 10. Greenroom's end-to-end tests launch it, and it must pass every check (CMP-05). [The tutorial](../../docs/tutorials/dotnet-tool.md) walks through it step by step.
 
 `LtiTokenValidator` checks the signature against the platform's key set (RS256 only), `iss`, `aud`, `azp`, `exp`, `iat`, the LTI version, that `message_type` is present, the deployment, and that the nonce is the one this login sent and is used once. [Program.cs](Program.cs) adds what is left to the tool: the state bound to the browser by a cookie, the message type, the resource link, the roles claim and `target_link_uri`.
 
