@@ -23,7 +23,7 @@ func TestKeyboardMarkup(t *testing.T) {
 		`hx-trigger="gr:exchange from:body, gr:filter delay:120ms"`, `hx-include="#timeline-search, #timeline-failures"`, `hx-disinherit="*"`,
 		`<dialog id="shortcuts"`, `<kbd>c</kbd>`, "Go to Scenario", "Command palette: any section, course, check or exchange",
 		`<dialog id="palette"`, `role="combobox"`, `aria-controls="palette-list"`, `<ul id="palette-list" role="listbox"`,
-		`id="palette-data"`, `type="application/json"`, `"label":"SEC-10 rejects a replayed nonce"`, `"href":"/tests/SEC-10"`,
+		`<div id="palette-links" hidden>`, `<a href="/tests/SEC-10" hx-get="/tests/SEC-10" hx-target="#detail" hx-push-url="true" data-group="Check">SEC-10 rejects a replayed nonce</a>`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the page lacks %q", want)
