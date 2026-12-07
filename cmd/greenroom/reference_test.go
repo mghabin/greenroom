@@ -33,13 +33,13 @@ func TestCommandReference(t *testing.T) {
 	}
 	page := b.String()
 	for _, want := range []string{
-		"\n## greenroom up\n", "\n## greenroom test\n", "\n## greenroom mcp\n", "\n## greenroom version\n",
+		"\n## greenroom up\n", "\n## greenroom test\n", "\n## greenroom doctor\n", "\n## greenroom mcp\n",
 		"| `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` |",
 		"| `--json` | `false` | `GREENROOM_JSON` |",
 		"| `--github` | `false` | `GREENROOM_GITHUB` |",
 		"| `--allow-host` | none | `GREENROOM_ALLOW_HOST` |",
 		"for up, test, doctor and mcp, the scenario's `options`",
-		"\n```sh\ngreenroom test --scenario greenroom.yaml\n",
+		"\n```sh\n# Every check, against the tool in your scenario\ngreenroom test --scenario greenroom.yaml\n",
 		"| 130 | Stopped with Ctrl+C. |",
 		"http://localhost:\\<port>",
 	} {
@@ -47,9 +47,10 @@ func TestCommandReference(t *testing.T) {
 			t.Errorf("the command reference lacks %q", want)
 		}
 	}
-	// Help, the version flag and shell completion are not configurable
-	// options or one of the commands (CLI-01).
-	for _, unwanted := range []string{"| `--help`", "| `--version`", "GREENROOM_HELP", "## greenroom completion"} {
+	// Help, the version flag, and the hidden version and completion
+	// commands are not options or one of the six commands (CLI-01), as in
+	// --help.
+	for _, unwanted := range []string{"| `--help`", "| `--version`", "GREENROOM_HELP", "## greenroom completion", "## greenroom version"} {
 		if strings.Contains(page, unwanted) {
 			t.Errorf("the command reference has %q", unwanted)
 		}
