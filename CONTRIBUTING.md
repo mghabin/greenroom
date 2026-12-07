@@ -41,7 +41,7 @@ The inspector is server-rendered with [templ](https://templ.guide) and [htmx](ht
   ```
 
   Commit the generated `*_templ.go` files too: `go install` and `go run ...@latest` need them. On feature branches CI regenerates and commits them for you if you forget.
-- htmx is vendored into `internal/inspector/assets/vendor` and checked against the Subresource Integrity hash its project publishes. To update it, change the version and hash in `scripts/vendor-assets.sh` and `HTMXIntegrity` in `internal/inspector/assets.go`, then run `bash scripts/vendor-assets.sh`.
+- htmx is vendored into `internal/inspector/assets/vendor` and checked against the Subresource Integrity hash its project publishes. To update it, change the version and hash in `scripts/vendor-assets.sh` and `HTMXIntegrity` in `internal/inspector/assets.go`, then run `bash scripts/vendor-assets.sh`, which also downloads the package's licence for the third-party notices. A new vendored file goes in `inspector.Vendored` too.
 - Pages must load nothing from other origins (UI-11) and must show status with words, not colour alone (A11Y-02). Tests check both.
 - Every view has a stable URL (UI-06). Handlers in `internal/httpserver/inspector.go` return the whole page, or just the detail pane for htmx navigation.
 - `tests/ui` drives the inspector in Chromium with Playwright: the keyboard (UI-05), and axe's WCAG 2.2 AA rules on every view (A11Y-01). It starts Greenroom and a strict tool (`samples/broken-tool` with its flaws off) with `go run`, so it needs Go and Node:
@@ -67,6 +67,8 @@ Maintainers release from `main` with a tag; `.github/workflows/release.yml` and 
    - for a release that is not a pre-release, moves the `v0` tag that workflows use the Action by.
 
    Its notes are the version's section of `CHANGELOG.md`.
+
+Every archive and the image carry `THIRD_PARTY_NOTICES.txt`, generated during the release by `go run ./internal/tools/notices` (LGL-04); GoReleaser stops if a binary compiles in a module the notices miss. To see the file locally, run `go run ./internal/tools/notices -out THIRD_PARTY_NOTICES.txt`.
 
 Every change to `main` already builds a snapshot of all of this in CI, without signing or publishing.
 

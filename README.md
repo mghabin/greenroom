@@ -315,7 +315,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
-[Apache-2.0](LICENSE).
+[Apache-2.0](LICENSE). Every release carries `THIRD_PARTY_NOTICES.txt` with the licences of the software it includes.
 
 ---
 

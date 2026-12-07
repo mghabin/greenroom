@@ -236,6 +236,27 @@ jobs:
             echo "::error title=GoReleaser::${problems}"
           fi
           exit "$status"
+      - name: Every archive and the image carry the third-party notices (LGL-04)
+        run: |
+          missing=""
+          for a in dist/*.tar.gz; do
+            tar -tzf "$a" | grep -qx 'THIRD_PARTY_NOTICES.txt' || missing="$missing $a"
+          done
+          for z in dist/*.zip; do
+            unzip -Z1 "$z" | grep -qx 'THIRD_PARTY_NOTICES.txt' || missing="$missing $z"
+          done
+          image=$(docker image ls ghcr.io/mghabin/greenroom --format '{{.Repository}}:{{.Tag}}' | grep -- '-amd64$' | head -1)
+          id=$(docker create "$image")
+          docker cp "$id:/usr/share/doc/greenroom/THIRD_PARTY_NOTICES.txt" image-notices.txt || missing="$missing $image"
+          docker rm "$id" > /dev/null
+          if [ -n "$missing" ]; then
+            echo "::error title=LGL-04::No THIRD_PARTY_NOTICES.txt in:${missing}"
+            exit 1
+          fi
+          cmp image-notices.txt THIRD_PARTY_NOTICES.txt
+          entries=$(grep -c '^====' THIRD_PARTY_NOTICES.txt)
+          echo "::notice title=Third-party notices::${entries} components, in every archive and the image; GoReleaser checked each binary against them."
+
       - name: The image serves, within its budget (PERF-09)
         run: |
           image=$(docker image ls ghcr.io/mghabin/greenroom --format '{{.Repository}}:{{.Tag}}' | grep -- '-amd64$' | head -1)

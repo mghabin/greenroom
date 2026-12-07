@@ -1,6 +1,6 @@
 # GoReleaser makes a release from a v* tag (ADR-009):
 # - static binaries for Linux, macOS and Windows on amd64 and arm64 (DST-01),
-#   in archives with an SBOM each;
+#   in archives with an SBOM each and the third-party notices (LGL-04);
 # - checksums, signed keylessly with cosign (DST-05);
 # - a multi-architecture image on GitHub Container Registry that runs as a
 #   non-root user on distroless static, also signed (DST-02, DST-05).
@@ -10,6 +10,16 @@
 version: 2
 
 project_name: greenroom
+
+before:
+  hooks:
+    # The third-party notices every archive and the image carry (LGL-04),
+    # for the modules the binaries compile in and the inspector's vendored
+    # files. Generated for each release, so they never go stale; git
+    # ignores the file. The tool is built once for this machine: build
+    # hooks below run with each target platform's settings.
+    - go build -o bin/notices ./internal/tools/notices
+    - ./bin/notices -out THIRD_PARTY_NOTICES.txt
 
 builds:
   - id: greenroom
@@ -25,6 +35,11 @@ builds:
     goarch: [amd64, arm64]
     # The same commit makes the same binary, whoever builds it.
     mod_timestamp: "{{ .CommitTimestamp }}"
+    hooks:
+      # Every module compiled into the binary must have its notice; if one
+      # does not, the release stops here, before anything is published.
+      post:
+        - ./bin/notices -check THIRD_PARTY_NOTICES.txt "{{ .Path }}"
 
 archives:
   - id: greenroom
@@ -37,6 +52,7 @@ archives:
     files:
       - LICENSE
       - README.md
+      - THIRD_PARTY_NOTICES.txt
 
 checksum:
   name_template: checksums.txt
@@ -56,6 +72,9 @@ dockers_v2:
   - id: greenroom
     ids: [greenroom]
     dockerfile: goreleaser.Dockerfile
+    extra_files:
+      - LICENSE
+      - THIRD_PARTY_NOTICES.txt
     images:
       - "ghcr.io/mghabin/greenroom"
     tags:
