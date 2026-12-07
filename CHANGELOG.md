@@ -37,7 +37,7 @@ What the first release, 0.1.0, will hold.
 ### Services
 
 - A token endpoint: the client credentials grant with a JWT client assertion.
-- Assignment and Grade Services: line items, scores and results.
+- Assignment and Grade Services: line items, scores and results. Every response follows 1EdTech's OpenAPI description of AGS 2.0, checked in CI.
 - Names and Role Provisioning Services: the roster, paged and filtered.
 - Every call is recorded with each rule Greenroom applied.
 
