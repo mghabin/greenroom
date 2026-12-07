@@ -1,6 +1,8 @@
 // Command refdocs writes a generated reference page (USE-05): the check
-// reference from the catalogue (CHK-05), or the MCP reference from the MCP
-// server. go generate runs it from the package that owns each page; CI's
+// reference from the catalogue (CHK-05), the MCP reference from the MCP
+// server, or the scenario reference from its JSON Schema. The command
+// reference comes from cmd/greenroom's own test, since a command cannot
+// import package main. go generate runs it from the package that owns each page; CI's
 // normalize step runs go generate and fails on main when a committed page
 // differs.
 package main
@@ -18,12 +20,14 @@ import (
 
 	"github.com/mghabin/greenroom/internal/core/checks"
 	"github.com/mghabin/greenroom/internal/mcpserver"
+	"github.com/mghabin/greenroom/schema"
 )
 
 // pages maps each page's name to its writer.
 var pages = map[string]func(io.Writer) error{
-	"checks": checks.Markdown,
-	"mcp":    mcpserver.Markdown,
+	"checks":   checks.Markdown,
+	"mcp":      mcpserver.Markdown,
+	"scenario": schema.Markdown,
 }
 
 func main() {

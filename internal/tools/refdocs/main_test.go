@@ -23,7 +23,7 @@ func TestWrite(t *testing.T) {
 		t.Errorf("the checks page differs from checks.Markdown: %v", err)
 	}
 
-	if err := write("nope", path); err == nil || !strings.Contains(err.Error(), "use checks or mcp") {
+	if err := write("nope", path); err == nil || !strings.Contains(err.Error(), "use checks or mcp or scenario") {
 		t.Errorf("an unknown page: %v", err)
 	}
 	if err := write("mcp", ""); err == nil {
