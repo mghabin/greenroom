@@ -70,6 +70,17 @@ jobs:
             exit 1
           fi
 
+      # 1EdTech's descriptions that the conformance tests check against
+      # (AGS-06) are not in the repository: internal/tools/specs downloads
+      # each one and keeps it only if it matches its pinned SHA-256. The
+      # cache spares 1EdTech's site a download on every run.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .specs
+          key: specs-${{ hashFiles('internal/specs/specs.go') }}
+      - name: Descriptions for the conformance tests
+        run: go run ./internal/tools/specs
+
       - name: Vet
         run: go vet ./... 2>&1 | tee vet.log
 
@@ -98,24 +109,6 @@ jobs:
 
       - name: Known vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-
-  ags-openapi-probe:
-    name: AGS OpenAPI probe
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Download the description and convert it to JSON
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ags.yaml" https://www.imsglobal.org/sites/default/files/specs/lti/1p3/openapi/openapi_full_0.yaml
-          yq -o=json '.' "$RUNNER_TEMP/ags.yaml" > "$RUNNER_TEMP/ags.json"
-          echo "::notice title=Converted::$(wc -c < "$RUNNER_TEMP/ags.json") bytes of JSON"
-      - run: python3 scripts/probe-ags-openapi.py 0
-      - run: python3 scripts/probe-ags-openapi.py 1
-      - run: python3 scripts/probe-ags-openapi.py 2
-      - run: python3 scripts/probe-ags-openapi.py 3
 
   lint:
     name: Lint
