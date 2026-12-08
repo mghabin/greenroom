@@ -241,14 +241,22 @@ jobs:
       - name: Build, checking every link
         working-directory: site
         run: |
-          npm ci --no-audit --no-fund
-          npm test
-          npm run build 2>&1 | tee build.log; status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            problems=$(grep -E -i -A3 'error|invalid|✗|sync:' build.log | grep -v '^--$' | tail -40 | cut -c1-300 | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk 'BEGIN { ORS = "%0A" } { print }')
-            echo "::error title=Docs site::${problems}"
-            exit "$status"
-          fi
+          # Each phase's output goes to the log; a phase that fails also
+          # becomes an annotation with its last lines.
+          phase() {
+            local name=$1; shift
+            if "$@" > "$name.log" 2>&1; then
+              cat "$name.log"
+              return 0
+            fi
+            cat "$name.log"
+            msg=$(grep -v '^[[:space:]]*$' "$name.log" | tail -n 40 | cut -c1-300 | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk 'BEGIN { ORS = "%0A" } { print }')
+            echo "::error title=Docs site: ${name}::${msg}"
+            exit 1
+          }
+          phase install npm ci --no-audit --no-fund
+          phase tests npm test
+          phase build npm run build
           pages=$(find dist -name '*.html' | wc -l)
           echo "::notice title=Docs site::${pages} pages, $(du -sh dist | cut -f1), every link and anchor checked."
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
