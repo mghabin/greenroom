@@ -6,6 +6,7 @@ name: release
 # build's provenance (DST-05). The notes are the tag's section of
 # CHANGELOG.md, which must exist. A release that is not a pre-release moves
 # the major tag, such as v0, that workflows use the Action by (DST-04).
+# Then the verify job checks the release as a user would, signed out.
 
 on:
   push:
@@ -75,3 +76,60 @@ jobs:
           major=${GITHUB_REF_NAME%%.*}
           git tag -f "$major" "$GITHUB_SHA"
           git push -f origin "refs/tags/$major"
+
+  verify:
+    name: Verify the release
+    # What a user can check, with no credentials: the signature on
+    # checksums.txt and every file against it, each file's build provenance,
+    # the binary's version, and the image, pulled signed out, with its
+    # signature and the version inside. A failure means users cannot verify
+    # or pull this release: fix it before announcing the release.
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Download the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release
+      - name: Signature, checksums, provenance and version
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/${TAG}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          sha256sum --check --strict checksums.txt
+          awk '{ print $2 }' checksums.txt | while read -r file; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release.yml"
+          done
+          tar -xzf "greenroom_${TAG#v}_linux_amd64.tar.gz" greenroom
+          version=$(./greenroom version --json | jq -r .version)
+          if [ "$version" != "${TAG#v}" ]; then
+            echo "::error title=Version::The linux_amd64 binary says ${version}, not ${TAG#v}."
+            exit 1
+          fi
+      - name: Image, pulled signed out
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY}:${TAG#v}"
+          if ! docker pull "$image"; then
+            echo "::error title=Image::${image} cannot be pulled without signing in. Make the package public: its Package settings, Change visibility."
+            exit 1
+          fi
+          cosign verify "$image" \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/${TAG}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          version=$(docker run --rm "$image" version --json | jq -r .version)
+          if [ "$version" != "${TAG#v}" ]; then
+            echo "::error title=Version::The image's binary says ${version}, not ${TAG#v}."
+            exit 1
+          fi

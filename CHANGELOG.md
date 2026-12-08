@@ -6,7 +6,9 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 ## [Unreleased]
 
-What the first release, 0.1.0, will hold.
+## [0.1.0-rc.1] - 2026-12-08
+
+The first release candidate of 0.1.0: a pre-release, to prove the release pipeline and gather feedback before 0.1.0. Use the Action as `mghabin/greenroom@v0.1.0-rc.1` and the image as `ghcr.io/mghabin/greenroom:0.1.0-rc.1`; the Action's `v0` tag and the image's `latest` tag arrive with 0.1.0.
 
 ### Launches
 
@@ -19,7 +21,7 @@ What the first release, 0.1.0, will hold.
 
 - Binaries for Linux, macOS and Windows on amd64 and arm64, with checksums signed with cosign, an SBOM per archive and build provenance.
 - Every archive and the image carry `THIRD_PARTY_NOTICES.txt`: the licence and notice files of Go, each module compiled in, and htmx.
-- A container image, `ghcr.io/mghabin/greenroom`, that runs `greenroom up` by default: `docker run --rm -p 127.0.0.1:7357:7357 ghcr.io/mghabin/greenroom`.
+- A container image, `ghcr.io/mghabin/greenroom`, that runs `greenroom up` by default: `docker run --rm -p 127.0.0.1:7357:7357 ghcr.io/mghabin/greenroom:0.1.0-rc.1`.
 - Every change is scanned with CodeQL; pull requests get dependency review, and the OpenSSF Scorecard is checked weekly and on every change to `main`.
 
 ### Configuration

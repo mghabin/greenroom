@@ -437,7 +437,7 @@ Budgets are measured on GitHub's `ubuntu-latest` runner with the release build (
 
 - Every M requirement marked 0.1 is met and verified the way its table says.
 - Every PERF budget passes as a CI gate.
-- The .NET, Node and Python reference tools pass the `core` and `services` suites. The deliberately broken sample tool fails exactly the checks its README lists.
+- The .NET and Python reference tools pass the `core` and `services` suites. The deliberately broken sample tool fails exactly the checks its README lists. The Node reference tool (ltijs 7) follows in 0.2: its login continues only in JavaScript, so it needs LCH-10 (CMP-05).
 - The usability test (USE-06) is done and its findings are fixed.
 - Docs: a quick start, one tutorial per reference language, MCP setup for three hosts, and the generated reference.
 - Signed binaries, the container image, the SBOM and the GitHub Action are published.
