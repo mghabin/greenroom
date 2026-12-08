@@ -4,7 +4,7 @@
 // Starlight, and checks every link and anchor between them. CI builds it on
 // every push and publishes it to GitHub Pages from main.
 import starlight from '@astrojs/starlight';
-import { defineConfig, passthroughImageService } from 'astro/config';
+import { defineConfig } from 'astro/config';
 import starlightLinksValidator from 'starlight-links-validator';
 import { base, repository, site } from './scripts/pages.mjs';
 
@@ -12,9 +12,6 @@ export default defineConfig({
 	site,
 	base,
 	trailingSlash: 'always',
-	// The site has no images to optimise, so Astro needs no image library:
-	// see no-sharp/.
-	image: { service: passthroughImageService() },
 	integrations: [
 		starlight({
 			title: 'Greenroom',

@@ -1,8 +1,0 @@
-{
-  "name": "sharp",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Stands in for sharp, which Astro installs to optimise images. The site has no images and uses Astro's passthrough image service, so nothing loads it; standing in keeps sharp's libvips binaries, under LGPL-3.0, out of the build.",
-  "license": "Apache-2.0",
-  "main": "index.js"
-}
