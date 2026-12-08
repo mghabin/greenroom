@@ -6,6 +6,14 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 ## [Unreleased]
 
+### Install
+
+- Homebrew and Scoop, for every release that is not a pre-release: `brew install --cask mghabin/tap/greenroom`, or `scoop bucket add mghabin https://github.com/mghabin/scoop-bucket` then `scoop install mghabin/greenroom`.
+
+### Docs
+
+- A documentation site, built from this repository's Markdown on every change to `main`: the tutorials, how-to guides, generated reference and design, with every link and anchor checked as it builds.
+
 ## [0.1.0-rc.1] - 2026-12-08
 
 The first release candidate of 0.1.0: a pre-release, to prove the release pipeline and gather feedback before 0.1.0. Use the Action as `mghabin/greenroom@v0.1.0-rc.1` and the image as `ghcr.io/mghabin/greenroom:0.1.0-rc.1`; the Action's `v0` tag and the image's `latest` tag arrive with 0.1.0.
