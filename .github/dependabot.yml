@@ -1,17 +1,32 @@
+# Dependabot proposes updates once a week (SAFE-07). Each ecosystem's
+# updates come as one pull request per directory: updates in one directory
+# share a lock file or a Dockerfile, so separate pull requests would conflict,
+# and every merge would mean a rebase and a full CI run for each of the rest.
+# CI is the gate for a group, majors included. When one update breaks a
+# group, fix it in the group's branch or ignore that version here.
 version: 2
 updates:
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: weekly
+    groups:
+      go:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
   - package-ecosystem: npm
     directory: /tests/ui
     schedule:
       interval: weekly
+    groups:
+      ui-tests:
+        patterns: ["*"]
   - package-ecosystem: docker
     directories:
       - /
@@ -21,11 +36,27 @@ updates:
       - /tests/e2e
     schedule:
       interval: weekly
+    groups:
+      images:
+        patterns: ["*"]
+    ignore:
+      # The .NET sample stays on .NET 10, the long-term support release, as
+      # the tools it stands for do. A new major also changes the project's
+      # TargetFramework, its packages.lock.json and the tutorial, which
+      # Dependabot cannot do, so moving to one is a change made by hand.
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: /samples/python-tool
     schedule:
       interval: weekly
+    groups:
+      python-sample:
+        patterns: ["*"]
   - package-ecosystem: nuget
     directory: /samples/dotnet-tool
     schedule:
       interval: weekly
+    groups:
+      dotnet-sample:
+        patterns: ["*"]
