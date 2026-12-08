@@ -99,7 +99,7 @@ The GitHub Action runs the same checks against a tool an earlier step started:
     GREENROOM_ISSUER: http://localhost:7357
     TOOL_URL: http://localhost:3000
     ASPNETCORE_URLS: http://localhost:3000
-- uses: mghabin/greenroom@v0
+- uses: mghabin/greenroom@v0.1.0-rc.1
   with:
     scenario: greenroom.yaml
     junit: greenroom.xml
