@@ -4,9 +4,11 @@
 # - checksums, signed keylessly with cosign (DST-05);
 # - a multi-architecture image on GitHub Container Registry that runs as a
 #   non-root user on distroless static, also signed (DST-02, DST-05).
+# - a Homebrew cask and a Scoop manifest, pushed to mghabin/homebrew-tap
+#   and mghabin/scoop-bucket for each release that is not a pre-release
+#   (DST-03).
 # .github/workflows/release.yml runs it and attests build provenance; CI
-# builds a snapshot of every change. Homebrew, Scoop and winget (DST-03)
-# join when their repositories exist.
+# builds a snapshot of every change.
 version: 2
 
 project_name: greenroom
@@ -94,6 +96,49 @@ dockers_v2:
 
 docker_signs:
   - args: ["sign", "${artifact}@${digest}", "--yes"]
+
+# Package managers (DST-03). Pushing to the tap and the bucket takes a token
+# that can write to those repositories, PACKAGE_MANAGERS_TOKEN; the release
+# workflow checks it before anything is published. Pre-releases and
+# snapshots write the files to dist/ only, where CI checks them.
+homebrew_casks:
+  - name: greenroom
+    ids: [greenroom]
+    binaries: [greenroom]
+    homepage: https://github.com/mghabin/greenroom
+    description: Mock LMS for testing LTI 1.3 tools
+    directory: Casks
+    commit_msg_template: "greenroom {{ .Tag }}"
+    skip_upload: auto
+    # The binaries are not signed by Apple. Homebrew checks each download
+    # against the release's checksum, then this clears macOS's quarantine
+    # flag on the one binary the cask installs, as GoReleaser documents.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/greenroom"]
+          end
+    repository:
+      owner: mghabin
+      name: homebrew-tap
+      branch: main
+      token: '{{ envOrDefault "PACKAGE_MANAGERS_TOKEN" "" }}'
+
+scoops:
+  - name: greenroom
+    ids: [greenroom]
+    homepage: https://github.com/mghabin/greenroom
+    description: Mock LMS for testing LTI 1.3 tools
+    license: Apache-2.0
+    directory: bucket
+    commit_msg_template: "greenroom {{ .Tag }}"
+    skip_upload: auto
+    repository:
+      owner: mghabin
+      name: scoop-bucket
+      branch: main
+      token: '{{ envOrDefault "PACKAGE_MANAGERS_TOKEN" "" }}'
 
 changelog:
   # Release notes come from CHANGELOG.md; the workflow passes them in.
