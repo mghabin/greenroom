@@ -36,7 +36,7 @@ jobs:
           go-version: stable
           check-latest: true
 
-      - name: Normalize (vendored assets, generated code and docs, the UI tests' lockfile, gofmt, go mod tidy)
+      - name: Normalize (vendored assets, generated code and docs, the npm lockfiles, gofmt, go mod tidy)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -46,10 +46,12 @@ jobs:
           go generate ./...
           gofmt -w .
           go mod tidy
-          # tests/ui's lockfile follows its package.json, so that npm ci installs exactly what it names.
-          if ! node -e 'const p = require("./tests/ui/package.json"), l = require("./tests/ui/package-lock.json"); process.exit(JSON.stringify(p.devDependencies) === JSON.stringify(l.packages[""].devDependencies) ? 0 : 1)' 2>/dev/null; then
-            (cd tests/ui && npm install --package-lock-only --ignore-scripts --no-audit --no-fund)
-          fi
+          # Each npm project's lockfile follows its package.json, so that npm ci installs exactly what it names.
+          for dir in tests/ui site; do
+            if ! node -e 'const d = process.argv[1], p = require(`./${d}/package.json`), l = require(`./${d}/package-lock.json`).packages[""], same = (k) => JSON.stringify(p[k] || {}) === JSON.stringify(l[k] || {}); process.exit(same("dependencies") && same("devDependencies") ? 0 : 1)' "$dir" 2>/dev/null; then
+              (cd "$dir" && npm install --package-lock-only --ignore-scripts --no-audit --no-fund)
+            fi
+          done
           if [ -z "$(git status --porcelain)" ]; then
             echo "Already formatted and tidy."
             exit 0
@@ -66,7 +68,7 @@ jobs:
             gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
             echo "::notice title=Normalize::Pushed a generate/vendor/gofmt/tidy commit to $GITHUB_REF_NAME and started a run for it."
           else
-            echo "::error title=Normalize::Run scripts/vendor-assets.sh, go tool templ generate, go generate ./..., gofmt -w . and go mod tidy, and npm install --package-lock-only in tests/ui. Changed: $(git status --porcelain | awk '{print $2}' | tr '\n' ' ')"
+            echo "::error title=Normalize::Run scripts/vendor-assets.sh, go tool templ generate, go generate ./..., gofmt -w . and go mod tidy, and npm install --package-lock-only in tests/ui and site. Changed: $(git status --porcelain | awk '{print $2}' | tr '\n' ' ')"
             exit 1
           fi
 
@@ -218,6 +220,72 @@ jobs:
           name: playwright-report
           path: tests/ui/playwright-report
           retention-days: 7
+
+  site:
+    name: Docs site
+    # The documentation site (R-3): the repository's Markdown, built with Astro Starlight. The build
+    # stops on a broken link or anchor, or on a Markdown file under docs/ that the site leaves out.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Build, checking every link
+        working-directory: site
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build 2>&1 | tee build.log; status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            problems=$(grep -E -i -A3 'error|invalid|✗|sync:' build.log | grep -v '^--$' | tail -40 | cut -c1-300 | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk 'BEGIN { ORS = "%0A" } { print }')
+            echo "::error title=Docs site::${problems}"
+            exit "$status"
+          fi
+          pages=$(find dist -name '*.html' | wc -l)
+          echo "::notice title=Docs site::${pages} pages, $(du -sh dist | cut -f1), every link and anchor checked."
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site/dist
+
+  pages:
+    name: Publish the docs site
+    # main's site, on GitHub Pages. Until Pages is set to deploy from GitHub Actions, this says so
+    # and publishes nothing.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # the deployment
+      id-token: write # which deploy-pages proves with an OIDC token
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Is GitHub Pages set to deploy from Actions?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build=$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq .build_type 2>/dev/null || true)
+          if [ "$build" = "workflow" ]; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "on=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Docs site::Built but not published: in Settings, Pages, set Source to GitHub Actions."
+          fi
+      - if: steps.pages.outputs.on == 'true'
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   release:
     name: Release snapshot

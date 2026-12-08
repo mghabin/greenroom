@@ -1,0 +1,25 @@
+{
+  "name": "greenroom-docs",
+  "private": true,
+  "type": "module",
+  "description": "Greenroom's documentation site (R-3): the repository's Markdown, built with Astro Starlight, every link checked.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "sync": "node scripts/sync.mjs",
+    "test": "node --test \"scripts/*.test.mjs\"",
+    "dev": "node scripts/sync.mjs && astro dev",
+    "build": "node scripts/sync.mjs && astro build",
+    "preview": "astro preview"
+  },
+  "devDependencies": {
+    "@astrojs/starlight": "0.43.2",
+    "astro": "7.4.14",
+    "starlight-links-validator": "0.27.1"
+  },
+  "overrides": {
+    "sharp": "file:./no-sharp"
+  }
+}
