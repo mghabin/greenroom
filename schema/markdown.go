@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/mghabin/greenroom/internal/mdtext"
 )
 
 // ReferencePath is where the scenario reference page lives in the
@@ -97,14 +99,14 @@ func Markdown(w io.Writer) error {
 	var b strings.Builder
 	b.WriteString("<!-- Generated from schema/greenroom.schema.json by go generate. Edit the schema, not this page. -->\n\n")
 	b.WriteString("# Scenario reference\n\n")
-	b.WriteString(prose(root.Description) + "\n\n")
+	b.WriteString(mdtext.Prose(root.Description) + "\n\n")
 	b.WriteString("A scenario is a YAML file; `greenroom init` writes one to start from. " +
 		"Its fields are described by [schema/greenroom.schema.json](../../schema/greenroom.schema.json), " +
 		"which validates every scenario Greenroom loads and gives editors completion and checks.\n\n")
 	b.WriteString("| Field | Type | Required | Description |\n|---|---|---|---|\n")
 	for _, name := range root.Properties.names {
 		n := root.Properties.nodes[name]
-		fmt.Fprintf(&b, "| [`%s`](#%s) | %s | %s | %s |\n", name, name, typeName(n), yes(slices.Contains(root.Required, name)), cell(prose(firstSentence(n.Description))))
+		fmt.Fprintf(&b, "| [`%s`](#%s) | %s | %s | %s |\n", name, name, typeName(n), yes(slices.Contains(root.Required, name)), mdtext.Cell(mdtext.Prose(firstSentence(n.Description))))
 	}
 	for _, name := range root.Properties.names {
 		n := root.Properties.nodes[name]
@@ -131,7 +133,7 @@ func children(rows *[]string, path string, n *node) {
 		for _, name := range n.Properties.names {
 			c := n.Properties.nodes[name]
 			p := path + "." + name
-			*rows = append(*rows, fmt.Sprintf("| `%s` | %s | %s | %s |\n", p, typeName(c), yes(slices.Contains(n.Required, name)), cell(describe(c))))
+			*rows = append(*rows, fmt.Sprintf("| `%s` | %s | %s | %s |\n", p, typeName(c), yes(slices.Contains(n.Required, name)), mdtext.Cell(describe(c))))
 			children(rows, p, c)
 		}
 	case n.Items != nil && len(n.Items.Properties.names) > 0:
@@ -211,7 +213,7 @@ func jsonType(v any) string {
 func describe(n *node) string {
 	parts := []string{}
 	if d := strings.TrimSpace(n.Description); d != "" {
-		parts = append(parts, prose(sentence(d)))
+		parts = append(parts, mdtext.Prose(sentence(d)))
 	}
 	parts = append(parts, constraints(n)...)
 	return strings.Join(parts, " ")
@@ -342,21 +344,4 @@ func firstSentence(s string) string {
 		return s[:i+1]
 	}
 	return sentence(s)
-}
-
-// cell makes text safe in a Markdown table cell: GitHub splits cells on |
-// even inside code spans.
-func cell(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, "|", `\|`), "\n", " ")
-}
-
-// prose escapes the characters Markdown would read as HTML or emphasis,
-// such as the <port> in http://localhost:<port>, outside code spans; in a
-// code span a backslash would show.
-func prose(s string) string {
-	parts := strings.Split(s, "`")
-	for i := 0; i < len(parts); i += 2 {
-		parts[i] = strings.NewReplacer("<", `\<`, "*", `\*`).Replace(parts[i])
-	}
-	return strings.Join(parts, "`")
 }

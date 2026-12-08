@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.astro/
+# Written by scripts/sync.mjs from the repository's Markdown on every build.
+src/content/docs/

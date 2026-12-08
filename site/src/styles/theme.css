@@ -1,0 +1,14 @@
+/* Greenroom's green, the inspector's accent, in Starlight's accent slots:
+   dark first, then light. Text in the accent colour passes WCAG AA on each
+   theme's background. */
+:root {
+	--sl-color-accent-low: #0f3324;
+	--sl-color-accent: #2f9e68;
+	--sl-color-accent-high: #a7ecc7;
+}
+
+:root[data-theme='light'] {
+	--sl-color-accent-low: #cdeedb;
+	--sl-color-accent: #1d7348;
+	--sl-color-accent-high: #0e3b25;
+}

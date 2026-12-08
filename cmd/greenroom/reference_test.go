@@ -41,7 +41,7 @@ func TestCommandReference(t *testing.T) {
 		"for up, test, doctor and mcp, the scenario's `options`",
 		"\n```sh\n# Every check, against the tool in your scenario\ngreenroom test --scenario greenroom.yaml\n",
 		"| 130 | Stopped with Ctrl+C. |",
-		"http://localhost:\\<port>",
+		"`http://localhost:<port>`",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the command reference lacks %q", want)
@@ -72,14 +72,8 @@ func TestReferenceText(t *testing.T) {
 	if got := dedent("  a\n\n  b\n"); got != "a\n\nb" {
 		t.Errorf("dedent = %q", got)
 	}
-	if got := cell("a|b\nc"); got != `a\|b c` {
-		t.Errorf("cell = %q", got)
-	}
 	if got := sentenceCase("serve it (default: no)"); got != "Serve it (default: no)." {
 		t.Errorf("sentenceCase = %q", got)
-	}
-	if got := prose("a <b> *c* `<d>`"); got != "a \\<b> \\*c\\* `<d>`" {
-		t.Errorf("prose = %q", got)
 	}
 	if got := anchor("greenroom up"); got != "greenroom-up" {
 		t.Errorf("anchor = %q", got)

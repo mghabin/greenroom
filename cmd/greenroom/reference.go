@@ -7,6 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+
+	"github.com/mghabin/greenroom/internal/mdtext"
 )
 
 //go:generate go test -run=TestCommandReference . -args -update-reference
@@ -40,7 +42,7 @@ func commandsMarkdown(root *cobra.Command, w io.Writer) error {
 	cmds := visibleCommands(root)
 	b.WriteString("| Command | What it does |\n|---|---|\n")
 	for _, c := range cmds {
-		fmt.Fprintf(&b, "| [%s](#%s) | %s |\n", c.CommandPath(), anchor(c.CommandPath()), cell(prose(c.Short)))
+		fmt.Fprintf(&b, "| [%s](#%s) | %s |\n", c.CommandPath(), anchor(c.CommandPath()), mdtext.Cell(mdtext.Prose(c.Short)))
 	}
 
 	b.WriteString("\n## Global flags\n\n")
@@ -120,7 +122,7 @@ func writeFlags(b *strings.Builder, fs *pflag.FlagSet) {
 		case f.DefValue != "":
 			def = "`" + f.DefValue + "`"
 		}
-		fmt.Fprintf(b, "| %s | %s | `%s` | %s |\n", name, cell(def), envName(f.Name), cell(prose(sentenceCase(f.Usage))))
+		fmt.Fprintf(b, "| %s | %s | `%s` | %s |\n", name, mdtext.Cell(def), envName(f.Name), mdtext.Cell(mdtext.Prose(sentenceCase(f.Usage))))
 	})
 }
 
@@ -129,7 +131,7 @@ func writeFlags(b *strings.Builder, fs *pflag.FlagSet) {
 func paragraphs(s string) string {
 	var out []string
 	for _, p := range strings.Split(strings.TrimSpace(s), "\n\n") {
-		out = append(out, prose(strings.Join(strings.Fields(p), " ")))
+		out = append(out, mdtext.Prose(strings.Join(strings.Fields(p), " ")))
 	}
 	return strings.Join(out, "\n\n")
 }
@@ -145,22 +147,6 @@ func dedent(s string) string {
 
 // anchor is the GitHub heading anchor of a command path.
 func anchor(s string) string { return strings.ReplaceAll(strings.ToLower(s), " ", "-") }
-
-// cell makes text safe in a Markdown table cell.
-func cell(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, "|", `\|`), "\n", " ")
-}
-
-// prose escapes the characters Markdown would read as HTML or emphasis,
-// such as the <port> in http://localhost:<port>, outside code spans; in a
-// code span a backslash would show.
-func prose(s string) string {
-	parts := strings.Split(s, "`")
-	for i := 0; i < len(parts); i += 2 {
-		parts[i] = strings.NewReplacer("<", `\<`, "*", `\*`).Replace(parts[i])
-	}
-	return strings.Join(parts, "`")
-}
 
 // sentenceCase starts flag help, written in lower case for the terminal,
 // with a capital and ends it with a full stop.

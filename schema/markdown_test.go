@@ -32,8 +32,9 @@ func TestMarkdown(t *testing.T) {
 		"| `tools[].actions.after_launch[].request.headers` | map of string |",
 		"\n## options\n",
 		"Names match `",
-		// Outside code spans, <port> would vanish as an HTML tag.
-		"http://localhost:\\<port>",
+		// A template URL is code: as prose it would be a link that goes
+		// nowhere, and <port> would vanish as an HTML tag.
+		"`http://localhost:<port>`",
 		"| `tools[].actions.after_launch[].request.json` | any |",
 	} {
 		if !strings.Contains(page, want) {

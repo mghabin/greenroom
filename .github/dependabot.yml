@@ -27,6 +27,13 @@ updates:
     groups:
       ui-tests:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+    groups:
+      docs-site:
+        patterns: ["*"]
   - package-ecosystem: docker
     directories:
       - /

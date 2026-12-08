@@ -46,7 +46,7 @@ greenroom up [flags]
 | `--tool-login-url` | none | `GREENROOM_TOOL_LOGIN_URL` | Override the first tool's login URL. |
 | `--tool-launch-url` | none | `GREENROOM_TOOL_LAUNCH_URL` | Override the first tool's launch URL (target_link_uri). |
 | `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` | Address to listen on (loopback by default). |
-| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else http://localhost:\<port>, or https:// with TLS). |
+| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else `http://localhost:<port>`, or `https://` with TLS). |
 | `--allow-host` | none | `GREENROOM_ALLOW_HOST` | An extra Host header value to accept; repeat for more. |
 | `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key. |
 | `--clock` | none | `GREENROOM_CLOCK` | Freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it. |
@@ -95,7 +95,7 @@ greenroom test [flags]
 | `--tool-login-url` | none | `GREENROOM_TOOL_LOGIN_URL` | Override the tested tool's login URL. |
 | `--tool-launch-url` | none | `GREENROOM_TOOL_LAUNCH_URL` | Override the tested tool's launch URL (target_link_uri). |
 | `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` | Address to listen on (loopback by default). |
-| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else http://localhost:\<port>, or https:// with TLS). |
+| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else `http://localhost:<port>`, or `https://` with TLS). |
 | `--allow-host` | none | `GREENROOM_ALLOW_HOST` | An extra Host header value to accept; repeat for more. |
 | `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key. |
 | `--clock` | none | `GREENROOM_CLOCK` | Freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it. |
@@ -193,7 +193,7 @@ greenroom doctor [flags]
 | `--tool-login-url` | none | `GREENROOM_TOOL_LOGIN_URL` | Override the checked tool's login URL. |
 | `--tool-launch-url` | none | `GREENROOM_TOOL_LAUNCH_URL` | Override the checked tool's launch URL (target_link_uri). |
 | `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` | Address to listen on (loopback by default). |
-| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else http://localhost:\<port>, or https:// with TLS). |
+| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else `http://localhost:<port>`, or `https://` with TLS). |
 | `--allow-host` | none | `GREENROOM_ALLOW_HOST` | An extra Host header value to accept; repeat for more. |
 | `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key. |
 | `--clock` | none | `GREENROOM_CLOCK` | Freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it. |
@@ -236,7 +236,7 @@ greenroom mcp [flags]
 | `--tool-login-url` | none | `GREENROOM_TOOL_LOGIN_URL` | Override the first tool's login URL. |
 | `--tool-launch-url` | none | `GREENROOM_TOOL_LAUNCH_URL` | Override the first tool's launch URL (target_link_uri). |
 | `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` | Address to listen on (loopback by default). |
-| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else http://localhost:\<port>, or https:// with TLS). |
+| `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else `http://localhost:<port>`, or `https://` with TLS). |
 | `--allow-host` | none | `GREENROOM_ALLOW_HOST` | An extra Host header value to accept; repeat for more. |
 | `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key. |
 | `--clock` | none | `GREENROOM_CLOCK` | Freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it. |
