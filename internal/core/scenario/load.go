@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -27,6 +28,27 @@ type Problem struct {
 type Error struct {
 	File     string    `json:"file"`
 	Problems []Problem `json:"problems"`
+	// cause is errYAMLPanic when the YAML library panicked on the file.
+	cause error
+}
+
+// Unwrap returns errYAMLPanic when the YAML library panicked on the file.
+func (e *Error) Unwrap() error { return e.cause }
+
+// errYAMLPanic marks a file the YAML library panicked on. Parse reports it
+// as a problem instead of crashing; the fuzz test fails on it, so each such
+// file is still found and handled.
+var errYAMLPanic = errors.New("the YAML library failed")
+
+// guard runs f, turning a panic into errYAMLPanic.
+func guard(f func()) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%w: %v", errYAMLPanic, r)
+		}
+	}()
+	f()
+	return nil
 }
 
 func (e *Error) Error() string {
@@ -72,9 +94,19 @@ func Load(path string, rules ...Rule) (*Scenario, error) {
 // in error messages. Unknown fields are errors, so a typo never silently
 // does nothing.
 func Parse(name string, data []byte, rules ...Rule) (*Scenario, error) {
+	return parse(name, data, decodeYAML, rules...)
+}
+
+// decodeYAML is how Parse decodes a scenario; tests give parse a decoder
+// that panics.
+func decodeYAML(data []byte, s *Scenario) error {
+	return yaml.UnmarshalWithOptions(data, s, yaml.DisallowUnknownField())
+}
+
+func parse(name string, data []byte, decode func([]byte, *Scenario) error, rules ...Rule) (*Scenario, error) {
 	var s Scenario
-	if err := yaml.UnmarshalWithOptions(data, &s, yaml.DisallowUnknownField()); err != nil {
-		return nil, &Error{File: name, Problems: []Problem{yamlProblem(err)}}
+	if probs, err := read(data, &s, decode); len(probs) > 0 {
+		return nil, &Error{File: name, Problems: probs, cause: err}
 	}
 	s.normalize()
 	probs := s.problems()
@@ -82,10 +114,76 @@ func Parse(name string, data []byte, rules ...Rule) (*Scenario, error) {
 		probs = append(probs, rule(&s)...)
 	}
 	if len(probs) > 0 {
-		locate(data, probs)
-		return nil, &Error{File: name, Problems: probs}
+		err := guard(func() { locate(data, probs) })
+		return nil, &Error{File: name, Problems: probs, cause: err}
 	}
 	return &s, nil
+}
+
+// read decodes data into s and returns what stopped it. Tags such as !!str
+// are refused before decoding: a scenario never needs one, and
+// goccy/go-yaml v1.19.2 panics on a tag in front of a value it decodes into
+// a list (goccy/go-yaml#735, fixed after that release by #862). Any panic
+// in the YAML library becomes a problem asking for a bug report, with
+// errYAMLPanic, instead of crashing the command.
+func read(data []byte, s *Scenario, decode func([]byte, *Scenario) error) ([]Problem, error) {
+	var probs []Problem
+	err := guard(func() {
+		if file, err := parser.ParseBytes(data, 0); err == nil {
+			if probs = tagProblems(file); len(probs) > 0 {
+				return
+			}
+		}
+		if err := decode(data, s); err != nil {
+			probs = []Problem{yamlProblem(err)}
+		}
+	})
+	if err != nil {
+		probs = []Problem{{
+			Message: err.Error(),
+			Hint:    "This is a bug in Greenroom. Please report it at https://github.com/mghabin/greenroom/issues with the file, or the part of it that causes this.",
+		}}
+	}
+	return probs, err
+}
+
+// tagProblems reports each YAML tag in the file, such as !!str or !include.
+func tagProblems(file *ast.File) []Problem {
+	var f tagFinder
+	for _, doc := range file.Docs {
+		if doc != nil {
+			ast.Walk(&f, doc)
+		}
+	}
+	probs := make([]Problem, 0, len(f.tags))
+	for _, tk := range f.tags {
+		p := Problem{
+			Message: fmt.Sprintf("YAML tag %s is not allowed in a scenario", tk.Value),
+			Hint:    `Remove the tag. To keep a value as text, put it in quotes instead, such as "1".`,
+		}
+		if tk.Position != nil {
+			p.Line, p.Column = tk.Position.Line, tk.Position.Column
+		}
+		probs = append(probs, p)
+	}
+	return probs
+}
+
+// tagFinder collects the tag tokens of a YAML tree. ast.Walk visits a nil
+// child too, which the library's own filters do not allow for.
+type tagFinder struct{ tags []*token.Token }
+
+func (f *tagFinder) Visit(n ast.Node) ast.Visitor {
+	if n == nil {
+		return nil
+	}
+	if v := reflect.ValueOf(n); v.Kind() == reflect.Pointer && v.IsNil() {
+		return nil
+	}
+	if t, ok := n.(*ast.TagNode); ok && t.Start != nil {
+		f.tags = append(f.tags, t.Start)
+	}
+	return f
 }
 
 // Validate checks a scenario built or changed in code, for example after
