@@ -342,3 +342,5 @@ Stable URLs [UI-06]:
 | GoReleaser, golangci-lint, govulncheck, syft, cosign | Build and release tooling |
 
 A new dependency must be pure Go (no cgo, so the binary stays static), permissively licensed and maintained within the last six months.
+
+The sample tools are not part of Greenroom. They are separate programs, built on the libraries real tools use, so the pure-Go rule does not apply to them; dependency review holds their dependencies to the same licence list, with one exception by name: jwcrypto (LGPL-3.0-or-later), which PyLTI1p3 needs. The Python sample installs it unmodified, as a package of its own, which the LGPL allows, and no Greenroom release contains it.
