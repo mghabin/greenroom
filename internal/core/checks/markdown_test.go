@@ -22,6 +22,7 @@ func TestMarkdown(t *testing.T) {
 	}
 	for _, want := range []string{
 		"## Core: valid launches your tool must accept\n",
+		"Test only tools you own or are authorised to test.\n",
 		"## Security: broken and forged launches your tool must reject\n",
 		"**Rejects a replayed nonce.** Severity: error. The tool must reject every launch this check makes.\n",
 		"  2. As Instructor: the accepted launch's ID token sent in answer to a new login.\n",

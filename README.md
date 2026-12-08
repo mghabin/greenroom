@@ -331,6 +331,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - **Synthetic data only.** No real people, no telemetry, no calls to AI services.
 - **Local by default.** Loopback only, with a Host header allow list.
+- **Authorised testing only.** The security checks send broken and forged launches, only ever to the tool your scenario names. Test only tools you own or are authorised to test.
 - **Public specifications only.** Greenroom is built from the public 1EdTech specifications and links to them instead of copying them.
 
 ## Licence

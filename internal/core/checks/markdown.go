@@ -22,6 +22,10 @@ func Markdown(w io.Writer) error {
 		"A check's ID never changes ([ADR-008](../adr/008-permanent-check-ids.md)). "+
 		"Run one with `greenroom test --check ID`, or read it in the terminal with `greenroom explain ID`.\n\n", len(catalogue))
 	fmt.Fprintf(&b, "A security check counts only if the positive control, %s, passed in the same run: until a valid launch is accepted, a rejection proves nothing.\n\n", ControlID)
+	// SAFE-06: attack checks go only to the tool under test, and the docs say
+	// to test only what you may.
+	b.WriteString("The security checks send broken and forged launches, only ever to the tool your scenario names. " +
+		"Test only tools you own or are authorised to test.\n\n")
 	b.WriteString("| ID | Check | Suite | Severity |\n|---|---|---|---|\n")
 	for _, c := range catalogue {
 		fmt.Fprintf(&b, "| [%s](#%s) | %s | %s | %s |\n", c.ID, strings.ToLower(c.ID), cell(c.Title), c.Suite, c.Severity)
