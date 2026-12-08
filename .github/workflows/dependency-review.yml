@@ -11,9 +11,10 @@ name: dependency-review
 # LicenseRef-scancode-google-patent-license-golang; it only grants rights.
 # Packages under LGPL-3.0-or-later are allowed by name instead, never by
 # licence (DESIGN §15): jwcrypto, which PyLTI1p3 needs, installed unmodified
-# as a package of its own; and sharp's prebuilt libvips, which Astro installs
-# to optimise images while the docs site builds and sharp loads unmodified
-# as a shared library. Neither reaches the published site or a release.
+# as a package of its own; and the sharp packages that carry libvips, which
+# Astro uses to optimise images while the docs site builds: libvips itself,
+# and the Windows and WebAssembly builds of sharp that bundle it. Neither
+# reaches the published site or a release.
 
 on:
   pull_request:
@@ -51,6 +52,5 @@ jobs:
             pkg:npm/@img/sharp-win32-arm64,
             pkg:npm/@img/sharp-win32-ia32,
             pkg:npm/@img/sharp-win32-x64,
-            pkg:npm/@img/sharp-freebsd-wasm32,
-            pkg:npm/@img/sharp-webcontainers-wasm32
+            pkg:npm/@img/sharp-wasm32
           comment-summary-in-pr: on-failure
