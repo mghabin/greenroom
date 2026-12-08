@@ -6,6 +6,8 @@ Greenroom has 29 checks. Each one changes a single thing in an otherwise valid l
 
 A security check counts only if the positive control, CORE-01, passed in the same run: until a valid launch is accepted, a rejection proves nothing.
 
+The security checks send broken and forged launches, only ever to the tool your scenario names. Test only tools you own or are authorised to test.
+
 | ID | Check | Suite | Severity |
 |---|---|---|---|
 | [CORE-01](#core-01) | accepts an instructor resource-link launch | core | error |
