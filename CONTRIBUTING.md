@@ -64,9 +64,12 @@ Maintainers release from `main` with a tag; `.github/workflows/release.yml` and 
 3. The workflow then:
    - publishes the binaries, checksums signed with cosign, an SBOM per archive, and the image `ghcr.io/mghabin/greenroom`;
    - attests their provenance;
-   - for a release that is not a pre-release, moves the `v0` tag that workflows use the Action by.
+   - for a release that is not a pre-release, pushes the Homebrew cask to `mghabin/homebrew-tap` and the Scoop manifest to `mghabin/scoop-bucket`, and moves the `v0` tag that workflows use the Action by;
+   - checks the release as a user would, signed out: signatures, checksums, provenance, the version, and an anonymous pull of the image.
 
    Its notes are the version's section of `CHANGELOG.md`.
+
+The package managers need the repository secret `PACKAGE_MANAGERS_TOKEN`: a fine-grained token with Contents read and write on those two repositories, and nothing else. A release that needs it stops before publishing anything if it is missing or cannot write.
 
 Every archive and the image carry `THIRD_PARTY_NOTICES.txt`, generated during the release by `go run ./internal/tools/notices` (LGL-04); GoReleaser stops if a binary compiles in a module the notices miss. To see the file locally, run `go run ./internal/tools/notices -out THIRD_PARTY_NOTICES.txt`.
 

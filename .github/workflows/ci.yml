@@ -276,6 +276,26 @@ jobs:
           entries=$(grep -c '^====' THIRD_PARTY_NOTICES.txt)
           echo "::notice title=Third-party notices::${entries} components, in every archive and the image; GoReleaser checked each binary against them."
 
+      - name: The Homebrew cask and the Scoop manifest (DST-03)
+        run: |
+          cask=$(find dist -name greenroom.rb -print -quit)
+          manifest=$(find dist -name greenroom.json -print -quit)
+          if [ -z "$cask" ] || [ -z "$manifest" ]; then
+            echo "::error title=DST-03::GoReleaser wrote no Homebrew cask or no Scoop manifest."
+            exit 1
+          fi
+          ruby -c "$cask" > /dev/null
+          jq -e '.version and .bin and .architecture."64bit".url and .architecture."64bit".hash' "$manifest" > /dev/null
+          # Every checksum the cask and the manifest name must be one of the release's own.
+          sums=$(grep -oE 'sha256 "[0-9a-f]{64}"' "$cask" | grep -oE '[0-9a-f]{64}'; jq -r '.architecture[].hash' "$manifest")
+          for sum in $sums; do
+            if ! grep -q "^${sum} " dist/checksums.txt; then
+              echo "::error title=DST-03::${sum} is in the cask or the manifest but not in checksums.txt."
+              exit 1
+            fi
+          done
+          echo "::notice title=Package managers::The cask and the Scoop manifest name $(wc -w <<< "$sums") archives, each with its checksum."
+
       - name: The image serves, within its budget (PERF-09)
         run: |
           image=$(docker image ls ghcr.io/mghabin/greenroom --format '{{.Repository}}:{{.Tag}}' | grep -- '-amd64$' | head -1)
