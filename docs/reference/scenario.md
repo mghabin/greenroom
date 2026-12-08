@@ -22,7 +22,7 @@ The LMS Greenroom plays: its issuer and its name.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `platform.issuer` | string |  | Issuer URL. Defaults to http://localhost:\<port>. An absolute URI; pattern `^https?://`. |
+| `platform.issuer` | string |  | Issuer URL. Defaults to `http://localhost:<port>`. An absolute URI; pattern `^https?://`. |
 | `platform.name` | string |  | Platform name shown in launches. Defaults to Greenroom. |
 
 ## tools
