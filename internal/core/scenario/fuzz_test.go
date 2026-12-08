@@ -1,15 +1,18 @@
 package scenario
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
-// FuzzParse: Parse never panics, and every scenario it accepts holds what
-// the rest of Greenroom relies on without checking again. The seeds are
-// the starter, the end-to-end scenarios and the samples' scenarios. go test
-// runs the seeds; the nightly workflow fuzzes.
+// FuzzParse: Parse never panics, the YAML library never panics inside it
+// (Parse would report errYAMLPanic), and every scenario it accepts holds
+// what the rest of Greenroom relies on without checking again. The seeds
+// are the starter, the end-to-end scenarios and the samples' scenarios, and
+// testdata/fuzz/FuzzParse keeps every input the fuzzer has failed on. go
+// test runs the seeds; the nightly workflow fuzzes.
 func FuzzParse(f *testing.F) {
 	starter, err := Starter(StarterOptions{LoginURL: "http://localhost:3000/login", LaunchURL: "http://localhost:3000/launch"})
 	if err != nil {
@@ -28,6 +31,9 @@ func FuzzParse(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		s, err := Parse("fuzz.yaml", data)
+		if errors.Is(err, errYAMLPanic) {
+			t.Fatalf("the YAML library panicked: %v", err)
+		}
 		if err != nil {
 			return
 		}

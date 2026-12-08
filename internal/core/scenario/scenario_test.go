@@ -124,6 +124,43 @@ func TestSyntaxError(t *testing.T) {
 	}
 }
 
+// A YAML tag is refused, at its position, before the YAML library decodes
+// the file: goccy/go-yaml v1.19.2 panics on a tag in front of a list
+// (testdata/fuzz/FuzzParse keeps the inputs the fuzzer found).
+func TestTagsAreRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name, yml, tag string
+		line, column   int
+	}{
+		{"before a list", strings.Replace(minimal, "    target_link_uri:", "    deployments: !dep 1\n    target_link_uri:", 1), "!dep", 4, 18},
+		{"standard tag", strings.Replace(minimal, "name: t", "name: !!str t", 1), "!!str", 2, 11},
+		{"before a mapping", strings.Replace(minimal, "  - { id: c1, title: Course }", "  - !course { id: c1, title: Course }", 1), "!course", 6, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := problems(t, tc.yml)
+			if len(p) != 1 || p[0].Line != tc.line || p[0].Column != tc.column || !strings.Contains(p[0].Message, "YAML tag "+tc.tag+" ") || p[0].Hint == "" {
+				t.Fatalf("want tag %s at %d:%d, got %+v", tc.tag, tc.line, tc.column, p)
+			}
+		})
+	}
+}
+
+// A panic in the YAML library is reported as a problem, not a crash, and
+// carries errYAMLPanic, which the fuzz test fails on.
+func TestYAMLPanicIsReported(t *testing.T) {
+	_, err := parse("s.yaml", []byte(minimal), func([]byte, *Scenario) error { panic("boom") })
+	var se *Error
+	if !errors.As(err, &se) || !errors.Is(err, errYAMLPanic) || len(se.Problems) != 1 {
+		t.Fatalf("want one problem marked errYAMLPanic, got %v", err)
+	}
+	if p := se.Problems[0]; !strings.Contains(p.Message, "boom") || !strings.Contains(p.Hint, "github.com/mghabin/greenroom/issues") {
+		t.Fatalf("unexpected problem: %+v", p)
+	}
+	if _, err := Parse("s.yaml", []byte(minimal)); err != nil {
+		t.Fatalf("the real decoder: %v", err)
+	}
+}
+
 func TestAllProblemsAreReported(t *testing.T) {
 	yml := `tools:
   - name: t

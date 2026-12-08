@@ -54,7 +54,9 @@ jobs:
     name: Fuzz
     # The fuzz targets' seeds run with every go test; here each target is
     # fuzzed for five minutes. A failing input is uploaded, to be added to
-    # the target's testdata/fuzz corpus with the fix.
+    # the target's testdata/fuzz corpus with the fix. The failure and each
+    # new input, in base64, are also annotations, which the run's page and
+    # the API show without downloading anything.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -75,7 +77,20 @@ jobs:
         env:
           PKG: ${{ matrix.target.package }}
           TARGET: ${{ matrix.target.name }}
-        run: go test -run '^$' -fuzz "^${TARGET}\$" -fuzztime 5m "$PKG"
+        run: |
+          set +e
+          go test -run '^$' -fuzz "^${TARGET}\$" -fuzztime 5m "$PKG" 2>&1 | tee fuzz.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            sed -n '/^--- FAIL/,$p' fuzz.log > failure.txt
+            [ -s failure.txt ] || tail -n 40 fuzz.log > failure.txt
+            msg=$(head -n 40 failure.txt | cut -c1-300 | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk 'BEGIN { ORS = "%0A" } { print }')
+            echo "::error title=${TARGET} failed::${msg}"
+            git ls-files --others --exclude-standard -- "$PKG/testdata/fuzz/$TARGET" | while read -r f; do
+              echo "::error title=${TARGET} input $(basename "$f") in base64::$(base64 -w0 "$f")"
+            done
+          fi
+          exit "$status"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
