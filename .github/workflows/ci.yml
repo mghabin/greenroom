@@ -284,8 +284,14 @@ jobs:
             echo "::error title=DST-03::GoReleaser wrote no Homebrew cask or no Scoop manifest."
             exit 1
           fi
-          ruby -c "$cask" > /dev/null
-          jq -e '.version and .bin and .architecture."64bit".url and .architecture."64bit".hash' "$manifest" > /dev/null
+          if ! out=$(ruby -c "$cask" 2>&1); then
+            echo "::error title=DST-03::The Homebrew cask is not valid Ruby: $(printf '%s' "$out" | head -5 | tr '\n' ' ')"
+            exit 1
+          fi
+          if ! jq -e '.version and (.architecture."64bit" | .url and .hash and .bin)' "$manifest" > /dev/null; then
+            echo "::error title=DST-03::The Scoop manifest lacks a version, or a 64-bit url, hash or bin: $(jq -c . "$manifest" | cut -c1-600)"
+            exit 1
+          fi
           # Every checksum the cask and the manifest name must be one of the release's own.
           sums=$(grep -oE 'sha256 "[0-9a-f]{64}"' "$cask" | grep -oE '[0-9a-f]{64}'; jq -r '.architecture[].hash' "$manifest")
           for sum in $sums; do
