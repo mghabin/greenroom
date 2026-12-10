@@ -44,7 +44,7 @@ The inspector is server-rendered with [templ](https://templ.guide) and [htmx](ht
 - htmx is vendored into `internal/inspector/assets/vendor` and checked against the Subresource Integrity hash its project publishes. To update it, change the version and hash in `scripts/vendor-assets.sh` and `HTMXIntegrity` in `internal/inspector/assets.go`, then run `bash scripts/vendor-assets.sh`, which also downloads the package's licence for the third-party notices. A new vendored file goes in `inspector.Vendored` too.
 - Pages must load nothing from other origins (UI-11) and must show status with words, not colour alone (A11Y-02). Tests check both.
 - Every view has a stable URL (UI-06). Handlers in `internal/httpserver/inspector.go` return the whole page, or just the detail pane for htmx navigation.
-- `tests/ui` drives the inspector in Chromium with Playwright: the keyboard (UI-05), and axe's WCAG 2.2 AA rules on every view (A11Y-01). It starts Greenroom and a strict tool (`samples/broken-tool` with its flaws off) with `go run`, so it needs Go and Node:
+- `tests/ui` drives the inspector with Playwright: the keyboard (UI-05), and axe's WCAG 2.2 AA rules on every view (A11Y-01). CI runs it in Chromium, Firefox and WebKit, one job each (CMP-02). It starts Greenroom and a strict tool (`samples/broken-tool` with its flaws off) with `go run`, so it needs Go and Node:
 
   ```sh
   cd tests/ui
@@ -52,6 +52,8 @@ The inspector is server-rendered with [templ](https://templ.guide) and [htmx](ht
   npx playwright install chromium
   npx playwright test
   ```
+
+  For another engine, install it and name it in `BROWSER`: `npx playwright install firefox`, then `BROWSER=firefox npx playwright test`. Run one engine at a time: the tests share one Greenroom and its timeline.
 
   CI keeps `tests/ui/package-lock.json` in step with `package.json` on feature branches.
 

@@ -402,7 +402,7 @@ Budgets are measured on GitHub's `ubuntu-latest` runner with the release build (
 | ID | Requirement | Verify |
 |---|---|---|
 | CMP-01 | Runs on Linux (x64, arm64), macOS (arm64) and Windows (x64). | CI gate |
-| CMP-02 | The inspector works in the latest two versions of Chrome, Edge, Firefox and Safari. | Manual |
+| CMP-02 | The inspector works in the latest two versions of Chrome, Edge, Firefox and Safari. | CI gate (the browser tests in Chromium, Firefox and WebKit) and a manual pass in Safari and Edge |
 | CMP-03 | Works with tools on localhost, in Docker networks and at remote URLs. | E2E |
 | CMP-04 | (S) Optional HTTPS with a generated development certificate, for tools that require an HTTPS issuer. | E2E |
 | CMP-05 | CI proves it works with reference tools built on LtiAdvantage (.NET) and pylti1.3 (Python), and, once LCH-10 lands, ltijs 7 (Node). | E2E |

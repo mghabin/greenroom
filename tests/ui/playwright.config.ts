@@ -1,10 +1,24 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// The inspector in Chromium, against a real Greenroom and a strict LTI tool:
-// samples/broken-tool with its flaws off. CI passes the binaries it built;
-// locally the config builds and runs them with go run.
+// The inspector in a real browser, against a real Greenroom and a strict LTI
+// tool: samples/broken-tool with its flaws off. CI passes the binaries it
+// built; locally the config builds and runs them with go run.
 const greenroom = process.env.GREENROOM_BIN ?? "go run ../../cmd/greenroom";
 const tool = process.env.TOOL_BIN ?? "go run ../../samples/broken-tool";
+
+// One browser engine per run, chosen with BROWSER: chromium (the default),
+// firefox or webkit. The tests share one Greenroom and its timeline, so a run
+// of two engines would see each other's exchanges. CI runs each engine in its
+// own job (CMP-02).
+const engines = {
+  chromium: devices["Desktop Chrome"],
+  firefox: devices["Desktop Firefox"],
+  webkit: devices["Desktop Safari"],
+};
+const browser = process.env.BROWSER ?? "chromium";
+if (!(browser in engines)) {
+  throw new Error(`BROWSER is ${browser}; use one of ${Object.keys(engines).join(", ")}.`);
+}
 
 export default defineConfig({
   testDir: ".",
@@ -19,7 +33,7 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:7357",
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [{ name: browser, use: { ...engines[browser as keyof typeof engines] } }],
   webServer: [
     {
       command: tool,

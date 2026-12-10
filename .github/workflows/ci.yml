@@ -170,12 +170,17 @@ jobs:
           fi
 
   ui:
-    name: UI in a browser
-    # The inspector in Chromium against Greenroom and a strict tool: the keyboard (UI-05) and axe's WCAG 2.2 AA rules (A11Y-01).
+    name: UI in ${{ matrix.browser }}
+    # The inspector against Greenroom and a strict tool: the keyboard (UI-05) and axe's WCAG 2.2 AA rules (A11Y-01),
+    # in each browser engine it supports (CMP-02). Each engine has its own job, Greenroom and timeline.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -193,31 +198,36 @@ jobs:
         run: |
           go build -o "$RUNNER_TEMP/greenroom" ./cmd/greenroom
           go build -o "$RUNNER_TEMP/strict-tool" ./samples/broken-tool
-      - name: Playwright and Chromium
+      - name: Playwright and ${{ matrix.browser }}
         working-directory: tests/ui
+        env:
+          BROWSER: ${{ matrix.browser }}
         run: |
           npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps "$BROWSER"
       - name: Keyboard and accessibility
         working-directory: tests/ui
         env:
+          BROWSER: ${{ matrix.browser }}
           GREENROOM_BIN: ${{ runner.temp }}/greenroom
           TOOL_BIN: ${{ runner.temp }}/strict-tool
         run: npx playwright test 2>&1 | tee ui.log; exit "${PIPESTATUS[0]}"
       - name: Report
         if: ${{ failure() }}
         working-directory: tests/ui
+        env:
+          BROWSER: ${{ matrix.browser }}
         run: |
           problems=$(sed -n '/^  [0-9]*) /,$p' ui.log 2>/dev/null | grep -v '^[[:space:]]*$' | head -80 || true)
           if [ -n "$problems" ]; then
             msg=$(printf '%s\n' "$problems" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk 'BEGIN { ORS = "%0A" } { print }')
-            echo "::error title=UI problems::${msg}"
+            echo "::error title=UI problems in ${BROWSER}::${msg}"
           fi
       - name: Keep the Playwright report
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}
           path: tests/ui/playwright-report
           retention-days: 7
 
