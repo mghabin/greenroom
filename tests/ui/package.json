@@ -1,7 +1,7 @@
 {
   "name": "greenroom-ui-tests",
   "private": true,
-  "description": "The inspector in a real browser: the keyboard (UI-05) and automated WCAG 2.2 AA checks (A11Y-01).",
+  "description": "The inspector in Chromium, Firefox and WebKit: the keyboard (UI-05), automated WCAG 2.2 AA checks (A11Y-01) and the browsers it supports (CMP-02).",
   "license": "Apache-2.0",
   "scripts": {
     "test": "playwright test"

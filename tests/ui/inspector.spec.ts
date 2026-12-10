@@ -195,14 +195,17 @@ test("an exchange meets the automated WCAG 2.2 AA checks", async ({ page }) => {
   expect(await violations(page)).toEqual([]);
 });
 
-test("a request copies as a curl command, and the copy is announced", async ({ page }) => {
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+test("a request copies as a curl command, and the copy is announced", async ({ page, browserName }) => {
+  // Only Chromium lets a test grant itself clipboard reads; Firefox and
+  // WebKit ask the person first. There the test checks the announcement.
+  const readable = browserName === "chromium";
+  if (readable) await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   const href = await timeline(page).last().getAttribute("href");
   await page.goto(href!);
   await page.getByRole("button", { name: "Copy as curl" }).first().click();
   await expect(page.locator("#announce")).toHaveText("Copied as curl.");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^curl '/);
+  if (readable) expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^curl '/);
 });
 
 // Last, as it fills the timeline: the search covers the whole log, not only
@@ -233,7 +236,7 @@ test("the inspector is interactive within 300 ms of a first load", async ({ page
 
 // UI-08: change a claim of a launch and send it again, signed by Greenroom.
 // Last, as it adds a launch that the search above would also find.
-test("a launch replays with an edited claim, signed by Greenroom", async ({ page }) => {
+test("a launch replays with an edited claim, signed by Greenroom", async ({ page, browserName }) => {
   const exchanges = await (await page.request.get("/api/exchanges")).json();
   const first = exchanges.find((e: { kind: string }) => e.kind === "LtiResourceLinkRequest");
   expect(first).toBeTruthy();
@@ -247,5 +250,13 @@ test("a launch replays with an edited claim, signed by Greenroom", async ({ page
   await expect(page.locator("main#detail h1")).toContainText(`Replay of ${first.id}`);
   await expect(page).toHaveURL(/\/exchanges\/ex_[0-9a-f]+$/);
   await expect(page.locator("main#detail")).toContainText("changed name");
+  // In Playwright 1.65's Firefox, a label lookup and an axe scan in the same
+  // document crash the page (https://github.com/microsoft/playwright/issues/44135).
+  // There the scan runs on the replay's own page, loaded fresh. Remove this
+  // once a Playwright release fixes it.
+  if (browserName === "firefox") {
+    await page.reload();
+    await expect(page.locator("main#detail")).toContainText("changed name");
+  }
   expect(await violations(page)).toEqual([]);
 });
