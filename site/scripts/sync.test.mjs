@@ -105,5 +105,7 @@ test('the repository syncs: every page, every link resolved', () => {
 	assert.ok(count >= 20, `only ${count} pages`);
 	const home = readFileSync(join(out, 'index.md'), 'utf8');
 	assert.match(home, /^---\ntitle: "Greenroom"\n/);
+	// The README's first paragraph is the hero's tagline, so a badge goes after it.
+	assert.match(home, /\nhero:\n {2}tagline: "A mock LMS for testing LTI® 1\.3 tools\. /);
 	assert.ok(readFileSync(join(out, 'explanation', 'adr', 'index.md'), 'utf8').includes('label: "All decisions"'));
 });
