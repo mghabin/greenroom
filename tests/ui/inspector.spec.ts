@@ -82,6 +82,32 @@ test("f shows failures only, and / searches the timeline", async ({ page }) => {
   await expect(timeline(page)).toHaveCount(2);
 });
 
+// The timeline replaces itself on every fetch. A filter change made the
+// moment the new one is in the page, before anything else runs, must still
+// refetch it: here f, pressed again as the failures-only list arrives.
+test("a filter change as the timeline swaps in still refetches it", async ({ page }) => {
+  await page.goto("/");
+  await expect(timeline(page)).toHaveCount(2);
+  await page.evaluate(() => {
+    const parent = document.querySelector("#timeline")?.parentElement;
+    if (!parent) throw new Error("the page has no timeline");
+    const observer = new MutationObserver(() => {
+      const failuresOnly =
+        document.querySelectorAll("#timeline a[data-id]").length === 1 &&
+        !document.querySelector('#timeline li[data-result="ok"]');
+      if (!failuresOnly) return;
+      observer.disconnect();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true }));
+      document.body.dataset.pressedAsSwapped = "true";
+    });
+    observer.observe(parent, { childList: true });
+  });
+  await page.keyboard.press("f");
+  await expect(page.locator("body")).toHaveAttribute("data-pressed-as-swapped", "true");
+  await expect(page.locator("#failures-only")).toHaveAttribute("aria-pressed", "false");
+  await expect(timeline(page)).toHaveCount(2);
+});
+
 test("the filter and the focused entry survive the timeline's live refresh", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("f");
@@ -236,7 +262,7 @@ test("the inspector is interactive within 300 ms of a first load", async ({ page
 
 // UI-08: change a claim of a launch and send it again, signed by Greenroom.
 // Last, as it adds a launch that the search above would also find.
-test("a launch replays with an edited claim, signed by Greenroom", async ({ page, browserName }) => {
+test("a launch replays with an edited claim, signed by Greenroom", async ({ page }) => {
   const exchanges = await (await page.request.get("/api/exchanges")).json();
   const first = exchanges.find((e: { kind: string }) => e.kind === "LtiResourceLinkRequest");
   expect(first).toBeTruthy();
@@ -250,13 +276,8 @@ test("a launch replays with an edited claim, signed by Greenroom", async ({ page
   await expect(page.locator("main#detail h1")).toContainText(`Replay of ${first.id}`);
   await expect(page).toHaveURL(/\/exchanges\/ex_[0-9a-f]+$/);
   await expect(page.locator("main#detail")).toContainText("changed name");
-  // In Playwright 1.65's Firefox, a label lookup and an axe scan in the same
-  // document crash the page (https://github.com/microsoft/playwright/issues/44135).
-  // There the scan runs on the replay's own page, loaded fresh. Remove this
-  // once a Playwright release fixes it.
-  if (browserName === "firefox") {
-    await page.reload();
-    await expect(page.locator("main#detail")).toContainText("changed name");
-  }
+  // The scan follows the label lookup above without a reload. Playwright
+  // 1.65's Firefox (build 1572) crashed on that pairing; 1.66's (build 1586)
+  // does not (https://github.com/microsoft/playwright/issues/44135).
   expect(await violations(page)).toEqual([]);
 });

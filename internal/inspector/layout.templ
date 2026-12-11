@@ -148,8 +148,12 @@ templ Nav(items []NavItem, active Section, oob bool) {
 // with the filter's inputs, when the event stream reports changes and when
 // the filter changes (app.js fires gr:exchange, at most every 150 ms and
 // always after the last change, and gr:filter); a newer fetch replaces one
-// still in flight. Its links keep none of these attributes (hx-disinherit):
-// an inherited outerHTML swap would replace the detail pane itself.
+// still in flight. The swap settles at once (settle:0ms): htmx wires up the
+// new timeline as it settles, and an event fired in the 20 ms it waits by
+// default would find nothing listening, so a filter change or the last
+// change of a launch would never reach the list. Its links keep none of
+// these attributes (hx-disinherit): an inherited outerHTML swap would
+// replace the detail pane itself.
 templ Timeline(list []events.Exchange, filtered bool) {
 	<div
 		id="timeline"
@@ -157,7 +161,7 @@ templ Timeline(list []events.Exchange, filtered bool) {
 		hx-trigger="gr:exchange from:body, gr:filter delay:120ms"
 		hx-include="#timeline-search, #timeline-failures"
 		hx-sync="this:replace"
-		hx-swap="outerHTML"
+		hx-swap="outerHTML settle:0ms"
 		hx-disinherit="*"
 	>
 		if len(list) == 0 && filtered {

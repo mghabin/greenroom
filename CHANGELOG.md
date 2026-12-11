@@ -17,6 +17,7 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 ### Inspector
 
 - Tested in Chromium, Firefox and WebKit on every change: the keyboard, the live timeline and the automated WCAG 2.2 AA checks.
+- The timeline and the Services section's activity no longer miss a filter change, or the last change of a launch, that comes just as they refresh. A missed one left the list filtered the old way, or without that change.
 
 ## [0.1.0-rc.1] - 2026-12-08
 

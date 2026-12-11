@@ -90,9 +90,11 @@ templ ServicesView(v Services) {
 
 // ServicesActivity is the tokens and calls of the Services section. It
 // refetches itself when the event stream reports a change, as the timeline
-// does, so a tool's token requests and calls appear as they happen.
+// does, so a tool's token requests and calls appear as they happen. Its swap
+// settles at once for the same reason as the timeline's: no change may
+// arrive while nothing is listening.
 templ ServicesActivity(v Services) {
-	<div id="services-activity" hx-get={ servicesActivityURL(v.Tool) } hx-trigger="gr:exchange from:body" hx-sync="this:replace" hx-swap="outerHTML" hx-disinherit="*">
+	<div id="services-activity" hx-get={ servicesActivityURL(v.Tool) } hx-trigger="gr:exchange from:body" hx-sync="this:replace" hx-swap="outerHTML settle:0ms" hx-disinherit="*">
 		<h2>Tokens</h2>
 		if len(v.Tokens) == 0 {
 			<p class="muted">Greenroom has issued { v.Tool } no tokens yet.</p>
