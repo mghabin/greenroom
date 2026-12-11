@@ -82,6 +82,32 @@ test("f shows failures only, and / searches the timeline", async ({ page }) => {
   await expect(timeline(page)).toHaveCount(2);
 });
 
+// The timeline replaces itself on every fetch. A filter change made the
+// moment the new one is in the page, before anything else runs, must still
+// refetch it: here f, pressed again as the failures-only list arrives.
+test("a filter change as the timeline swaps in still refetches it", async ({ page }) => {
+  await page.goto("/");
+  await expect(timeline(page)).toHaveCount(2);
+  await page.evaluate(() => {
+    const parent = document.querySelector("#timeline")?.parentElement;
+    if (!parent) throw new Error("the page has no timeline");
+    const observer = new MutationObserver(() => {
+      const failuresOnly =
+        document.querySelectorAll("#timeline a[data-id]").length === 1 &&
+        !document.querySelector('#timeline li[data-result="ok"]');
+      if (!failuresOnly) return;
+      observer.disconnect();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true }));
+      document.body.dataset.pressedAsSwapped = "true";
+    });
+    observer.observe(parent, { childList: true });
+  });
+  await page.keyboard.press("f");
+  await expect(page.locator("body")).toHaveAttribute("data-pressed-as-swapped", "true");
+  await expect(page.locator("#failures-only")).toHaveAttribute("aria-pressed", "false");
+  await expect(timeline(page)).toHaveCount(2);
+});
+
 test("the filter and the focused entry survive the timeline's live refresh", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("f");
