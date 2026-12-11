@@ -4,12 +4,9 @@ In this tutorial you run the reference tool in [samples/python-tool](../../sampl
 
 ## Before you start
 
+- macOS or Linux. On Windows, follow the tutorial in WSL: gunicorn, the server the tool runs in, runs only on Unix-like systems.
 - Python 3.12 or later.
-- Go 1.26 or later, until the first release ships binaries. Install Greenroom:
-
-  ```sh
-  go install github.com/mghabin/greenroom/cmd/greenroom@latest
-  ```
+- The `greenroom` command, installed as the [quick start](../../README.md#quick-start) shows: `greenroom --version` prints its version. The container image will not do here, because Greenroom must reach the tool on `localhost`.
 
 - A copy of this repository, for the sample, and its dependencies in a virtual environment:
 

@@ -7,11 +7,7 @@ The same steps work for your own tool: use its URLs instead of the sample's.
 ## Before you start
 
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download).
-- Go 1.26 or later, until the first release ships binaries. Install Greenroom:
-
-  ```sh
-  go install github.com/mghabin/greenroom/cmd/greenroom@latest
-  ```
+- The `greenroom` command, installed as the [quick start](../../README.md#quick-start) shows: `greenroom --version` prints its version. The container image will not do here, because Greenroom must reach the tool on `localhost`.
 
 - A copy of this repository, for the sample:
 
@@ -26,6 +22,12 @@ The tool needs to know the platform it trusts, and its own URL:
 
 ```sh
 GREENROOM_ISSUER=http://localhost:7357 TOOL_URL=http://localhost:3000 ASPNETCORE_URLS=http://localhost:3000 dotnet run
+```
+
+In PowerShell on Windows:
+
+```powershell
+$env:GREENROOM_ISSUER = "http://localhost:7357"; $env:TOOL_URL = "http://localhost:3000"; $env:ASPNETCORE_URLS = "http://localhost:3000"; dotnet run
 ```
 
 Wait for `Now listening on: http://localhost:3000`. Leave it running and open a second terminal in the same folder.
