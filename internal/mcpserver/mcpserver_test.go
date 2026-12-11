@@ -204,6 +204,13 @@ func TestLaunchAndExchanges(t *testing.T) {
 	if _, text := call(t, cs, "list_exchanges", map[string]any{"limit": 5}, &list); len(list.Data.Exchanges) != 1 || list.Data.Exchanges[0].ID != launched.Data.Exchange {
 		t.Errorf("list_exchanges: %s", text)
 	}
+	// Some agents write every number as a float or with an exponent. An
+	// integer argument written so is still an integer (modelcontextprotocol/go-sdk#1573).
+	for _, limit := range []string{"5.0", "5e0"} {
+		if isErr, text := call(t, cs, "list_exchanges", map[string]any{"limit": json.RawMessage(limit)}, &list); isErr || len(list.Data.Exchanges) != 1 {
+			t.Errorf("list_exchanges with limit %s: %s", limit, text)
+		}
+	}
 	var one struct{ Summary string }
 	if _, text := call(t, cs, "get_exchange", map[string]any{"id": launched.Data.Exchange}, &one); !strings.Contains(one.Summary, "all succeeded") {
 		t.Errorf("get_exchange: %s", text)

@@ -14,7 +14,11 @@ name: dependency-review
 # as a package of its own; and the sharp packages that carry libvips, which
 # Astro uses to optimise images while the docs site builds: libvips itself,
 # and the Windows and WebAssembly builds of sharp that bundle it. Neither
-# reaches the published site or a release.
+# reaches the published site or a release. The MCP Go SDK is allowed by name
+# too: its LICENSE puts new code under Apache-2.0, code not yet relicensed
+# under MIT and its documentation under CC-BY-4.0, which scanners report as
+# one expression. Only the SDK's code reaches Greenroom, under the first two
+# (DESIGN §15).
 
 on:
   pull_request:
@@ -38,6 +42,7 @@ jobs:
           fail-on-severity: moderate
           allow-licenses: Apache-2.0, MIT, MIT-0, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, MPL-2.0, Unlicense, CC0-1.0, BlueOak-1.0.0, Python-2.0, Python-2.0.1, PSF-2.0, LicenseRef-scancode-google-patent-license-golang
           allow-dependencies-licenses: >-
+            pkg:golang/github.com/modelcontextprotocol/go-sdk,
             pkg:pypi/jwcrypto,
             pkg:npm/@img/sharp-libvips-darwin-arm64,
             pkg:npm/@img/sharp-libvips-darwin-x64,

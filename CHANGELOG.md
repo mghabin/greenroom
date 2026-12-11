@@ -19,6 +19,10 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 - Tested in Chromium, Firefox and WebKit on every change: the keyboard, the live timeline and the automated WCAG 2.2 AA checks.
 - The timeline and the Services section's activity no longer miss a filter change, or the last change of a launch, that comes just as they refresh. A missed one left the list filtered the old way, or without that change.
 
+### For agents and CI
+
+- The MCP server takes an integer argument written as `5.0` or `5e0`, as some agents write every number. In 0.1.0-rc.1, `list_exchanges` refused `limit: 5.0`.
+
 ## [0.1.0-rc.1] - 2026-12-08
 
 The first release candidate of 0.1.0: a pre-release, to prove the release pipeline and gather feedback before 0.1.0. Use the Action as `mghabin/greenroom@v0.1.0-rc.1` and the image as `ghcr.io/mghabin/greenroom:0.1.0-rc.1`; the Action's `v0` tag and the image's `latest` tag arrive with 0.1.0.
