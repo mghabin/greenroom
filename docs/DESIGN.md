@@ -345,6 +345,8 @@ Stable URLs [UI-06]:
 
 A new dependency must be pure Go (no cgo, so the binary stays static), permissively licensed and maintained within the last six months.
 
+Dependency review allows one of Greenroom's own dependencies by name: the MCP Go SDK. Its `LICENSE` puts new code under Apache-2.0, code whose authors have not yet agreed to relicense it under MIT, and the SDK's documentation under CC-BY-4.0. Licence scanners report the three as one expression, `Apache-2.0 AND MIT AND CC-BY-4.0`, and CC-BY-4.0 is not on the list, which is for code. Only the SDK's code reaches Greenroom, and a release's notices reproduce its `LICENSE` in full.
+
 The sample tools and the docs site are not part of Greenroom. The samples are separate programs, built on the libraries real tools use, so the pure-Go rule does not apply to them, nor to the site's build tools; dependency review holds both to the same licence list, with exceptions by name for two LGPL-3.0-or-later components. jwcrypto, which PyLTI1p3 needs: the Python sample installs it unmodified, as a package of its own, which the LGPL allows. libvips, in the sharp packages that carry it, which Astro uses to optimise images while the site builds. Neither reaches the published site or a Greenroom release.
 
 An npm override is the last resort for a security fix that a dependency of a dependency has not adopted yet. The docs site has one: `css-what` ^8.1.0, the first release without GHSA-4x64-245j-54h4, where svgo, which Astro loads, and its css-select still ask for ^7.0.0. `site/scripts/overrides.test.mjs` fails once every package asking for an overridden dependency asks for the override's version or later, so an override goes as soon as it is not needed.
