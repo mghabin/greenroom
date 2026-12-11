@@ -4,6 +4,7 @@ In this tutorial you run the reference tool in [samples/python-tool](../../sampl
 
 ## Before you start
 
+- macOS or Linux. On Windows, follow the tutorial in WSL: gunicorn, the server the tool runs in, runs only on Unix-like systems.
 - Python 3.12 or later.
 - The `greenroom` command, installed as the [quick start](../../README.md#quick-start) shows: `greenroom --version` prints its version. The container image will not do here, because Greenroom must reach the tool on `localhost`.
 

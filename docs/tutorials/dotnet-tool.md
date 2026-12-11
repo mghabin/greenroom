@@ -24,6 +24,12 @@ The tool needs to know the platform it trusts, and its own URL:
 GREENROOM_ISSUER=http://localhost:7357 TOOL_URL=http://localhost:3000 ASPNETCORE_URLS=http://localhost:3000 dotnet run
 ```
 
+In PowerShell on Windows:
+
+```powershell
+$env:GREENROOM_ISSUER = "http://localhost:7357"; $env:TOOL_URL = "http://localhost:3000"; $env:ASPNETCORE_URLS = "http://localhost:3000"; dotnet run
+```
+
 Wait for `Now listening on: http://localhost:3000`. Leave it running and open a second terminal in the same folder.
 
 The tool registers Greenroom with client ID `dotnet-tool` and deployment `dep-1`. It fetches Greenroom's public keys from the issuer's `/.well-known/jwks.json`.
