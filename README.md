@@ -2,6 +2,8 @@
 
 **A mock LMS for testing LTI® 1.3 tools.** Run it on your machine, point your tool at it, and launch. Greenroom shows every step of the exchange and tells you exactly which rule failed and how to fix it.
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17839/badge)](https://www.bestpractices.dev/projects/17839)
+
 > **Status: release candidate.** [0.1.0-rc.1](https://github.com/mghabin/greenroom/releases/tag/v0.1.0-rc.1) is out for feedback before 0.1.0. Scenarios, resource link launches, headless launches with a verdict, and the core, security and services check suites work end to end. The MCP server works for launches and checks, and tools can get service tokens, pass grades back, read the roster and add content through deep linking. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
 
 ## Why
