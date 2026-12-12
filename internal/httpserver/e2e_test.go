@@ -419,6 +419,21 @@ func TestLaunchWaitsForTheBrowser(t *testing.T) {
 	}
 }
 
+// The home page's Last exchange card refetches itself as exchanges change,
+// from a container that is there before the first exchange (UI-04).
+func TestLastExchangeCard(t *testing.T) {
+	e := start(t, "get")
+	if _, page := e.browse(t, "/"); !strings.Contains(page, `id="last-exchange" hx-get="/fragments/last-exchange"`) || strings.Contains(page, "Last exchange</h2>") {
+		t.Fatalf("home before any exchange:\n%s", page)
+	}
+	e.browse(t, "/launch")
+	ex := e.onlyExchange(t)
+	if _, card := e.browse(t, "/fragments/last-exchange"); !strings.Contains(card, "Last exchange</h2>") ||
+		!strings.Contains(card, `href="/exchanges/`+ex.ID+`"`) || !strings.Contains(card, "✓ Passed") {
+		t.Errorf("the card after a launch:\n%s", card)
+	}
+}
+
 func TestAuthRejectsBadRequests(t *testing.T) {
 	cases := []struct {
 		name  string
