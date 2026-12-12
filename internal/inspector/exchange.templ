@@ -12,11 +12,14 @@ templ ExchangeView(e events.Exchange) {
 	<article data-exchange-detail={ e.ID } aria-labelledby="exchange-title">
 		<h1 id="exchange-title">{ exchangeTitle(e) }</h1>
 		<p>
-			@Badge(e.OK())
+			@ExchangeBadge(e)
 			<span class="muted">{ e.Kind } · started { clock(e.Started) } · </span>
 			<code class="muted">{ e.ID }</code>
 			· <a href={ safeURL("/api/exchanges/" + e.ID) } download={ e.ID + ".json" }>Download as JSON</a>
 		</p>
+		if e.Waiting() {
+			<p class="card small">Greenroom sent the browser to the tool's login URL and is waiting for it to come back with an authentication request. If the tool's tab shows an error or stays blank, the launch stopped there. <strong>Run headless</strong>, on the Launches page, makes the same launch with Greenroom's own browser and shows what the tool answered.</p>
+		}
 		@exchangeSteps(e)
 		@replayForm(e.ID, replayClaims(e), launchCheck(e))
 	</article>

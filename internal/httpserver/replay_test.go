@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -104,11 +105,17 @@ func TestReplay(t *testing.T) {
 		}
 	}
 
-	// In a tab: the browser is sent to /launch, which makes the replay once.
-	resp, _ = post(first.Exchange, nil, url.Values{"claims": {string(claims)}, "mode": {"tab"}})
-	where := resp.Header.Get("Location")
-	if resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(where, "/launch?replay=") {
-		t.Fatalf("tab replay: %d %q", resp.StatusCode, where)
+	// In a tab: a page sends the browser on to /launch, which makes the
+	// replay once. Not a redirect: the inspector's form-action 'self' would
+	// stop the form's redirects at the tool.
+	resp, page = post(first.Exchange, nil, url.Values{"claims": {string(claims)}, "mode": {"tab"}})
+	m := regexp.MustCompile(`<meta http-equiv="refresh" content="0; url=(/launch\?replay=rp_[0-9a-f]+)"`).FindStringSubmatch(page)
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Location") != "" || m == nil {
+		t.Fatalf("tab replay: %d %q\n%s", resp.StatusCode, resp.Header.Get("Location"), page)
+	}
+	where := m[1]
+	if !strings.Contains(page, `<a href="`+where+`">`) {
+		t.Errorf("the tab replay's page has no link to %s:\n%s", where, page)
 	}
 	before := len(e.srv.Exchanges())
 	if resp, _ := e.browse(t, where); resp.StatusCode != http.StatusOK {

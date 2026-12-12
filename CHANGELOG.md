@@ -13,16 +13,29 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 ### Docs
 
 - A documentation site, built from this repository's Markdown on every change to `main`: the tutorials, how-to guides, generated reference and design, with every link and anchor checked as it builds.
+- Install from a release archive, step by step: which archive fits your machine, how to check it with or without cosign, and how to put `greenroom` on your `PATH` on Linux, macOS and Windows. The release notes link to it.
 
 ### Inspector
 
 - Tested in Chromium, Firefox and WebKit on every change: the keyboard, the live timeline and the automated WCAG 2.2 AA checks.
 - The timeline and the Services section's activity no longer miss a filter change, or the last change of a launch, that comes just as they refresh. A missed one left the list filtered the old way, or without that change.
 - **Run this check**, on a check's page, stays on that page and shows the result when the run ends. In 0.1.0-rc.1 it went to the Tests section, where the check was one row among 29.
+- **Replay with edits** opens in a tab again. In 0.1.0-rc.1, the browser stopped the replay at the tool's login URL and the tab stayed blank, in Chrome and Edge at least: the inspector's Content Security Policy allows forms to post only to Greenroom, and the replay's redirects to the tool counted as part of the form.
+- A launch whose browser has not come back from the tool's login shows **… Waiting**, not **✓ Passed**, and its exchange says what it waits for. A launch in a tab can stop there for good, such as when the tool's login fails.
+- Fits a narrow window or a zoomed page: at 320 CSS px, such as a phone or 400% zoom, no view scrolls sideways. The header and its buttons wrap, and long URLs wrap in the timeline and an exchange's steps. In 0.1.0-rc.1 the header pushed every view wider than the window, and an exchange's request lines scrolled the whole detail pane sideways.
+- An exchange no longer lengthens the page past the panes. Text for screen readers only, such as a token table's caption, sat below the panes, so focusing a control there scrolled the whole inspector up and left a blank band.
 
 ### For agents and CI
 
 - The MCP server takes an integer argument written as `5.0` or `5e0`, as some agents write every number. In 0.1.0-rc.1, `list_exchanges` refused `limit: 5.0`.
+
+### Checks
+
+- When CORE-01 fails, its fix also names a tool that still trusts an earlier run's signing key: each Greenroom run signs with a new key unless `--key` names one.
+
+### Samples
+
+- The .NET tool fetches Greenroom's key set again within five seconds of seeing a key it does not know, not a minute. In 0.1.0-rc.1, a `greenroom test` started within a minute of a launch from `greenroom up`, as the tutorial goes, saw every launch rejected.
 
 ## [0.1.0-rc.1] - 2026-12-08
 

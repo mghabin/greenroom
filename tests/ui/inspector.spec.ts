@@ -204,7 +204,9 @@ test("rotating the signing key lists the replaced key as retiring", async ({ pag
 });
 
 // Every view, with what the tests above left in the timeline.
-for (const path of ["/", "/services", "/tests", "/tests/CORE-01", "/gradebook/bio-101", "/roster/bio-101", "/keys", "/scenario"]) {
+const views = ["/", "/services", "/tests", "/tests/CORE-01", "/gradebook/bio-101", "/roster/bio-101", "/keys", "/scenario"];
+
+for (const path of views) {
   test(`${path} meets the automated WCAG 2.2 AA checks`, async ({ page }) => {
     await page.goto(path);
     expect(await violations(page)).toEqual([]);
@@ -219,6 +221,42 @@ test("an exchange meets the automated WCAG 2.2 AA checks", async ({ page }) => {
   await page.goto(href!);
   await expect(page.locator("[data-exchange-detail]")).toBeVisible();
   expect(await violations(page)).toEqual([]);
+});
+
+// overflow is how far the page scrolls past the viewport: sideways and down.
+async function overflow(page: Page) {
+  return page.evaluate(() => {
+    const root = document.documentElement;
+    return { x: root.scrollWidth - root.clientWidth, y: root.scrollHeight - root.clientHeight };
+  });
+}
+
+// A11Y-01, WCAG 2.2's Reflow (1.4.10): at 320 CSS px, a phone or a 1280 px
+// window zoomed to 400%, no view scrolls sideways. A long URL wraps or
+// scrolls inside its own pane.
+for (const path of [...views, "launch"]) {
+  test(`${path === "launch" ? "a launch" : path} fits 320 CSS px without scrolling sideways`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/");
+    if (path === "launch") {
+      // The oldest entry is the launch, whose steps carry the longest URLs.
+      await page.goto((await timeline(page).last().getAttribute("href"))!);
+      await expect(page.locator("[data-exchange-detail]")).toBeVisible();
+    } else {
+      await page.goto(path);
+    }
+    expect((await overflow(page)).x).toBeLessThanOrEqual(0);
+  });
+}
+
+// UI-02: the three panes fill the window and scroll on their own, so the
+// page itself never scrolls. A launch's decoded token has captions for
+// screen readers only, which once lengthened the page past the panes.
+test("a launch's detail scrolls in its pane, not the page", async ({ page }) => {
+  await page.goto("/");
+  await page.goto((await timeline(page).last().getAttribute("href"))!);
+  await expect(page.locator("[data-exchange-detail]")).toBeVisible();
+  expect(await overflow(page)).toEqual({ x: 0, y: 0 });
 });
 
 test("a request copies as a curl command, and the copy is announced", async ({ page, browserName }) => {
@@ -280,6 +318,36 @@ test("a launch replays with an edited claim, signed by Greenroom", async ({ page
   // 1.65's Firefox (build 1572) crashed on that pairing; 1.66's (build 1586)
   // does not (https://github.com/microsoft/playwright/issues/44135).
   expect(await violations(page)).toEqual([]);
+});
+
+// UI-08 in a tab: the browser makes the replay. The replay form's redirect
+// once carried the launch on to the tool inside the form's submission, which
+// the inspector's form-action 'self' blocked: the tab stayed blank.
+test("a launch replays with an edited claim in a new tab", async ({ page, context }) => {
+  const exchanges = await (await page.request.get("/api/exchanges")).json();
+  const first = exchanges.find(
+    (e: { kind: string; title: string }) => e.kind === "LtiResourceLinkRequest" && !e.title.startsWith("Replay"),
+  );
+  expect(first).toBeTruthy();
+  await page.goto(`/exchanges/${first.id}`);
+  await page.getByText("Replay with edits").click();
+  const box = page.getByLabel("ID token claims, as JSON");
+  const claims = JSON.parse(await box.inputValue());
+  claims.name = "Dana In A Tab";
+  await box.fill(JSON.stringify(claims, null, 2));
+  const [tab] = await Promise.all([
+    context.waitForEvent("page"),
+    page.getByRole("button", { name: "Open in a tab" }).click(),
+  ]);
+  // The tab reaches the tool's launch URL, past its login.
+  await expect(tab).toHaveURL(/^http:\/\/localhost:3000\/launch/);
+  const replays = (await (await page.request.get("/api/exchanges")).json()).filter(
+    (e: { title: string }) => e.title.startsWith(`Replay of ${first.id}`),
+  );
+  const replay = await (await page.request.get(`/api/exchanges/${replays[0].id}`)).json();
+  const token = replay.steps.find((s: { name: string }) => s.name === "ID token");
+  expect(token?.ok).toBe(true);
+  expect(token.detail).toContain("changed name");
 });
 
 // Run this check, on a check's page: the run stays there, and the page

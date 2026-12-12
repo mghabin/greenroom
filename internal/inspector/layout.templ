@@ -171,7 +171,7 @@ templ Timeline(list []events.Exchange, filtered bool) {
 		} else {
 			<ol>
 				for _, e := range list {
-					<li data-result={ okClass(e.OK()) }>
+					<li data-result={ exchangeResult(e) }>
 						<a
 							href={ safeURL(exchangeURL(e.ID)) }
 							hx-get={ exchangeURL(e.ID) }
@@ -179,7 +179,7 @@ templ Timeline(list []events.Exchange, filtered bool) {
 							hx-push-url="true"
 							data-id={ e.ID }
 						>
-							@Badge(e.OK())
+							@ExchangeBadge(e)
 							<span class="title">{ exchangeTitle(e) }</span>
 							<span class="when">{ clock(e.Started) } · { e.Kind }</span>
 						</a>
@@ -199,6 +199,16 @@ templ Badge(passed bool) {
 			✗ Failed
 		}
 	</span>
+}
+
+// ExchangeBadge shows an exchange's result. A launch whose browser has not
+// come back from the tool's login is waiting, not passed.
+templ ExchangeBadge(e events.Exchange) {
+	if e.Waiting() {
+		<span class="badge warn">… Waiting</span>
+	} else {
+		@Badge(e.OK())
+	}
 }
 
 templ footer() {

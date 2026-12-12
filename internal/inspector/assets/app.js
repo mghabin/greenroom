@@ -166,7 +166,7 @@
       const title = a.querySelector(".title");
       const when = a.querySelector(".when");
       const li = a.closest("li");
-      const result = li && li.dataset.result === "ok" ? "passed" : "failed";
+      const result = { ok: "passed", wait: "waiting" }[li && li.dataset.result] || "failed";
       out.push({
         label: title ? title.textContent.trim() : a.dataset.id,
         group: "Exchange",

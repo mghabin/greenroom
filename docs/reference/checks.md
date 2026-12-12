@@ -48,7 +48,7 @@ The security checks send broken and forged launches, only ever to the tool your 
 
 - **What it does:** Launches the tool as an instructor with a complete, valid ID token.
 - **Why it matters:** This is the launch every LMS sends. It is also the positive control: until it passes, a rejection proves nothing, so the security checks are inconclusive.
-- **How to fix it:** Open the exchange in the inspector to see the step that failed. Usually the tool's registration (issuer, client ID, deployment ID, key set URL) does not match Greenroom's.
+- **How to fix it:** Open the exchange in the inspector to see the step that failed. Usually the tool's registration (issuer, client ID, deployment ID, key set URL) does not match Greenroom's. If the tool accepted an earlier Greenroom's launches, it may still trust that run's key: each run signs with a new key unless --key names one. Restart the tool, or make it fetch the key set again when a token names a key it does not know.
 - **Launches:**
   1. As Instructor: a valid launch.
 - **Based on:** [LTI Core 1.3](https://www.imsglobal.org/spec/lti/v1p3/)

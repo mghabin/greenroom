@@ -112,7 +112,7 @@ var catalogue = []*Check{
 		Basis:  []Basis{basisCore},
 		What:   "Launches the tool as an instructor with a complete, valid ID token.",
 		Why:    "This is the launch every LMS sends. It is also the positive control: until it passes, a rejection proves nothing, so the security checks are inconclusive.",
-		Fix:    "Open the exchange in the inspector to see the step that failed. Usually the tool's registration (issuer, client ID, deployment ID, key set URL) does not match Greenroom's.",
+		Fix:    "Open the exchange in the inspector to see the step that failed. Usually the tool's registration (issuer, client ID, deployment ID, key set URL) does not match Greenroom's. If the tool accepted an earlier Greenroom's launches, it may still trust that run's key: each run signs with a new key unless --key names one. Restart the tool, or make it fetch the key set again when a token names a key it does not know.",
 		Expect: launch.Accepted, Attempts: []Attempt{valid(Instructor)},
 	},
 	{

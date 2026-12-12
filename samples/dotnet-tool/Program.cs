@@ -16,9 +16,11 @@ var builder = WebApplication.CreateBuilder(args);
 var tool = ToolConfig.FromEnvironment();
 builder.Services.AddSingleton(tool);
 // One key set cache for every launch: the platform's keys are fetched once and
-// fetched again when a token names a key the cache does not have.
+// fetched again when a token names a key the cache does not have, at most every
+// five seconds. Each Greenroom run signs with a new key, so a longer wait would
+// reject every launch of a greenroom test started just after greenroom up.
 builder.Services.AddSingleton(new JwksCache(new HttpClient(),
-    cacheDuration: TimeSpan.FromHours(1), minimumRefreshInterval: TimeSpan.FromMinutes(1)));
+    cacheDuration: TimeSpan.FromHours(1), minimumRefreshInterval: TimeSpan.FromSeconds(5)));
 builder.Services.AddSingleton<INonceStore>(new InMemoryNonceStore());
 var app = builder.Build();
 

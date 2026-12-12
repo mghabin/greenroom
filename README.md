@@ -19,7 +19,7 @@ Testing an LTI tool today means a hosted test site, a tunnel, and a real LMS you
 
 Greenroom is one static binary. Install it one of three ways:
 
-- Download the archive for your system from the [releases](https://github.com/mghabin/greenroom/releases) and put `greenroom` on your `PATH`. Each release's notes show how to verify the download.
+- Download the archive for your system from the [releases](https://github.com/mghabin/greenroom/releases) and put `greenroom` on your `PATH`, as [below](#from-a-release-archive).
 - Run the image: `docker run --rm -p 127.0.0.1:7357:7357 ghcr.io/mghabin/greenroom:0.1.0-rc.1`
 - With Go 1.26 or later: `go install github.com/mghabin/greenroom/cmd/greenroom@latest`
 
@@ -34,7 +34,7 @@ greenroom init --login-url http://localhost:3000/login --launch-url http://local
 greenroom up --scenario greenroom.yaml
 ```
 
-Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL, token URL) and, for every person in every course, two buttons: **Open in a tab** launches in your browser, and **Run headless** launches with Greenroom's own browser and reports whether your tool accepted. When your tool has a `deep_linking_url`, each course also has **Add content** buttons that send a deep linking request; the links your tool sends back join the course with launch buttons of their own. Every exchange appears live in the timeline. Open one to see each step: the checks Greenroom applied, the HTTP messages, and the ID token decoded, with each claim explained and linked to the spec. Copy a request as a curl command or a token as it was sent, or download the exchange as JSON. **Replay with edits** opens a launch's ID token claims as JSON: change them and send the launch again to the same tool, signed by Greenroom, headless or in a tab. The token carries exactly your claims, except that the nonce, the times and a deep linking request's return URL and data are made fresh unless you change them. After a run in the Tests section, **Download the report** saves the run as one HTML file for a bug report: every result, and every step of each check that did not pass, with nothing to load.
+Open the inspector at `http://localhost:7357/`. It shows the values to register in your tool (issuer, client ID, deployment ID, auth URL, key set URL, token URL) and, for every person in every course, two buttons: **Open in a tab** launches in your browser, and **Run headless** launches with Greenroom's own browser and reports whether your tool accepted. When your tool has a `deep_linking_url`, each course also has an **Add content** row, whose buttons send a deep linking request; the links your tool sends back join the course with launch buttons of their own. Every exchange appears live in the timeline. Open one to see each step: the checks Greenroom applied, the HTTP messages, and the ID token decoded, with each claim explained and linked to the spec. Copy a request as a curl command or a token as it was sent, or download the exchange as JSON. **Replay with edits** opens a launch's ID token claims as JSON: change them and send the launch again to the same tool, signed by Greenroom, headless or in a tab. The token carries exactly your claims, except that the nonce, the times and a deep linking request's return URL and data are made fresh unless you change them. After a run in the Tests section, **Download the report** saves the run as one HTML file for a bug report: every result, and every step of each check that did not pass, with nothing to load.
 
 The inspector works from the keyboard: `j` and `k` move through the timeline and `Enter` opens an exchange, `/` searches every exchange Greenroom has kept, `f` shows failures only, and `g` then a section's letter switches section. `Ctrl+K` (`⌘K` on a Mac) opens a command palette that goes to any section, course, check or exchange. `?` lists every shortcut.
 
@@ -52,6 +52,36 @@ The inspector works from the keyboard: `j` and `k` move through the timeline and
 Greenroom listens on `127.0.0.1` only and accepts requests only for loopback host names. Use `--allow-host` to add one.
 
 Two tutorials walk through a real tool from first launch to a failing check: [a .NET tool](docs/tutorials/dotnet-tool.md) built on LtiAdvantage, and [a Python tool](docs/tutorials/python-tool.md) built on PyLTI1p3, with grades, the roster and deep linking.
+
+### From a release archive
+
+1. **Pick the archive.** Its name gives the system, `linux`, `darwin` (macOS) or `windows`, and the processor, `amd64` or `arm64`. On Linux and macOS, `uname -m` says which: `x86_64` is `amd64`; `aarch64` and `arm64` are `arm64`. On Windows, **Settings > System > About** says x64 (`amd64`) or ARM64. Download `checksums.txt` too.
+2. **Verify it.** The release notes check the signature on `checksums.txt` with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), then the archive against it. To check the archive alone, in the download folder:
+
+   ```sh
+   sha256sum --check --ignore-missing checksums.txt              # Linux
+   shasum -a 256 --check --ignore-missing checksums.txt          # macOS
+   ```
+
+   On Windows, compare `(Get-FileHash greenroom_*_windows_amd64.zip).Hash`, ignoring case, with the archive's line in `checksums.txt`.
+3. **Put it on your `PATH`.** On Linux and macOS, with `~/.local/bin` on your `PATH`:
+
+   ```sh
+   mkdir -p ~/.local/bin
+   tar -xzf greenroom_*_linux_amd64.tar.gz -C ~/.local/bin greenroom
+   greenroom --version
+   ```
+
+   Use your archive's name. The binaries are not signed by Apple, so if macOS says `greenroom` cannot be opened, clear the download's quarantine once you have verified it: `xattr -d com.apple.quarantine ~/.local/bin/greenroom`.
+
+   On Windows, in PowerShell:
+
+   ```powershell
+   Expand-Archive greenroom_*_windows_amd64.zip -DestinationPath "$env:LOCALAPPDATA\Programs\greenroom"
+   [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\Programs\greenroom", "User")
+   ```
+
+   Then open a new terminal and run `greenroom --version`.
 
 ## Scenarios
 
