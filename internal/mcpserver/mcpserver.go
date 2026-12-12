@@ -326,9 +326,30 @@ type checksOutput struct {
 	OK       bool         `json:"ok"`
 	Counts   report.Tally `json:"counts"`
 	Failures []finding    `json:"failures"`
+	// Skipped lists the checks that did not run, grouped by why, such as a
+	// tool with no deep linking URL or a scenario with no actions.
+	Skipped []skippedChecks `json:"skipped,omitempty"`
 	// RemoveFromBaseline lists the checks that pass although the scenario's
 	// baseline expects them to fail, so their entries can go (CHK-06).
 	RemoveFromBaseline []string `json:"remove_from_baseline,omitempty"`
+}
+
+// skippedChecks are checks that did not run for the same reason.
+type skippedChecks struct {
+	IDs    []string `json:"ids"`
+	Reason string   `json:"reason"`
+}
+
+// addSkipped adds a skipped check to the group with its reason, in the
+// order the reasons first came.
+func addSkipped(groups []skippedChecks, id, reason string) []skippedChecks {
+	for i := range groups {
+		if groups[i].Reason == reason {
+			groups[i].IDs = append(groups[i].IDs, id)
+			return groups
+		}
+	}
+	return append(groups, skippedChecks{IDs: []string{id}, Reason: reason})
 }
 
 func (h handlers) runChecks(ctx context.Context, _ *mcp.CallToolRequest, in checksInput) (*mcp.CallToolResult, any, error) {
@@ -357,8 +378,12 @@ func (h handlers) runChecks(ctx context.Context, _ *mcp.CallToolRequest, in chec
 			out.RemoveFromBaseline = append(out.RemoveFromBaseline, r.ID)
 			continue
 		}
+		if r.Status == checks.Skipped {
+			out.Skipped = addSkipped(out.Skipped, r.ID, r.Reason)
+			continue
+		}
 		// A pass is a finding only when its baseline entry ran out, which fails the run.
-		if (r.Status == checks.Passed && !r.Lapsed()) || r.Status == checks.Skipped {
+		if r.Status == checks.Passed && !r.Lapsed() {
 			continue
 		}
 		f := finding{ID: r.ID, Status: string(r.Status), Blocking: r.Blocks(in.Strict), Reason: r.Reason, Baseline: report.BaselineNote(r)}

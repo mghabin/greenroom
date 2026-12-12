@@ -22,6 +22,7 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 ### For agents and CI
 
 - The MCP server takes an integer argument written as `5.0` or `5e0`, as some agents write every number. In 0.1.0-rc.1, `list_exchanges` refused `limit: 5.0`.
+- `run_checks` lists the checks that did not run, grouped by why, such as a tool with no `deep_linking_url`. In 0.1.0-rc.1 it counted them, and an agent could only guess which they were.
 
 ## [0.1.0-rc.1] - 2026-12-08
 

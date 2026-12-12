@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -237,6 +238,10 @@ func TestRunAndExplainChecks(t *testing.T) {
 				ID, Fix   string
 				Exchanges []string
 			}
+			Skipped []struct {
+				IDs    []string
+				Reason string
+			}
 		}
 		Next []string
 	}
@@ -251,6 +256,23 @@ func TestRunAndExplainChecks(t *testing.T) {
 	if bad.Data.OK || bad.Data.Counts.Failed != 1 || len(f) != 1 || f[0].ID != "SEC-02" || f[0].Fix == "" || len(f[0].Exchanges) != 1 ||
 		!strings.Contains(bad.Summary, "1 failed") || len(bad.Next) != 2 || bad.Next[0] != "explain_check id=SEC-02" || bad.Next[1] != "get_exchange id="+f[0].Exchanges[0] {
 		t.Errorf("run_checks against alg none: %s", text)
+	}
+
+	// The checks that did not run are named, with why, grouped by reason:
+	// an agent cannot otherwise tell what "8 skipped" left out.
+	var skipped checksResult
+	_, text = call(t, connect(t), "run_checks", map[string]any{"suites": []string{"core"}, "skip": []string{"CORE-03", "CORE-04"}}, &skipped)
+	var byChoice []string
+	for _, g := range skipped.Data.Skipped {
+		if g.Reason == "" || len(g.IDs) == 0 {
+			t.Errorf("a skipped group without checks or a reason: %s", text)
+		}
+		if slices.Contains(g.IDs, "CORE-03") {
+			byChoice = g.IDs
+		}
+	}
+	if !slices.Equal(byChoice, []string{"CORE-03", "CORE-04"}) {
+		t.Errorf("run_checks with skip: the skipped checks are not grouped by reason: %s", text)
 	}
 
 	var explained struct {
