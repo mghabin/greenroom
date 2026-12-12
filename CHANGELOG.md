@@ -6,6 +6,10 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 ## [Unreleased]
 
+## [0.1.0-rc.2] - 2026-12-13
+
+The second release candidate of 0.1.0, with what a usability pass on rc.1 found: following the .NET tutorial as written no longer fails, Replay with edits works in a tab, the inspector fits a phone or a zoomed page, and installing from an archive is written down. Use the Action as `mghabin/greenroom@v0.1.0-rc.2` and the image as `ghcr.io/mghabin/greenroom:0.1.0-rc.2`; the Action's `v0` tag and the image's `latest` tag arrive with 0.1.0.
+
 ### Install
 
 - Homebrew and Scoop, for every release that is not a pre-release: `brew install --cask mghabin/tap/greenroom`, or `scoop bucket add mghabin https://github.com/mghabin/scoop-bucket` then `scoop install mghabin/greenroom`.
