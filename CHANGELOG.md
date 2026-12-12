@@ -18,6 +18,8 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 - Tested in Chromium, Firefox and WebKit on every change: the keyboard, the live timeline and the automated WCAG 2.2 AA checks.
 - The timeline and the Services section's activity no longer miss a filter change, or the last change of a launch, that comes just as they refresh. A missed one left the list filtered the old way, or without that change.
+- Fits a narrow window or a zoomed page: at 320 CSS px, such as a phone or 400% zoom, no view scrolls sideways. The header and its buttons wrap, and long URLs wrap in the timeline and an exchange's steps. In 0.1.0-rc.1 the header pushed every view wider than the window, and an exchange's request lines scrolled the whole detail pane sideways.
+- An exchange no longer lengthens the page past the panes. Text for screen readers only, such as a token table's caption, sat below the panes, so focusing a control there scrolled the whole inspector up and left a blank band.
 
 ### For agents and CI
 
