@@ -13,6 +13,7 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 ### Docs
 
 - A documentation site, built from this repository's Markdown on every change to `main`: the tutorials, how-to guides, generated reference and design, with every link and anchor checked as it builds.
+- Install from a release archive, step by step: which archive fits your machine, how to check it with or without cosign, and how to put `greenroom` on your `PATH` on Linux, macOS and Windows. The release notes link to it.
 
 ### Inspector
 
