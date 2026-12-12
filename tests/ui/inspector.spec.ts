@@ -281,3 +281,13 @@ test("a launch replays with an edited claim, signed by Greenroom", async ({ page
   // does not (https://github.com/microsoft/playwright/issues/44135).
   expect(await violations(page)).toEqual([]);
 });
+
+// Run this check, on a check's page: the run stays there, and the page
+// follows it to its result.
+test("Run this check stays on the check's page and shows its result", async ({ page }) => {
+  await page.goto("/tests/CORE-01?tool=strict-tool");
+  await page.getByRole("button", { name: "Run this check" }).click();
+  await expect(page).toHaveURL(/\/tests\/CORE-01\?tool=strict-tool$/);
+  await expect(page.locator("#test-detail")).toContainText("✓ Passed");
+  await expect(page.getByRole("button", { name: "Run this check" })).toBeEnabled();
+});

@@ -18,6 +18,7 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 - Tested in Chromium, Firefox and WebKit on every change: the keyboard, the live timeline and the automated WCAG 2.2 AA checks.
 - The timeline and the Services section's activity no longer miss a filter change, or the last change of a launch, that comes just as they refresh. A missed one left the list filtered the old way, or without that change.
+- **Run this check**, on a check's page, stays on that page and shows the result when the run ends. In 0.1.0-rc.1 it went to the Tests section, where the check was one row among 29.
 
 ### For agents and CI
 
