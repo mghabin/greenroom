@@ -19,6 +19,7 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 - Tested in Chromium, Firefox and WebKit on every change: the keyboard, the live timeline and the automated WCAG 2.2 AA checks.
 - The timeline and the Services section's activity no longer miss a filter change, or the last change of a launch, that comes just as they refresh. A missed one left the list filtered the old way, or without that change.
+- A downloaded report's file name ends its time with `Z`, such as `greenroom-my-tool-20261212-181014Z.html`: the time is UTC, as in the report. In 0.1.0-rc.1 nothing said so, and it differed from the inspector's local times.
 - **Run this check**, on a check's page, stays on that page and shows the result when the run ends. In 0.1.0-rc.1 it went to the Tests section, where the check was one row among 29.
 - **Replay with edits** opens in a tab again. In 0.1.0-rc.1, the browser stopped the replay at the tool's login URL and the tab stayed blank, in Chrome and Edge at least: the inspector's Content Security Policy allows forms to post only to Greenroom, and the replay's redirects to the tool counted as part of the form.
 - A launch whose browser has not come back from the tool's login shows **… Waiting**, not **✓ Passed**, and its exchange says what it waits for. A launch in a tab can stop there for good, such as when the tool's login fails.

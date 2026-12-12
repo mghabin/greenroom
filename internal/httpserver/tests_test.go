@@ -3,6 +3,7 @@ package httpserver_test
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -82,7 +83,7 @@ func TestTestsSection(t *testing.T) {
 	// The run as one self-contained HTML file to download (UI-07).
 	resp, report := get(t, e.platform+"/tests/report?tool=t1", nil)
 	if !strings.Contains(page, `href="/tests/report?tool=t1" download`) || resp.StatusCode != http.StatusOK ||
-		!strings.HasPrefix(resp.Header.Get("Content-Disposition"), `attachment; filename="greenroom-t1-`) ||
+		!regexp.MustCompile(`^attachment; filename="greenroom-t1-\d{8}-\d{6}Z\.html"$`).MatchString(resp.Header.Get("Content-Disposition")) ||
 		!strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src 'none'") {
 		t.Errorf("the report: %d %q %q", resp.StatusCode, resp.Header.Get("Content-Disposition"), resp.Header.Get("Content-Security-Policy"))
 	}
