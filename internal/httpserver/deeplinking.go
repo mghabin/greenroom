@@ -38,6 +38,10 @@ type awaitedResponse struct {
 	deployment string
 	settings   services.DeepLinkingSettings
 	created    time.Time
+	// check is set when a check made the request. Its response is judged in
+	// full but adds nothing to the course: a run of the checks must leave
+	// the scenario as it found it.
+	check string
 }
 
 // DeepLinkingOutcome is what came back from a deep linking request.
@@ -76,7 +80,7 @@ func (s *Server) awaitResponse(pl pendingLaunch, now time.Time) {
 	}
 	s.awaiting[pl.returnID] = awaitedResponse{
 		exchangeID: pl.exchangeID, tool: pl.tool, context: pl.context, user: pl.user,
-		deployment: pl.deployment, settings: s.deepLinkingSettings(pl), created: now,
+		deployment: pl.deployment, settings: s.deepLinkingSettings(pl), created: now, check: pl.check,
 	}
 }
 
@@ -135,11 +139,15 @@ func (s *Server) handleDeepLinkingResponse(w http.ResponseWriter, r *http.Reques
 		Facts: toolMessages(res, true), Checks: res.Checks, Token: res.Token,
 	}
 	var added []services.AddedLink
-	if res.OK() {
+	switch {
+	case res.OK() && a.check != "":
+		step.Detail = fmt.Sprintf("All %d checks passed. %s", len(res.Checks), checkItemsSummary(a.check, len(res.Items)))
+		step.Data = map[string]any{"items": len(res.Items)}
+	case res.OK():
 		added = s.addContent(a, res.Items, now)
 		step.Detail = fmt.Sprintf("All %d checks passed. %s", len(res.Checks), addedSummary(added, contextName(a.context)))
 		step.Facts = append(step.Facts, addedFacts(added)...)
-	} else {
+	default:
 		failed := failedChecks(res.Checks)
 		step.Detail = fmt.Sprintf("Failed %d of %d checks, so nothing was added: %s.", len(failed), len(res.Checks), strings.Join(failed, "; "))
 	}
@@ -237,6 +245,12 @@ func addedSummary(added []services.AddedLink, course string) string {
 	return fmt.Sprintf("Added %s to %s: %s.", plural(len(added), "item"), course, strings.Join(titles, ", "))
 }
 
+// checkItemsSummary says in a sentence what came of a check's response:
+// nothing joins the course.
+func checkItemsSummary(check string, items int) string {
+	return fmt.Sprintf("The tool sent %s. Check %s made the request, so nothing was added to the course.", plural(items, "content item"), check)
+}
+
 // returnPage is what the user sees after a deep linking response.
 func (s *Server) returnPage(a awaitedResponse, res *services.DeepLinkingResult, added []services.AddedLink) inspector.DeepLinkingReturn {
 	v := inspector.DeepLinkingReturn{
@@ -286,9 +300,13 @@ func (s *Server) concludeDeepLinking(res *LaunchResult, trace *launch.Trace, at 
 		}
 		out.OK, out.Failed = step.OK, failedChecks(step.Checks)
 		out.Added, _ = step.Data["added"].([]services.AddedLink)
-		if step.OK {
+		switch {
+		case step.OK && pl.check != "":
+			items, _ := step.Data["items"].(int)
+			res.Reason = "The tool answered with a deep linking response that passed every check. " + checkItemsSummary(pl.check, items)
+		case step.OK:
 			res.Reason = "The tool answered with a deep linking response that passed every check. " + addedSummary(out.Added, contextName(pl.context))
-		} else {
+		default:
 			res.Reason = "The tool answered with a deep linking response, but it failed: " + strings.Join(out.Failed, "; ") + "."
 		}
 		return true

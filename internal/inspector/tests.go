@@ -18,6 +18,12 @@ func testsFragmentURL(tool string) string {
 	return "/fragments/tests?tool=" + url.QueryEscape(tool)
 }
 
+// checkFragmentURL is one check's page as a fragment, which the page polls
+// while a run is in progress.
+func checkFragmentURL(id, tool string) string {
+	return "/fragments/tests/" + url.PathEscape(id) + "?tool=" + url.QueryEscape(tool)
+}
+
 // reportURL is the HTML report of the tool's last run (UI-07).
 func reportURL(tool string) string {
 	return "/tests/report?tool=" + url.QueryEscape(tool)

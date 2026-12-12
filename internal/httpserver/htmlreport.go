@@ -81,7 +81,8 @@ func (s *Server) handleTestsReport(w http.ResponseWriter, r *http.Request) {
 			inspector.NotFound("There is no finished run against "+tool.Name+" to report. Run the checks, then download the report."))
 		return
 	}
-	name := fmt.Sprintf("greenroom-%s-%s.html", fileSafe.ReplaceAllString(tool.Name, "-"), rep.Started.UTC().Format("20060102-150405"))
+	// The time is UTC, as in the report, and the Z says so.
+	name := fmt.Sprintf("greenroom-%s-%s.html", fileSafe.ReplaceAllString(tool.Name, "-"), rep.Started.UTC().Format("20060102-150405Z"))
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Disposition", `attachment; filename="`+name+`"`)
