@@ -26,6 +26,10 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 - Fits a narrow window or a zoomed page: at 320 CSS px, such as a phone or 400% zoom, no view scrolls sideways. The header and its buttons wrap, and long URLs wrap in the timeline and an exchange's steps. In 0.1.0-rc.1 the header pushed every view wider than the window, and an exchange's request lines scrolled the whole detail pane sideways.
 - An exchange no longer lengthens the page past the panes. Text for screen readers only, such as a token table's caption, sat below the panes, so focusing a control there scrolled the whole inspector up and left a blank band.
 
+### Checks
+
+- CORE-05 and CORE-06 judge a tool's deep linking response without adding its content to the course. In 0.1.0-rc.1, each run of the checks from the inspector or an agent added the tool's links to the course again.
+
 ### For agents and CI
 
 - The MCP server takes an integer argument written as `5.0` or `5e0`, as some agents write every number. In 0.1.0-rc.1, `list_exchanges` refused `limit: 5.0`.

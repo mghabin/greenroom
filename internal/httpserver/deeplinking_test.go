@@ -376,15 +376,26 @@ func TestDeepLinkingChecks(t *testing.T) {
 		deepLinkingTool(sc)
 		sc.Tools[0].JWKSURL, sc.Tools[0].PublicKey = "", toolPublicKey(t)
 	}})
-	if rep := runOn(t, inline.srv, "CORE-05", "CORE-06"); outcome(rep) != "CORE-05 passed, CORE-06 skipped" ||
-		!strings.Contains(rep.Results[1].Reason, "no jwks_url") {
+	rep := runOn(t, inline.srv, "CORE-05", "CORE-06")
+	if outcome(rep) != "CORE-05 passed, CORE-06 skipped" || !strings.Contains(rep.Results[1].Reason, "no jwks_url") {
 		t.Errorf("a key given inline: %s: %s", outcome(rep), rep.Results[1].Reason)
+	}
+	// A check's response is judged in full but adds nothing to the course:
+	// each run of the checks would otherwise add its links again.
+	if !strings.Contains(rep.Results[0].Reason, "Check CORE-05 made the request, so nothing was added to the course.") {
+		t.Errorf("CORE-05's reason: %s", rep.Results[0].Reason)
+	}
+	if ex, ok := inline.srv.Exchange(rep.Results[0].Attempts[0].Exchange); !ok || !strings.Contains(ex.Steps[len(ex.Steps)-1].Detail, "nothing was added to the course") {
+		t.Errorf("CORE-05's deep linking response step: %+v", ex.Steps)
+	}
+	if _, page := inline.browse(t, "/"); strings.Contains(page, "link=rl_") {
+		t.Errorf("a check's deep linking response joined the course:\n%s", page)
 	}
 
 	// The key set at jwks_url lacks the key the tool signs with: both fail,
 	// and the exchange shows the key set's audit.
 	wrong := startHeadless(t, headlessOpts{ownJWKS: true}) // Greenroom's own key set
-	rep := runChecks(t, wrong, checks.Selection{Checks: []string{"CORE-05", "CORE-06"}})
+	rep = runChecks(t, wrong, checks.Selection{Checks: []string{"CORE-05", "CORE-06"}})
 	if outcome(rep) != "CORE-05 failed, CORE-06 failed" || !strings.Contains(rep.Results[0].Reason, "signature is signed by the tool's key") ||
 		!strings.Contains(rep.Results[1].Reason, "kid names exactly one key in the key set") {
 		t.Fatalf("%s: %s / %s", outcome(rep), rep.Results[0].Reason, rep.Results[1].Reason)
