@@ -349,3 +349,13 @@ test("a launch replays with an edited claim in a new tab", async ({ page, contex
   expect(token?.ok).toBe(true);
   expect(token.detail).toContain("changed name");
 });
+
+// Run this check, on a check's page: the run stays there, and the page
+// follows it to its result.
+test("Run this check stays on the check's page and shows its result", async ({ page }) => {
+  await page.goto("/tests/CORE-01?tool=strict-tool");
+  await page.getByRole("button", { name: "Run this check" }).click();
+  await expect(page).toHaveURL(/\/tests\/CORE-01\?tool=strict-tool$/);
+  await expect(page.locator("#test-detail")).toContainText("✓ Passed");
+  await expect(page.getByRole("button", { name: "Run this check" })).toBeEnabled();
+});

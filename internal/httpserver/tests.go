@@ -204,6 +204,23 @@ func (s *Server) handleTestCheck(w http.ResponseWriter, r *http.Request) {
 			inspector.NotFound("There is no check "+r.PathValue("id")+", or no tool "+r.URL.Query().Get("tool")+", in this Greenroom."))
 		return
 	}
+	s.page(w, r, http.StatusOK, inspector.SectionTests, c.ID+" "+c.Title, inspector.TestDetailView(s.testDetail(c, tool)))
+}
+
+// handleTestCheckFragment is GET /fragments/tests/{id}?tool=name: one
+// check's page alone, which the page polls while a run is in progress.
+func (s *Server) handleTestCheckFragment(w http.ResponseWriter, r *http.Request) {
+	c, ok := checks.Lookup(r.PathValue("id"))
+	tool := s.inspectorTool(r.URL.Query().Get("tool"))
+	if !ok || tool == nil {
+		http.Error(w, "no such check or tool", http.StatusNotFound)
+		return
+	}
+	s.render(w, r, http.StatusOK, inspector.TestDetailView(s.testDetail(c, tool)))
+}
+
+// testDetail is one check's page for a tool.
+func (s *Server) testDetail(c *checks.Check, tool *scenario.Tool) inspector.TestDetail {
 	d := inspector.TestDetail{
 		Tool: tool.Name, Suite: c.Suite.Name(), What: c.What, Why: c.Why, Fix: c.Fix,
 		Tools: s.toolChoices(tool, func(name string) string { return "/tests/" + url.PathEscape(c.ID) + "?tool=" + url.QueryEscape(name) }),
@@ -218,7 +235,7 @@ func (s *Server) handleTestCheck(w http.ResponseWriter, r *http.Request) {
 	d.Check = s.checkView(c, tool.Name, s.tests.run)
 	d.Running = s.tests.run != nil && s.tests.run.report == nil
 	s.tests.mu.Unlock()
-	s.page(w, r, http.StatusOK, inspector.SectionTests, c.ID+" "+c.Title, inspector.TestDetailView(d))
+	return d
 }
 
 // handleRunTests is POST /tests/run: start every check, one suite or one
@@ -253,11 +270,21 @@ func (s *Server) handleRunTests(w http.ResponseWriter, r *http.Request) {
 	if busy := s.startTests(tool.Name, plan); busy != "" {
 		status = http.StatusConflict
 	}
+	// Run from a check's own page, the run stays on that page.
+	check, _ := checks.Lookup(r.PostForm.Get("check"))
+	onCheck := r.PostForm.Get("view") == "check" && check != nil
 	target := "/tests?tool=" + url.QueryEscape(tool.Name)
+	if onCheck {
+		target = "/tests/" + url.PathEscape(check.ID) + "?tool=" + url.QueryEscape(tool.Name)
+	}
 	if r.Header.Get("HX-Request") != "true" {
 		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
 	w.Header().Set("HX-Push-Url", target)
+	if onCheck {
+		s.page(w, r, status, inspector.SectionTests, check.ID+" "+check.Title, inspector.TestDetailView(s.testDetail(check, tool)))
+		return
+	}
 	s.page(w, r, status, inspector.SectionTests, "Tests", inspector.TestsView(s.testsView(tool)))
 }

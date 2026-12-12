@@ -103,6 +103,31 @@ func TestTestsSection(t *testing.T) {
 	if _, page := get(t, e.platform+"/", nil); !strings.Contains(page, "Last test run") || !strings.Contains(page, `href="/tests?tool=t1"`) {
 		t.Fatalf("home:\n%s", page)
 	}
+	// Run this check, on the check's page: the run stays on that page and the
+	// page follows it, through htmx or as a plain form post.
+	resp, page = post(map[string]string{"HX-Request": "true", "HX-Target": "detail"}, url.Values{"tool": {"t1"}, "check": {"CORE-02"}, "view": {"check"}})
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("HX-Push-Url") != "/tests/CORE-02?tool=t1" ||
+		!strings.Contains(page, "CORE-02</span> accepts a learner") || !strings.Contains(page, `hx-get="/fragments/tests/CORE-02?tool=t1"`) {
+		t.Fatalf("run this check, htmx: %d %q\n%s", resp.StatusCode, resp.Header.Get("HX-Push-Url"), page)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for page = ""; time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if _, page = get(t, e.platform+"/fragments/tests/CORE-02?tool=t1", nil); !strings.Contains(page, "every 700ms") {
+			break
+		}
+	}
+	if !strings.Contains(page, `id="test-detail"`) || !strings.Contains(page, "✓ Passed") || strings.Contains(page, "every 700ms") {
+		t.Fatalf("CORE-02's page after its run:\n%s", page)
+	}
+	if resp, _ := post(nil, url.Values{"tool": {"t1"}, "check": {"CORE-02"}, "view": {"check"}}); resp.StatusCode != http.StatusSeeOther ||
+		resp.Header.Get("Location") != "/tests/CORE-02?tool=t1" {
+		t.Fatalf("run this check, form post: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	wait()
+	if resp, _ := get(t, e.platform+"/fragments/tests/SEC-99?tool=t1", nil); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("an unknown check's fragment: %d", resp.StatusCode)
+	}
+
 	if resp, _ := post(nil, url.Values{"tool": {"t1"}, "suite": {"fast"}}); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("an unknown suite: %d", resp.StatusCode)
 	}
