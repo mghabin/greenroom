@@ -27,6 +27,14 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 - The MCP server takes an integer argument written as `5.0` or `5e0`, as some agents write every number. In 0.1.0-rc.1, `list_exchanges` refused `limit: 5.0`.
 
+### Checks
+
+- When CORE-01 fails, its fix also names a tool that still trusts an earlier run's signing key: each Greenroom run signs with a new key unless `--key` names one.
+
+### Samples
+
+- The .NET tool fetches Greenroom's key set again within five seconds of seeing a key it does not know, not a minute. In 0.1.0-rc.1, a `greenroom test` started within a minute of a launch from `greenroom up`, as the tutorial goes, saw every launch rejected.
+
 ## [0.1.0-rc.1] - 2026-12-08
 
 The first release candidate of 0.1.0: a pre-release, to prove the release pipeline and gather feedback before 0.1.0. Use the Action as `mghabin/greenroom@v0.1.0-rc.1` and the image as `ghcr.io/mghabin/greenroom:0.1.0-rc.1`; the Action's `v0` tag and the image's `latest` tag arrive with 0.1.0.
