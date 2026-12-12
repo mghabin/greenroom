@@ -393,6 +393,32 @@ func beginLogin(t *testing.T, e *env) url.Values {
 	}
 }
 
+// A launch in a tab whose browser has not come back from the tool's login
+// is waiting, not passed: a tab can stop there for good.
+func TestLaunchWaitsForTheBrowser(t *testing.T) {
+	e := start(t, "get")
+	auth := beginLogin(t, e)
+	ex := e.onlyExchange(t)
+	if !ex.Waiting() {
+		t.Fatalf("a launch at its login is not waiting: %+v", ex)
+	}
+	if _, page := e.browse(t, "/"); !strings.Contains(page, `data-result="wait"`) || !strings.Contains(page, "… Waiting") {
+		t.Errorf("the timeline does not show the launch as waiting:\n%s", page)
+	}
+	if _, page := e.browse(t, "/exchanges/"+ex.ID); !strings.Contains(page, "is waiting for it to come back") {
+		t.Errorf("the exchange does not say what it waits for:\n%s", page)
+	}
+
+	resp, err := http.PostForm(e.platform+"/auth", auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if ex := e.onlyExchange(t); ex.Waiting() || !ex.OK() {
+		t.Errorf("a launch with its ID token: waiting %v, ok %v", ex.Waiting(), ex.OK())
+	}
+}
+
 func TestAuthRejectsBadRequests(t *testing.T) {
 	cases := []struct {
 		name  string

@@ -281,3 +281,33 @@ test("a launch replays with an edited claim, signed by Greenroom", async ({ page
   // does not (https://github.com/microsoft/playwright/issues/44135).
   expect(await violations(page)).toEqual([]);
 });
+
+// UI-08 in a tab: the browser makes the replay. The replay form's redirect
+// once carried the launch on to the tool inside the form's submission, which
+// the inspector's form-action 'self' blocked: the tab stayed blank.
+test("a launch replays with an edited claim in a new tab", async ({ page, context }) => {
+  const exchanges = await (await page.request.get("/api/exchanges")).json();
+  const first = exchanges.find(
+    (e: { kind: string; title: string }) => e.kind === "LtiResourceLinkRequest" && !e.title.startsWith("Replay"),
+  );
+  expect(first).toBeTruthy();
+  await page.goto(`/exchanges/${first.id}`);
+  await page.getByText("Replay with edits").click();
+  const box = page.getByLabel("ID token claims, as JSON");
+  const claims = JSON.parse(await box.inputValue());
+  claims.name = "Dana In A Tab";
+  await box.fill(JSON.stringify(claims, null, 2));
+  const [tab] = await Promise.all([
+    context.waitForEvent("page"),
+    page.getByRole("button", { name: "Open in a tab" }).click(),
+  ]);
+  // The tab reaches the tool's launch URL, past its login.
+  await expect(tab).toHaveURL(/^http:\/\/localhost:3000\/launch/);
+  const replays = (await (await page.request.get("/api/exchanges")).json()).filter(
+    (e: { title: string }) => e.title.startsWith(`Replay of ${first.id}`),
+  );
+  const replay = await (await page.request.get(`/api/exchanges/${replays[0].id}`)).json();
+  const token = replay.steps.find((s: { name: string }) => s.name === "ID token");
+  expect(token?.ok).toBe(true);
+  expect(token.detail).toContain("changed name");
+});

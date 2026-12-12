@@ -209,7 +209,7 @@ func launchOf(ex events.Exchange) (claims, summary map[string]any) {
 		if m, ok := st.Data["launch"].(map[string]any); ok && summary == nil {
 			summary = m
 		}
-		if st.Name == "ID token" && st.Token != nil {
+		if st.Name == events.StepIDToken && st.Token != nil {
 			claims = st.Token.Claims
 		}
 	}
@@ -258,8 +258,11 @@ func (s *Server) handleReplay(w http.ResponseWriter, r *http.Request) {
 		s.pruneReplays(now)
 		s.replays[rid] = pendingReplay{req: req, created: now}
 		s.mu.Unlock()
+		// A page that moves on, not a redirect: a redirect would make the
+		// launch's hops to the tool part of this form's submission, which
+		// form-action 'self' blocks.
 		q := url.Values{"replay": {rid}}
-		http.Redirect(w, r, "/launch?"+q.Encode(), http.StatusSeeOther)
+		s.render(w, r, http.StatusOK, inspector.GoTo("/launch?"+q.Encode()))
 		return
 	}
 

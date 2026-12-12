@@ -212,7 +212,7 @@ func (s *Server) unsolicited(pl *pendingLaunch) (url.Values, error) {
 	s.log.Start(newExchange(pl, now))
 	token, err := s.signLaunch(now, s.cfg.IDs.New("nonce"), *pl)
 	if err != nil {
-		s.log.Add(pl.exchangeID, events.Step{At: now, Name: "ID token", OK: false, Detail: err.Error()})
+		s.log.Add(pl.exchangeID, events.Step{At: now, Name: events.StepIDToken, OK: false, Detail: err.Error()})
 		return nil, fmt.Errorf("sign the ID token: %w", err)
 	}
 	out := url.Values{"id_token": {token}}
