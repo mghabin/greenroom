@@ -27,10 +27,6 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 - An exchange no longer lengthens the page past the panes. Text for screen readers only, such as a token table's caption, sat below the panes, so focusing a control there scrolled the whole inspector up and left a blank band.
 - The home page's **Last exchange** card updates live, as the timeline does. In 0.1.0-rc.1 it kept the exchange and result it had when the page loaded.
 
-### Checks
-
-- CORE-05 and CORE-06 judge a tool's deep linking response without adding its content to the course. In 0.1.0-rc.1, each run of the checks from the inspector or an agent added the tool's links to the course again.
-
 ### For agents and CI
 
 - The MCP server takes an integer argument written as `5.0` or `5e0`, as some agents write every number. In 0.1.0-rc.1, `list_exchanges` refused `limit: 5.0`.
@@ -38,6 +34,7 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 ### Checks
 
+- CORE-05 and CORE-06 judge a tool's deep linking response without adding its content to the course. In 0.1.0-rc.1, each run of the checks from the inspector or an agent added the tool's links to the course again.
 - When CORE-01 fails, its fix also names a tool that still trusts an earlier run's signing key: each Greenroom run signs with a new key unless `--key` names one.
 
 ### Samples
