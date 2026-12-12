@@ -22,6 +22,7 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 - A launch whose browser has not come back from the tool's login shows **… Waiting**, not **✓ Passed**, and its exchange says what it waits for. A launch in a tab can stop there for good, such as when the tool's login fails.
 - Fits a narrow window or a zoomed page: at 320 CSS px, such as a phone or 400% zoom, no view scrolls sideways. The header and its buttons wrap, and long URLs wrap in the timeline and an exchange's steps. In 0.1.0-rc.1 the header pushed every view wider than the window, and an exchange's request lines scrolled the whole detail pane sideways.
 - An exchange no longer lengthens the page past the panes. Text for screen readers only, such as a token table's caption, sat below the panes, so focusing a control there scrolled the whole inspector up and left a blank band.
+- The home page's **Last exchange** card updates live, as the timeline does. In 0.1.0-rc.1 it kept the exchange and result it had when the page loaded.
 
 ### For agents and CI
 

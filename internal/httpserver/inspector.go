@@ -107,11 +107,23 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 			LaunchURL: reg.ToolLaunchURL, RedirectURIs: reg.RedirectURIs,
 		})
 	}
-	if list := s.log.Latest(1, nil); len(list) > 0 {
-		h.Last = &list[0]
-	}
+	h.Last = s.lastExchange()
 	h.LastRun = s.lastRun()
 	s.page(w, r, http.StatusOK, inspector.SectionLaunches, "Launches", inspector.HomeView(h))
+}
+
+// lastExchange is the newest exchange, or nil before the first.
+func (s *Server) lastExchange() *events.Exchange {
+	if list := s.log.Latest(1, nil); len(list) > 0 {
+		return &list[0]
+	}
+	return nil
+}
+
+// handleLastExchange is GET /fragments/last-exchange: the home page's card
+// for the newest exchange, which refetches itself as exchanges change.
+func (s *Server) handleLastExchange(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusOK, inspector.LastExchange(s.lastExchange()))
 }
 
 // course builds a context's launch buttons for a tool: every member for

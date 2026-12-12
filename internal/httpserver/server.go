@@ -295,6 +295,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /keys", s.handleKeys)
 	m.HandleFunc("GET /scenario", s.handleScenario)
 	m.HandleFunc("GET /fragments/timeline", s.handleTimeline)
+	m.HandleFunc("GET /fragments/last-exchange", s.handleLastExchange)
 	// State-changing inspector actions accept only same-origin requests.
 	m.Handle("POST /launches/run", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleRunFromInspector)))
 	m.Handle("POST /exchanges/{id}/replay", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleReplay)))
