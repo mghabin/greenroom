@@ -1,6 +1,10 @@
 package inspector
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/mghabin/greenroom/internal/core/events"
+)
 
 // HomeView is the Launches section (UI-01).
 templ HomeView(h Home) {
@@ -21,16 +25,7 @@ templ HomeView(h Home) {
 			}
 		</nav>
 	}
-	if h.Last != nil {
-		<section class="card" aria-labelledby="last-title">
-			<h2 id="last-title">Last exchange</h2>
-			<p>
-				@ExchangeBadge(*h.Last)
-				<a href={ safeURL(exchangeURL(h.Last.ID)) } hx-get={ exchangeURL(h.Last.ID) } hx-target="#detail" hx-push-url="true">{ exchangeTitle(*h.Last) }</a>
-				<span class="muted small">{ clock(h.Last.Started) }</span>
-			</p>
-		</section>
-	}
+	@LastExchange(h.Last)
 	if h.LastRun != nil {
 		<section class="card" aria-labelledby="run-title">
 			<h2 id="run-title">Last test run</h2>
@@ -449,4 +444,23 @@ templ NotFound(what string) {
 	<h1>Not found</h1>
 	<p>{ what }</p>
 	<p><a href="/" hx-get="/" hx-target="#detail" hx-push-url="true">Back to launches</a></p>
+}
+
+// LastExchange is the home page's card for the newest exchange. It refetches
+// itself when the event stream reports changes, as the timeline does, so it
+// never shows an older exchange or result than the timeline beside it. Its
+// container is there before the first exchange, for that one to appear in.
+templ LastExchange(last *events.Exchange) {
+	<div id="last-exchange" hx-get="/fragments/last-exchange" hx-trigger="gr:exchange from:body" hx-sync="this:replace" hx-swap="outerHTML settle:0ms" hx-disinherit="*">
+		if last != nil {
+			<section class="card" aria-labelledby="last-title">
+				<h2 id="last-title">Last exchange</h2>
+				<p>
+					@ExchangeBadge(*last)
+					<a href={ safeURL(exchangeURL(last.ID)) } hx-get={ exchangeURL(last.ID) } hx-target="#detail" hx-push-url="true">{ exchangeTitle(*last) }</a>
+					<span class="muted small">{ clock(last.Started) }</span>
+				</p>
+			</section>
+		}
+	</div>
 }

@@ -20,6 +20,7 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 - The timeline and the Services section's activity no longer miss a filter change, or the last change of a launch, that comes just as they refresh. A missed one left the list filtered the old way, or without that change.
 - **Replay with edits** opens in a tab again. In 0.1.0-rc.1, the browser stopped the replay at the tool's login URL and the tab stayed blank, in Chrome and Edge at least: the inspector's Content Security Policy allows forms to post only to Greenroom, and the replay's redirects to the tool counted as part of the form.
 - A launch whose browser has not come back from the tool's login shows **… Waiting**, not **✓ Passed**, and its exchange says what it waits for. A launch in a tab can stop there for good, such as when the tool's login fails.
+- The home page's **Last exchange** card updates live, as the timeline does. In 0.1.0-rc.1 it kept the exchange and result it had when the page loaded.
 
 ### For agents and CI
 

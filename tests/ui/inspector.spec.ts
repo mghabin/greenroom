@@ -311,3 +311,13 @@ test("a launch replays with an edited claim in a new tab", async ({ page, contex
   expect(token?.ok).toBe(true);
   expect(token.detail).toContain("changed name");
 });
+
+// UI-04: the home page's Last exchange card follows the event stream, as
+// the timeline does, without a reload.
+test("the Last exchange card updates live", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#live")).toHaveText("Live");
+  await refuse(page);
+  await expect(page.locator("#last-exchange")).toContainText("✗ Failed");
+  await expect(page.locator("#last-exchange")).toContainText("Token request");
+});
