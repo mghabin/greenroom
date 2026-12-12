@@ -62,10 +62,10 @@ greenroom up --scenario greenroom.yaml
 
 Open `http://localhost:7357/`. Under *Quiz 1*, choose **Run with actions** for Noor Haddad. Greenroom launches the tool with its own browser, then sends the two actions. The exchange opens with the launch's steps and each action's result.
 
-- The **Services** section shows what the tool did with Greenroom's services: it asked for an access token with a client assertion signed by its key, read the roster page by page, and posted a score.
+- The **Services** section shows what the tool did with Greenroom's services: it asked for an access token with a client assertion signed by its key, read the roster, and posted a score.
 - The course's **Gradebook** shows Noor Haddad's score: 7 out of 10.
 
-Now choose **Add content** as Dana Rivera. Greenroom sends a deep linking request, and the tool answers at once with one resource link. The link joins the course, with launch buttons of its own.
+Now, under **Add content**, choose **Open in a tab as Dana Rivera**. Greenroom sends a deep linking request, and the tool answers at once with one resource link. The link joins the course, with launch buttons of its own.
 
 Stop Greenroom with `Ctrl+C` before the next step: `greenroom test` starts its own platform on the same port.
 

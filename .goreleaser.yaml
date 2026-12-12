@@ -150,7 +150,7 @@ release:
     name: greenroom
   prerelease: auto
   footer: |
-    Verify a download: check the signature on `checksums.txt`, then the file against it.
+    Verify a download: check the signature on `checksums.txt` with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), then the file against it. Without cosign, the last line alone checks the file against `checksums.txt`; the [README](https://github.com/mghabin/greenroom#from-a-release-archive) shows how on macOS and Windows, and how to put `greenroom` on your `PATH`.
 
     ```sh
     cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
