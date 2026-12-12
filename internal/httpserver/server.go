@@ -302,6 +302,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /tests/report", s.handleTestsReport)
 	m.HandleFunc("GET /tests/{id}", s.handleTestCheck)
 	m.HandleFunc("GET /fragments/tests", s.handleTestsFragment)
+	m.HandleFunc("GET /fragments/tests/{id}", s.handleTestCheckFragment)
 	m.Handle("POST /tests/run", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleRunTests)))
 	m.Handle("POST /keys/rotate", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleRotateFromInspector)))
 	m.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(inspector.Assets())))

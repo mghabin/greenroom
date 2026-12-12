@@ -94,7 +94,7 @@ func replayClaims(e events.Exchange) string {
 	}
 	var claims map[string]any
 	for _, st := range e.Steps {
-		if st.Name == "ID token" && st.Token != nil {
+		if st.Name == events.StepIDToken && st.Token != nil {
 			claims = st.Token.Claims
 		}
 	}

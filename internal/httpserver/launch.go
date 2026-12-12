@@ -442,7 +442,7 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	if token == "" {
 		var err error
 		if token, err = s.signLaunch(now, p.Get("nonce"), pl); err != nil {
-			s.log.Add(pl.exchangeID, events.Step{At: now, Name: "ID token", OK: false, Detail: err.Error()})
+			s.log.Add(pl.exchangeID, events.Step{At: now, Name: events.StepIDToken, OK: false, Detail: err.Error()})
 			http.Error(w, "could not sign the ID token", http.StatusInternalServerError)
 			return
 		}
@@ -495,7 +495,7 @@ func tokenStep(now time.Time, pl pendingLaunch, token, redirect string, out url.
 		}
 	}
 	step := events.Step{
-		At: now, Name: "ID token", OK: true, Detail: detail, Data: data,
+		At: now, Name: events.StepIDToken, OK: true, Detail: detail, Data: data,
 		Response: &events.Message{Method: http.MethodPost, URL: redirect, Params: shortenToken(out)},
 	}
 	if h, c, err := jws.Decode(token); err == nil {

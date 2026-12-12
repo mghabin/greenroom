@@ -23,11 +23,11 @@ templ TestsView(t Tests) {
 				<span class="muted small">One HTML file for a bug report: every result, and every message of each check that did not pass.</span>
 			</p>
 		}
-		@runForm(t.Tool, "", "", t.Running(), "Run every check", "")
+		@runForm(t.Tool, "", "", t.Running(), "Run every check", "", "")
 		for _, s := range t.Suites {
 			<section aria-labelledby={ "suite-" + s.ID }>
 				<h2 id={ "suite-" + s.ID }>{ s.Name } <span class="muted small">{ s.Intro }</span></h2>
-				@runForm(t.Tool, s.ID, "", t.Running(), "Run the "+s.ID+" suite", "")
+				@runForm(t.Tool, s.ID, "", t.Running(), "Run the "+s.ID+" suite", "", "")
 				<table>
 					<thead>
 						<tr><th scope="col">Check</th><th scope="col">Severity</th><th scope="col">Latest result</th><th scope="col"><span class="sr-only">Run</span></th></tr>
@@ -42,7 +42,7 @@ templ TestsView(t Tests) {
 								</td>
 								<td>{ c.Severity }</td>
 								<td>@checkResult(c)</td>
-								<td>@runForm(t.Tool, "", c.ID, t.Running(), "Run", c.ID)</td>
+								<td>@runForm(t.Tool, "", c.ID, t.Running(), "Run", c.ID, "")</td>
 							</tr>
 						}
 					</tbody>
@@ -56,37 +56,50 @@ templ TestsView(t Tests) {
 // TestDetailView is one check's page: what it does, why it matters, how to
 // pass it, and its latest result against the tool.
 templ TestDetailView(d TestDetail) {
-	<h1><span class="mono">{ d.Check.ID }</span> { d.Check.Title }</h1>
-	@toolChoices(d.Tools, "Tools")
-	<p class="muted">{ d.Suite } suite · { d.Check.Severity } · against { d.Tool }</p>
-	<section class="card" aria-labelledby="latest-title">
-		<h2 id="latest-title">Latest result</h2>
-		@checkResult(d.Check)
-		@runForm(d.Tool, "", d.Check.ID, d.Running, "Run this check", "")
-	</section>
-	<dl class="facts">
-		<dt>What it does</dt><dd>{ d.What }</dd>
-		<dt>Why it matters</dt><dd>{ d.Why }</dd>
-		<dt>How to fix it</dt><dd>{ d.Fix }</dd>
-		<dt>Launches</dt>
-		<dd>
-			<ol class="notes">
-				for _, l := range d.Launches {
-					<li>{ l }</li>
+	<div
+		id="test-detail"
+		if d.Running {
+			hx-get={ checkFragmentURL(d.Check.ID, d.Tool) }
+			hx-trigger="every 700ms"
+			hx-swap="outerHTML"
+			hx-disinherit="*"
+		}
+	>
+		<h1><span class="mono">{ d.Check.ID }</span> { d.Check.Title }</h1>
+		@toolChoices(d.Tools, "Tools")
+		<p class="muted">{ d.Suite } suite · { d.Check.Severity } · against { d.Tool }</p>
+		<section class="card" aria-labelledby="latest-title">
+			<h2 id="latest-title">Latest result</h2>
+			@checkResult(d.Check)
+			@runForm(d.Tool, "", d.Check.ID, d.Running, "Run this check", "", "check")
+		</section>
+		<dl class="facts">
+			<dt>What it does</dt>
+			<dd>{ d.What }</dd>
+			<dt>Why it matters</dt>
+			<dd>{ d.Why }</dd>
+			<dt>How to fix it</dt>
+			<dd>{ d.Fix }</dd>
+			<dt>Launches</dt>
+			<dd>
+				<ol class="notes">
+					for _, l := range d.Launches {
+						<li>{ l }</li>
+					}
+				</ol>
+			</dd>
+			<dt>Based on</dt>
+			<dd>
+				for i, b := range d.Basis {
+					if i > 0 {
+						{ ", " }
+					}
+					<a href={ safeURL(b.URL) } rel="noopener" target="_blank">{ b.Title }</a>
 				}
-			</ol>
-		</dd>
-		<dt>Based on</dt>
-		<dd>
-			for i, b := range d.Basis {
-				if i > 0 {
-					{ ", " }
-				}
-				<a href={ safeURL(b.URL) } rel="noopener" target="_blank">{ b.Title }</a>
-			}
-		</dd>
-	</dl>
-	<p><a href={ safeURL(testsURL(d.Tool)) } hx-get={ testsURL(d.Tool) } hx-target="#detail" hx-push-url="true">All checks</a></p>
+			</dd>
+		</dl>
+		<p><a href={ safeURL(testsURL(d.Tool)) } hx-get={ testsURL(d.Tool) } hx-target="#detail" hx-push-url="true">All checks</a></p>
+	</div>
 }
 
 // checkResult is a check's latest result: a badge, the reason, and links to
@@ -170,7 +183,9 @@ templ runStatus(t Tests) {
 
 // runForm starts a run: every check, one suite or one check. what names the
 // check for screen readers when the button says only Run.
-templ runForm(tool, suite, check string, running bool, label, what string) {
+// runForm starts a run. view is "check" on a check's own page, which the
+// run then stays on; otherwise it shows the Tests section.
+templ runForm(tool, suite, check string, running bool, label, what, view string) {
 	<form class="run" method="post" action="/tests/run" hx-post="/tests/run" hx-target="#detail" hx-disabled-elt="find button">
 		<input type="hidden" name="tool" value={ tool }/>
 		if suite != "" {
@@ -178,6 +193,9 @@ templ runForm(tool, suite, check string, running bool, label, what string) {
 		}
 		if check != "" {
 			<input type="hidden" name="check" value={ check }/>
+		}
+		if view != "" {
+			<input type="hidden" name="view" value={ view }/>
 		}
 		<button type="submit" class="secondary" disabled?={ running }>
 			{ label }

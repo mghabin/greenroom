@@ -43,13 +43,19 @@ h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
 h3 { font-size: .95rem; margin: 1rem 0 .4rem; }
 .muted { color: var(--muted); }
 .small { font-size: .85rem; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Pinned to the top left: where the text would otherwise sit, below the panes
+   or deep in a scrolled one, it would lengthen the page past the panes. */
+.sr-only { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: .5rem; top: .5rem; z-index: 10; background: var(--card); padding: .5rem; }
 
 /* Three panes (UI-02): sections, timeline, detail. */
-.app { display: grid; grid-template-columns: 11rem 21rem 1fr; grid-template-rows: auto 1fr; height: 100vh; }
-.top { grid-column: 1 / -1; display: flex; gap: 1rem; align-items: baseline; padding: .6rem 1rem; border-bottom: 1px solid var(--line); background: var(--card); }
+/* minmax(0, ...) and min-width: 0 let a pane be narrower than its longest
+   word, so a long URL wraps or scrolls inside its pane instead of widening
+   the page (A11Y-01: reflow at 320 CSS px). */
+.app { display: grid; grid-template-columns: 11rem 21rem minmax(0, 1fr); grid-template-rows: auto 1fr; height: 100vh; }
+.app > * { min-width: 0; }
+.top { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; padding: .6rem 1rem; border-bottom: 1px solid var(--line); background: var(--card); }
 .brand { font-weight: 700; color: var(--accent); text-decoration: none; }
 .top .live { margin-left: auto; }
 .nav { border-right: 1px solid var(--line); padding: .75rem .5rem; overflow: auto; }
@@ -64,13 +70,14 @@ h3 { font-size: .95rem; margin: 1rem 0 .4rem; }
 .timeline li a:hover { background: var(--card); }
 .timeline li a[aria-current] { background: var(--card); box-shadow: inset 3px 0 0 var(--accent); }
 .timeline .when { grid-column: 2; font-size: .8rem; color: var(--muted); }
+.timeline .title { overflow-wrap: anywhere; }
 .timeline .empty { padding: 0 1rem; }
 .detail { overflow: auto; padding: 1rem 1.5rem 2rem; }
 /* The detail pane scrolls on its own, so the keyboard can reach it (A11Y-01). */
 .detail:focus-visible { outline-offset: -2px; }
 .foot { font-size: .8rem; margin-top: 2rem; }
 @media (max-width: 900px) {
-  .app { grid-template-columns: 1fr; grid-template-rows: auto; height: auto; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; height: auto; }
   .nav, .timeline { border-right: 0; border-bottom: 1px solid var(--line); }
   .nav ul { display: flex; flex-wrap: wrap; gap: .25rem; }
 }
@@ -118,6 +125,8 @@ form.rotate select { min-height: 28px; font: inherit; font-size: .88rem; padding
 .step.fail { border-left-color: var(--fail); }
 .step header { display: flex; flex-wrap: wrap; gap: .6rem; align-items: baseline; }
 .step header strong { font-size: 1rem; }
+/* Request lines and redirects carry long URLs: wrap them anywhere. */
+.step code { overflow-wrap: anywhere; }
 /* A disclosure toggle is a target: at least 24 px tall (WCAG 2.2, 2.5.8). */
 details > summary { cursor: pointer; color: var(--muted); min-height: 24px; padding: .1rem 0; }
 .notes { margin: .25rem 0 0; padding-left: 1.1rem; font-size: .85rem; }

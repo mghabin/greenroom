@@ -26,6 +26,25 @@ templ AutoPost(action string, fields []Field, nonce string) {
 	</html>
 }
 
+// GoTo is the page that sends the browser on to href at once, as a new
+// navigation. A form's response cannot redirect on to a tool: the inspector's
+// form-action 'self' covers every redirect after a form is sent, so browsers
+// stop at the tool's login URL. The link is for a browser that ignores the
+// refresh.
+templ GoTo(href string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta http-equiv="refresh" content={ "0; url=" + href }/>
+			<title>Greenroom: starting the launch</title>
+		</head>
+		<body>
+			<p><a href={ safeURL(href) }>Start the launch</a></p>
+		</body>
+	</html>
+}
+
 // LaunchError is the page shown when Greenroom stops a launch because one
 // rule failed. It says what, why and how to fix it (USE-02).
 templ LaunchError(heading string, c events.Check) {
