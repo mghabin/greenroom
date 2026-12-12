@@ -2,3 +2,11 @@
 .github
 **/*_test.go
 docs
+
+# Local build output and dependencies: images build their own.
+samples/dotnet-tool/bin
+samples/dotnet-tool/obj
+samples/python-tool/.venv
+**/__pycache__
+**/node_modules
+tests/ui/test-results
