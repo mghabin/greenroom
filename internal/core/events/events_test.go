@@ -38,6 +38,25 @@ func TestExchangeOK(t *testing.T) {
 	}
 }
 
+func TestExchangeWaiting(t *testing.T) {
+	login := Step{Name: "Login initiation", OK: true}
+	auth := Step{Name: "Authentication request", OK: true}
+	for name, c := range map[string]struct {
+		e    Exchange
+		want bool
+	}{
+		"a launch at its login":          {Exchange{Kind: "LtiResourceLinkRequest", Steps: []Step{login}}, true},
+		"a launch at its authentication": {Exchange{Kind: "LtiDeepLinkingRequest", Steps: []Step{login, auth}}, true},
+		"a launch with its ID token":     {Exchange{Kind: "LtiResourceLinkRequest", Steps: []Step{login, auth, {Name: StepIDToken, OK: true}}}, false},
+		"a launch that failed":           {Exchange{Kind: "LtiResourceLinkRequest", Steps: []Step{login, {Name: "Authentication request"}}}, false},
+		"a token request":                {Exchange{Kind: "TokenRequest", Steps: []Step{{Name: "Token request", OK: true}}}, false},
+	} {
+		if got := c.e.Waiting(); got != c.want {
+			t.Errorf("%s: Waiting() = %v, want %v", name, got, c.want)
+		}
+	}
+}
+
 func TestLogConcurrent(t *testing.T) {
 	l := NewLog(10)
 	l.Start(Exchange{ID: "x", Kind: "launch", Started: time.Now()})

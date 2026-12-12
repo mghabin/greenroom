@@ -25,7 +25,7 @@ templ HomeView(h Home) {
 		<section class="card" aria-labelledby="last-title">
 			<h2 id="last-title">Last exchange</h2>
 			<p>
-				@Badge(h.Last.OK())
+				@ExchangeBadge(*h.Last)
 				<a href={ safeURL(exchangeURL(h.Last.ID)) } hx-get={ exchangeURL(h.Last.ID) } hx-target="#detail" hx-push-url="true">{ exchangeTitle(*h.Last) }</a>
 				<span class="muted small">{ clock(h.Last.Started) }</span>
 			</p>

@@ -6,6 +6,7 @@ package events
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -109,10 +110,31 @@ type Exchange struct {
 	Steps   []Step    `json:"steps"`
 }
 
+// StepIDToken names the step of a launch where Greenroom signs the ID token
+// and posts it to the tool.
+const StepIDToken = "ID token"
+
 // OK reports whether every step so far succeeded.
 func (e Exchange) OK() bool {
 	for _, s := range e.Steps {
 		if !s.OK {
+			return false
+		}
+	}
+	return true
+}
+
+// Waiting reports whether the exchange is a launch that has not reached its
+// ID token, with no step failed: the browser went to the tool's login and
+// has not come back with an authentication request. A launch in a tab can
+// stop there for good, such as when the tool's login fails, so it is not
+// shown as passed.
+func (e Exchange) Waiting() bool {
+	if !strings.HasPrefix(e.Kind, "Lti") || !e.OK() {
+		return false
+	}
+	for _, s := range e.Steps {
+		if s.Name == StepIDToken {
 			return false
 		}
 	}

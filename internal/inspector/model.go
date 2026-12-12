@@ -548,6 +548,14 @@ func okClass(b bool) string {
 	return "fail"
 }
 
+// exchangeResult is a timeline entry's data-result: ok, fail or wait.
+func exchangeResult(e events.Exchange) string {
+	if e.Waiting() {
+		return "wait"
+	}
+	return okClass(e.OK())
+}
+
 func exchangeURL(id string) string { return "/exchanges/" + url.PathEscape(id) }
 
 func sortedKeys(m map[string][]string) []string {
