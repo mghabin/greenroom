@@ -3,12 +3,24 @@ package scenario
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"text/template"
 )
 
-// SchemaURL is where editors fetch the scenario JSON Schema for completion and checks.
-const SchemaURL = "https://raw.githubusercontent.com/mghabin/greenroom/main/schema/greenroom.schema.json"
+// SchemaURL is where editors fetch the scenario JSON Schema for completion
+// and checks, for a scenario written by the given version of Greenroom: a
+// release's own tag, so that the schema matches the binary, and main for a
+// development build.
+func SchemaURL(version string) string {
+	ref := "main"
+	if releaseVersion.MatchString(version) && !strings.Contains(version, "SNAPSHOT") {
+		ref = "v" + version
+	}
+	return "https://raw.githubusercontent.com/mghabin/greenroom/" + ref + "/schema/greenroom.schema.json"
+}
+
+var releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`)
 
 // StarterOptions are the answers greenroom init collects (CFG-03).
 type StarterOptions struct {
@@ -19,6 +31,8 @@ type StarterOptions struct {
 	JWKSURL        string
 	// AcceptedText is text that appears only on the tool's page after a successful launch.
 	AcceptedText string
+	// Version is Greenroom's version, which picks the schema the file names.
+	Version string
 }
 
 // Starter renders a commented scenario for one tool and checks that it loads.
@@ -46,8 +60,8 @@ func q(s string) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-var starterTmpl = template.Must(template.New("starter").Funcs(template.FuncMap{"q": q}).Parse(
-	`# yaml-language-server: $schema=` + SchemaURL + `
+var starterTmpl = template.Must(template.New("starter").Funcs(template.FuncMap{"q": q, "schema": SchemaURL}).Parse(
+	`# yaml-language-server: $schema={{schema .Version}}
 # Greenroom scenario: the LMS Greenroom pretends to be when it launches your tool.
 # Start it with:  greenroom up --scenario <this file>
 # The first line gives editors completion and checks for every field.
@@ -108,6 +122,12 @@ memberships:
 
 # Options for the commands that load this scenario, by flag name. A flag or a
 # GREENROOM_* environment variable beats them.
-# options:
-#   token-lifetime: 30s
+options:
+  # Sign with this key on every run, so the copy of Greenroom's key set your
+  # tool caches stays valid from one run to the next. Greenroom makes the
+  # file the first time, next to this one. It is a test key: keep it out of
+  # version control. Remove the line for a new key in memory each run.
+  key: greenroom-key.pem
+  # addr: 127.0.0.1:7357   # where Greenroom listens; the issuer follows the port
+  # token-lifetime: 30s
 `))

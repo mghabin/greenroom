@@ -10,3 +10,7 @@ samples/python-tool/.venv
 **/__pycache__
 **/node_modules
 tests/ui/test-results
+
+# What following the tutorials leaves in a sample: the scenario and its key.
+samples/*/greenroom.yaml
+samples/*/greenroom-key.pem

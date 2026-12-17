@@ -27,6 +27,9 @@ import (
 	"github.com/mghabin/greenroom/internal/httpserver"
 )
 
+// defaultAddr is where Greenroom listens unless told otherwise.
+const defaultAddr = "127.0.0.1:7357"
+
 // platformFlags are the flags of the commands that run the platform: the
 // scenario, where to listen, and how to sign.
 type platformFlags struct {
@@ -37,9 +40,13 @@ type platformFlags struct {
 	issuer   string
 	hosts    []string
 	key      string
-	clock    string
-	seed     string
-	verbose  bool
+	// keyCreated says that the file --key names was not there, so
+	// Greenroom made the key and wrote it there. signingKey sets it before
+	// it hands over the key.
+	keyCreated bool
+	clock      string
+	seed       string
+	verbose    bool
 	// tokenLifetime is how long access tokens for the services work (TOK-03).
 	tokenLifetime time.Duration
 	// tls says whether and how to serve HTTPS (CMP-04).
@@ -60,10 +67,10 @@ func (f *platformFlags) register(cmd *cobra.Command, tool string) {
 	fs.StringVar(&f.scenario, "scenario", "", "scenario file (default: the built-in Greenroom Academy demo)")
 	fs.StringVar(&f.login, "tool-login-url", "", "override "+tool+" login URL")
 	fs.StringVar(&f.launch, "tool-launch-url", "", "override "+tool+" launch URL (target_link_uri)")
-	fs.StringVar(&f.addr, "addr", "127.0.0.1:7357", "address to listen on (loopback by default)")
+	fs.StringVar(&f.addr, "addr", defaultAddr, "address to listen on (loopback by default)")
 	fs.StringVar(&f.issuer, "issuer", "", "issuer and base URL (default: the scenario's, else http://localhost:<port>, or https:// with TLS)")
 	fs.StringArrayVar(&f.hosts, "allow-host", nil, "an extra Host header value to accept; repeat for more")
-	fs.StringVar(&f.key, "key", "", "sign with this RSA private key (PEM) instead of a new in-memory key")
+	fs.StringVar(&f.key, "key", "", "sign with this RSA private key (PEM) instead of a new in-memory key; made there if the file does not exist")
 	fs.StringVar(&f.clock, "clock", "", "freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it")
 	fs.StringVar(&f.seed, "seed", "", "make exchange IDs and message hints follow a fixed sequence, for reproducible runs")
 	fs.BoolVar(&f.verbose, "verbose", false, "log every request, with tokens in full")
@@ -85,7 +92,7 @@ func (f *platformFlags) signingKey() func() (*keys.Key, error) {
 	go func() {
 		var r result
 		if file != "" {
-			r.key, r.err = keys.Load(file)
+			r.key, f.keyCreated, r.err = keys.LoadOrCreate(file)
 		} else {
 			r.key, r.err = keys.Generate()
 		}
@@ -188,7 +195,14 @@ func (f *platformFlags) start(cmd string, sc *scenario.Scenario, source string, 
 
 	ln, err := net.Listen("tcp", f.addr)
 	if err != nil {
-		return nil, environment(fmt.Sprintf("%s: cannot listen on %s: %v\nIf another Greenroom is running there, stop it, or choose another address with --addr.", cmd, f.addr, err))
+		hint := "If another Greenroom is running there, stop it, or choose another address with --addr."
+		if cmd == "greenroom test" {
+			// The address is the one the tool trusts: another one changes
+			// the issuer, and the tool rejects every launch.
+			hint = "greenroom test starts its own Greenroom at this address, the one your tool trusts. If greenroom up is running there, stop it (Ctrl+C) and run the checks again.\n" +
+				"Another --addr also changes the issuer, unless the scenario or --issuer sets it, so your tool would have to trust that issuer too."
+		}
+		return nil, environment(fmt.Sprintf("%s: cannot listen on %s: %v\n%s", cmd, f.addr, err, hint))
 	}
 	scheme := "http"
 	if f.tls.enabled() {
@@ -228,6 +242,9 @@ func (f *platformFlags) start(cmd string, sc *scenario.Scenario, source string, 
 		if kerr != nil {
 			ln.Close()
 			return nil, usage(fmt.Sprintf("%s: %v", cmd, kerr))
+		}
+		if f.keyCreated {
+			fmt.Fprintf(stderr, "Made a signing key and wrote it to %s. Greenroom signs with it on every run that names it, so your tool's cached copy of the key set stays valid. It is a test key: keep it out of version control.\n", f.key)
 		}
 		srv, err = httpserver.New(cfg, k)
 	} else {

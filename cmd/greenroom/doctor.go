@@ -99,12 +99,18 @@ func runDoctor(ctx context.Context, a *app, f *doctorFlags) error {
 	return nil
 }
 
-// nextCommand is the greenroom test command for the same scenario and tool.
+// nextCommand is the greenroom test command for the same scenario, tool
+// and address: the address is the issuer's port, which the tool trusts.
 func (f *doctorFlags) nextCommand() string {
+	addr := f.platform.addr
+	if addr == defaultAddr || f.platform.sc != nil && f.platform.sc.Options["addr"] != nil {
+		addr = "" // greenroom test finds it on its own
+	}
 	cmd := []string{"greenroom test"}
 	for _, fl := range []struct{ name, value string }{
 		{"--scenario", f.platform.scenario}, {"--tool", f.tool},
 		{"--tool-login-url", f.platform.login}, {"--tool-launch-url", f.platform.launch},
+		{"--addr", addr},
 	} {
 		if fl.value != "" {
 			cmd = append(cmd, fl.name, fl.value)

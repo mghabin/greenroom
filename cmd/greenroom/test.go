@@ -64,7 +64,7 @@ run was interrupted.`,
 	fs.SortFlags = false
 	fs.StringVar(&f.tool, "tool", "", "the tool to test, by name (default: the scenario's only tool)")
 	fs.StringSliceVar(&f.sel.Suites, "suite", nil, "run these suites: core, security, services (default: all)")
-	fs.StringSliceVar(&f.sel.Checks, "check", nil, "run these checks, such as SEC-10; repeat the flag or separate with commas")
+	fs.StringSliceVar(&f.sel.Checks, "check", nil, "run these checks, such as SEC-10; repeat the flag or separate with commas. With --suite, both run")
 	fs.StringSliceVar(&f.sel.Skip, "skip", nil, "leave these checks out")
 	fs.BoolVar(&f.strict, "strict", false, "fail the run on warnings too")
 	fs.StringVar(&f.junit, "junit", "", "also write a JUnit XML report to this file")

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -27,6 +28,11 @@ func envName(flag string) string {
 
 // notConfigurable are the flags only the command line sets.
 var notConfigurable = map[string]bool{"help": true, "version": true}
+
+// fileOptions are the flags that name a file. In a scenario's options, a
+// relative path is relative to the scenario's folder, so that a scenario
+// finds its files from wherever Greenroom runs.
+var fileOptions = map[string]bool{"key": true, "tls-cert": true, "tls-key": true}
 
 // applyEnv sets each flag the command line did not give from its
 // environment variable. A list flag takes a comma-separated list.
@@ -92,6 +98,9 @@ func applyOptions(cmd *cobra.Command, source string, options map[string]any) err
 			return usage(fmt.Sprintf("%s %v", where, err))
 		}
 		for _, v := range values {
+			if fileOptions[flag] && v != "" && !filepath.IsAbs(v) {
+				v = filepath.Join(filepath.Dir(source), v)
+			}
 			if err := cmd.Flags().Set(flag, v); err != nil {
 				return usage(fmt.Sprintf("%s: %v", where, err))
 			}

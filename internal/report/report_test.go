@@ -438,6 +438,30 @@ func TestGotShowsWhatCameBack(t *testing.T) {
 	}
 }
 
+// A launch the tool turned away quotes the start of what it said, as text.
+func TestFindingQuotesTheResponse(t *testing.T) {
+	for body, want := range map[string]string{
+		"invalid id_token: ERR_JWKS_NO_MATCHING_KEY": `"invalid id_token: ERR_JWKS_NO_MATCHING_KEY"`,
+		"<html><head><title>x</title><style>p{}</style></head><body>\n<h1>Launch failed</h1>\n<p>unknown issuer &amp; key</p><script>alert(1)</script></body></html>": `"Launch failed unknown issuer & key"`,
+		strings.Repeat("a", 300): `"` + strings.Repeat("a", 200) + `…"`,
+		"  \n ":                  "",
+	} {
+		if got := excerpt(body); got != want {
+			t.Errorf("excerpt(%.40q) = %s, want %s", body, got, want)
+		}
+	}
+	r := checks.Result{ID: "CORE-01", Check: lookup(t, "CORE-01"), Status: checks.Failed, Got: launch.Rejected, Attempts: []checks.AttemptResult{{Observation: checks.Observation{
+		Outcome: launch.Outcome{Verdict: launch.Rejected, Evidence: launch.Evidence{Status: 401, URL: "http://tool.test/launch", Body: "no key"}},
+	}}}}
+	var quoted bool
+	for _, d := range (finding{result: r, kind: kindFailed}).details() {
+		quoted = quoted || d.label == "response" && d.text == `"no key"`
+	}
+	if !quoted {
+		t.Errorf("a rejected launch's finding does not quote the response: %+v", (finding{result: r, kind: kindFailed}).details())
+	}
+}
+
 // Checks skipped for a reason are explained once per reason, after what did
 // not pass; checks skipped on request are not explained at all.
 func TestSkippedReasons(t *testing.T) {

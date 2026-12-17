@@ -276,6 +276,10 @@ func TestStarter(t *testing.T) {
 	if !strings.Contains(string(out), "# deep_linking_url:") {
 		t.Fatal("unset options should stay as comments")
 	}
+	// Every run signs with the same key, made the first time (KEY-01).
+	if s.Options["key"] != "greenroom-key.pem" {
+		t.Fatalf("options: %#v", s.Options)
+	}
 	if _, err := Starter(StarterOptions{LoginURL: "nope", LaunchURL: "http://x/launch"}); err == nil {
 		t.Fatal("a bad URL produced a starter file")
 	}
@@ -374,8 +378,16 @@ func TestStarterHasSchemaLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(out), "# yaml-language-server: $schema="+SchemaURL+"\n") {
+	if !strings.HasPrefix(string(out), "# yaml-language-server: $schema="+SchemaURL("")+"\n") {
 		t.Fatalf("starter does not begin with the schema line:\n%s", out)
+	}
+	// A release names its own schema; a development build or a snapshot, main's.
+	for version, ref := range map[string]string{
+		"0.1.0": "v0.1.0", "0.1.0-rc.3": "v0.1.0-rc.3", "dev": "main", "": "main", "0.1.0-rc.2-SNAPSHOT-cfa772b": "main",
+	} {
+		if got, want := SchemaURL(version), "https://raw.githubusercontent.com/mghabin/greenroom/"+ref+"/schema/greenroom.schema.json"; got != want {
+			t.Errorf("SchemaURL(%q) = %s, want %s", version, got, want)
+		}
 	}
 	if !strings.Contains(string(out), `"<b>ok</b> & done"`) {
 		t.Fatalf("accepted text was escaped:\n%s", out)

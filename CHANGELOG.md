@@ -6,6 +6,20 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 ## [Unreleased]
 
+### Launches
+
+- Greenroom signs with the same key from run to run when you name a key file: `--key`, or `key` in the scenario's options, makes the file if it does not exist. `greenroom init` now writes `key: greenroom-key.pem`. In 0.1.0-rc.2 each run signed with a new key unless you made one with openssl, and a tool whose key set cache waits before fetching again, such as one on jose, which waits 30 s, rejected every launch of the next run.
+- In a scenario's `options`, the files `key`, `tls-cert` and `tls-key` name are relative to the scenario's folder, not to where Greenroom runs.
+- `greenroom init` names the scenario schema of its own release, not `main`'s.
+
+### Checks
+
+- A launch the tool rejected shows the start of the tool's response, such as `invalid id_token: ERR_JWKS_NO_MATCHING_KEY`, in `greenroom test`'s report and its JUnit and GitHub annotations. In 0.1.0-rc.2 only `--html` and `--json` showed it.
+- When CORE-01 fails, the other checks that want a launch accepted say it probably has the same cause, instead of only their own fixes.
+- `greenroom test` with `greenroom up` still running says to stop it. In 0.1.0-rc.2 it suggested another `--addr`, which changes the issuer, so the tool rejected every launch.
+- `greenroom doctor`'s next command keeps the `--addr` it ran with.
+- SEC-09's fix notes that many JWT libraries do not check `iat` on their own, and SEC-17 says why to check `target_link_uri` even if the tool never redirects to it.
+
 ### Samples
 
 - The .NET reference tool answers deep linking requests, publishes its key at `/jwks`, and after a launch reads the roster and posts a grade at `/api/roster` and `/api/grade`, as the Python one does. It passes every check, deep linking and the services suite included. In 0.1.0-rc.2 it skipped those 8 checks.

@@ -118,6 +118,12 @@ options:
 	if code, _, errb := runCmd("up", "--scenario", path, "--addr", "127.0.0.1:0"); code != exitUsage || !strings.Contains(errb, "RFC 3339") {
 		t.Errorf("options.clock: code %d, stderr %q", code, errb)
 	}
+	// A file an option names is relative to the scenario's folder.
+	write("  key: keys/greenroom-key.pem\n")
+	if code, _, errb := runCmd("up", "--scenario", path, "--addr", "127.0.0.1:0"); code != exitUsage ||
+		!strings.Contains(errb, filepath.Join(filepath.Dir(path), "keys", "greenroom-key.pem")) {
+		t.Errorf("options.key: code %d, stderr %q", code, errb)
+	}
 	write("  clok: yesterday\n")
 	if code, _, errb := runCmd("test", "--scenario", path); code != exitUsage || !strings.Contains(errb, "Did you mean clock?") {
 		t.Errorf("options.clok: code %d, stderr %q", code, errb)

@@ -112,7 +112,7 @@ var catalogue = []*Check{
 		Basis:  []Basis{basisCore},
 		What:   "Launches the tool as an instructor with a complete, valid ID token.",
 		Why:    "This is the launch every LMS sends. It is also the positive control: until it passes, a rejection proves nothing, so the security checks are inconclusive.",
-		Fix:    "Open the exchange in the inspector to see the step that failed. Usually the tool's registration (issuer, client ID, deployment ID, key set URL) does not match Greenroom's. If the tool accepted an earlier Greenroom's launches, it may still trust that run's key: each run signs with a new key unless --key names one. Restart the tool, or make it fetch the key set again when a token names a key it does not know.",
+		Fix:    "Read the tool's response above, or open the exchange: in the inspector under greenroom up, or with greenroom test --html. Usually the tool's registration (issuer, client ID, deployment ID, key set URL) does not match Greenroom's. If the tool accepted an earlier Greenroom's launches, it may still trust that run's key: each run signs with a new key unless --key or the scenario's options.key names a file, as greenroom init's scenario does. Tools that cache the key set may also wait before they fetch it again, such as 30 s with jose; give Greenroom a key file, or restart the tool.",
 		Expect: launch.Accepted, Attempts: []Attempt{valid(Instructor)},
 	},
 	{
@@ -257,7 +257,7 @@ var catalogue = []*Check{
 		Basis:  []Basis{basisSF},
 		What:   "Sends a token whose iat is 10 minutes in the future, beyond any sensible clock skew.",
 		Why:    "A token from the future points at a forged token or a badly wrong clock, and it stays valid longer than it should.",
-		Fix:    "Reject tokens whose iat is later than now plus a small skew allowance.",
+		Fix:    "Reject tokens whose iat is later than now plus a small skew allowance. Many JWT libraries do not check iat on their own: jose's jwtVerify, for one, checks it only with maxTokenAge.",
 		Expect: launch.Rejected, Attempts: []Attempt{
 			changed(mutate.Claims, "iat 10 minutes in the future", shiftTimes(10*time.Minute, 15*time.Minute)),
 		},
@@ -340,8 +340,8 @@ var catalogue = []*Check{
 		ID: "SEC-17", Title: "rejects a target_link_uri outside its own domain", Suite: Security, Severity: Error,
 		Basis:  []Basis{basisIG},
 		What:   "Sets the target_link_uri claim to a URL on another domain. The signature is valid.",
-		Why:    "A tool that redirects to target_link_uri without checking it is an open redirect, signed by the LMS.",
-		Fix:    "Check that target_link_uri is one of your own URLs before you redirect to it.",
+		Why:    "A tool that redirects to target_link_uri without checking it is an open redirect, signed by the LMS. A tool that ignores the claim also accepts a launch meant for another tool's address, so check it even if you never redirect.",
+		Fix:    "Check that target_link_uri is one of your own URLs before you redirect to it or accept the launch.",
 		Expect: launch.Rejected, Attempts: []Attempt{
 			changed(mutate.Claims, "target_link_uri set to https://attacker.example/launch",
 				mutate.SetClaim(lti.ClaimPrefix+"target_link_uri", "https://attacker.example/launch")),

@@ -10,11 +10,15 @@ package report
 import (
 	"cmp"
 	"fmt"
+	"html"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mghabin/greenroom/internal/core/checks"
+	"github.com/mghabin/greenroom/internal/core/launch"
 )
 
 // Run says what a report is about.
@@ -176,6 +180,10 @@ type finding struct {
 	// ids lists the checks of a group, in run order; nil for one check that
 	// made launches.
 	ids []string
+	// controlFailed says that CORE-01, the plainest valid launch, failed
+	// too, which is the likelier cause when this check wanted a launch
+	// accepted.
+	controlFailed bool
 }
 
 // findings lists what a summary must explain, most serious first: checks
@@ -188,13 +196,20 @@ type finding struct {
 func findings(rep *checks.Report) []finding {
 	var out []finding
 	groups := map[string]int{}
+	controlFailed := false
+	for _, r := range rep.Results {
+		if r.ID == checks.ControlID && kindOf(r, rep.Strict) == kindFailed {
+			controlFailed = true
+		}
+	}
 	for _, r := range rep.Results {
 		k := kindOf(r, rep.Strict)
 		if (k == kindPassed && !r.Unneeded()) || (k == kindSkipped && r.Reason == checks.SkippedByChoice) {
 			continue
 		}
 		if len(r.Attempts) > 0 && k != kindSkipped {
-			out = append(out, finding{kind: k, result: r})
+			out = append(out, finding{kind: k, result: r,
+				controlFailed: controlFailed && r.ID != checks.ControlID && r.Check != nil && !r.Check.Negative()})
 			continue
 		}
 		key := fmt.Sprintf("%d %s", k, r.Reason)
@@ -251,6 +266,30 @@ func got(a checks.AttemptResult) string {
 		s += "; what it sent failed: " + strings.Join(a.Problems, "; ")
 	}
 	return s
+}
+
+// excerptRunes is how much of a response body a finding quotes.
+const excerptRunes = 200
+
+var (
+	hiddenHTML = regexp.MustCompile(`(?is)<(script|style|head)\b.*?</(script|style|head)\s*>`)
+	htmlTag    = regexp.MustCompile(`(?s)<[^>]*>`)
+)
+
+// excerpt is the start of a response body as text, quoted: an HTML page's
+// visible text, with its whitespace collapsed.
+func excerpt(body string) string {
+	if strings.Contains(body, "<") {
+		body = html.UnescapeString(htmlTag.ReplaceAllString(hiddenHTML.ReplaceAllString(body, " "), " "))
+	}
+	body = strings.Join(strings.Fields(body), " ")
+	if body == "" {
+		return ""
+	}
+	if utf8.RuneCountInString(body) > excerptRunes {
+		body = string([]rune(body)[:excerptRunes]) + "…"
+	}
+	return fmt.Sprintf("%q", body)
 }
 
 // explainCommand is how to read a check's documentation.
@@ -324,11 +363,20 @@ func (f finding) details() []detail {
 		add("got", got(a))
 		add("when", a.Change)
 		add("reason", a.Reason)
+		if a.Verdict != launch.Accepted {
+			// What a tool says when it turns a launch away is often the
+			// whole answer, such as an unknown key or issuer.
+			add("response", excerpt(a.Evidence.Body))
+		}
 		add("warning", a.Warning)
 	}
 	if r.Check != nil {
 		add("why", r.Check.Why)
-		add("fix", r.Check.Fix)
+		if f.controlFailed {
+			add("fix", checks.ControlID+" failed too, and probably for the same reason: fix it first, then run the checks again. "+r.Check.Fix)
+		} else {
+			add("fix", r.Check.Fix)
+		}
 	}
 	if f.kind == kindWarning {
 		add("note", warningNote)
