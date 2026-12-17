@@ -445,12 +445,12 @@ Budgets are measured on GitHub's `ubuntu-latest` runner with the release build (
 
 ## 10. Open questions
 
-| ID | Question | Decide by |
-|---|---|---|
-| Q1 | Is `greenroom` free as a Homebrew, Scoop and winget package name? Fallback: `greenroom-cli`. | Phase 0 |
-| Q2 | Default login-initiation method (GET or POST), based on what major LMSs document. | M1 |
-| Q3 | Default clock-skew allowance and token lifetimes. | M2 |
-| Q4 | Which LMSs the first personas cover, based on what users ask for after v0.1. | v0.2 |
+| ID | Question | Decide by | Decision |
+|---|---|---|---|
+| Q1 | Is `greenroom` free as a Homebrew, Scoop and winget package name? Fallback: `greenroom-cli`. | Phase 0 | `greenroom`, in Greenroom's own Homebrew tap (`mghabin/tap/greenroom`) and Scoop bucket (`mghabin/greenroom`), where the name cannot clash. winget is still to check when it is added (DST-03). |
+| Q2 | Default login-initiation method (GET or POST), based on what major LMSs document. | M1 | GET, a redirect. A tool that wants POST sets `login_method: post`. |
+| Q3 | Default clock-skew allowance and token lifetimes. | M2 | Greenroom allows one minute of clock skew in the client assertions and deep linking responses tools send. The ID tokens it signs expire after 5 minutes, and its access tokens after an hour, changed with `--token-lifetime`. |
+| Q4 | Which LMSs the first personas cover, based on what users ask for after v0.1. | v0.2 | Open. |
 
 ## 11. References
 
