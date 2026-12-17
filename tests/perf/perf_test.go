@@ -1,7 +1,8 @@
 //go:build perf
 
 // Package perf measures Greenroom against its performance budgets (PERF-01
-// to PERF-09) with the release build. Run it with
+// to PERF-09, and the scripted half of PERF-10) with the release build. Run
+// it with
 //
 //	go test -tags perf -count=1 -v ./tests/perf
 //
@@ -19,6 +20,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -119,6 +121,126 @@ func TestBinarySize(t *testing.T) {
 		t.Fatal(err)
 	}
 	budget(t, "PERF-09", "binary size", float64(fi.Size())/(1<<20), 40, "MB")
+}
+
+// PERF-10, its scripted half: the README's quick start, run as written,
+// reaches a first accepted launch well within the five minutes a new user
+// has. The commands come from the README, so the test fails when they stop
+// working; only the tool's URL and Greenroom's address are the test's own.
+// The other half is a person's: the usability test (USE-06).
+func TestQuickStart(t *testing.T) {
+	cmds := quickStartCommands(t)
+	want := []string{"up", "init", "up --scenario greenroom.yaml"}
+	if len(cmds) != len(want) {
+		t.Fatalf("the README's quick start runs %q; this test follows %q", cmds, want)
+	}
+	for i, c := range cmds {
+		if !strings.HasPrefix(strings.Join(c, " "), want[i]) {
+			t.Fatalf("the README's quick start runs %q; this test follows %q", cmds, want)
+		}
+	}
+	dir := t.TempDir()
+	start := time.Now()
+
+	// greenroom up: the demo school.
+	addr := freeAddr(t)
+	demo := exec.Command(bin, append(cmds[0], "--addr", addr)...)
+	demo.Dir = dir
+	if err := demo.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_, err := waitReady("http://" + addr)
+	if err == nil && !bytes.Contains(get(t, "http://"+addr+"/"), []byte("Greenroom Academy")) {
+		err = errors.New("the home page does not show Greenroom Academy")
+	}
+	stop(demo)
+	if err != nil {
+		t.Fatal("the demo: ", err)
+	}
+
+	// greenroom init, for a strict tool where the README's tool would be. It
+	// shares Greenroom's host, localhost, so its SameSite state cookie comes
+	// back with the launch.
+	tts := httptest.NewUnstartedServer(nil)
+	_, toolPort, _ := net.SplitHostPort(tts.Listener.Addr().String())
+	toolURL := "http://localhost:" + toolPort
+	args := slices.Clone(cmds[1])
+	for i := range args {
+		args[i] = strings.ReplaceAll(args[i], "http://localhost:3000", toolURL)
+	}
+	init := exec.Command(bin, args...)
+	init.Dir = dir
+	if out, err := init.CombinedOutput(); err != nil {
+		t.Fatalf("greenroom %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	written, err := os.ReadFile(filepath.Join(dir, "greenroom.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := regexp.MustCompile(`(?m)^\s*- name: "?([^"\n]+)"?`).FindSubmatch(written)
+	if name == nil {
+		t.Fatalf("greenroom.yaml names no tool:\n%s", written)
+	}
+
+	// greenroom up --scenario greenroom.yaml, and the first launch, as Run
+	// headless makes it.
+	// Greenroom's issuer, with no --issuer: localhost and the port it listens on.
+	addr = freeAddr(t)
+	_, port, _ := net.SplitHostPort(addr)
+	issuer := "http://localhost:" + port
+	tool := testtool.New(testtool.Config{
+		Issuer: issuer, ClientID: string(name[1]), DeploymentID: "dep-1",
+		AuthURL: issuer + "/auth", JWKSURL: issuer + "/.well-known/jwks.json", LaunchURL: toolURL + "/launch",
+	})
+	tts.Config.Handler = tool.Handler()
+	tts.Start()
+	t.Cleanup(tts.Close)
+	up := exec.Command(bin, append(cmds[2], "--addr", addr)...)
+	up.Dir = dir
+	var logs bytes.Buffer
+	up.Stdout, up.Stderr = &logs, &logs
+	if err := up.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stop(up) })
+	if _, err := waitReady(issuer); err != nil {
+		t.Fatal(err, "\n", logs.String())
+	}
+	resp, err := client.Post(issuer+"/api/launches", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var launched struct{ Verdict, Reason string }
+	if err := json.NewDecoder(resp.Body).Decode(&launched); err != nil || launched.Verdict != "accepted" {
+		t.Fatalf("the first launch: %d %v %+v\n%s", resp.StatusCode, err, launched, logs.String())
+	}
+	budget(t, "PERF-10", "scripted quick start, to the first accepted launch", time.Since(start).Seconds(), 300, "s")
+}
+
+// quickStartCommands are the greenroom commands of the README's quick start,
+// each split into its arguments, without "greenroom".
+func quickStartCommands(t *testing.T) [][]string {
+	t.Helper()
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, ok := strings.Cut(string(readme), "\n## Quick start\n")
+	if ok {
+		_, after, ok = strings.Cut(after, "```sh\n")
+	}
+	block, _, closed := strings.Cut(after, "```")
+	if !ok || !closed {
+		t.Fatal("README.md has no sh block in its quick start")
+	}
+	var cmds [][]string
+	for _, line := range strings.Split(block, "\n") {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "greenroom "); ok {
+			cmds = append(cmds, strings.Fields(rest))
+		}
+	}
+	return cmds
 }
 
 // logCapacity is how many exchanges the event log keeps by default.

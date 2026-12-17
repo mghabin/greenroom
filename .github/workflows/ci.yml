@@ -457,8 +457,9 @@ jobs:
           echo "::notice title=Binary sizes::${sizes# }"
 
       - name: Performance budgets
-        # tests/perf measures the release build against PERF-01 to PERF-09; PERF-04 is in
-        # the end-to-end tests and PERF-05's time to interactive in the browser tests.
+        # tests/perf measures the release build against PERF-01 to PERF-09 and runs the
+        # README's quick start for PERF-10; PERF-04 is in the end-to-end tests and
+        # PERF-05's time to interactive in the browser tests.
         env:
           GREENROOM_BIN: ${{ github.workspace }}/out/greenroom-linux-amd64
           PERF_SUMMARY: ${{ runner.temp }}/perf.md
