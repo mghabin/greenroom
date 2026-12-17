@@ -20,6 +20,27 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 - `greenroom doctor`'s next command keeps the `--addr` it ran with.
 - SEC-09's fix notes that many JWT libraries do not check `iat` on their own, and SEC-17 says why to check `target_link_uri` even if the tool never redirects to it.
 
+### Docs
+
+- Connect your own tool, a new how-to for a tool without a sample, in any language. It covers:
+  - the values to register;
+  - the parameters of each step of a launch, and every rule Greenroom checks;
+  - redirect URIs and cookies;
+  - which check catches each rule a tool must apply;
+  - notes for Node's `jose`, PyLTI1p3 and LtiAdvantage.
+- Signing keys, a new section, explains why a tool can reject every launch of a new Greenroom run: some libraries wait before they fetch a key set again, such as `jose`, which waits 30 seconds. It also explains how `key: greenroom-key.pem` keeps one key across runs.
+- Run the checks says to stop `greenroom up` first, and that `test` on another `--addr` changes the issuer. Its sample output is a real 29-check run.
+- The quick start says what to change when port 7357 or 3000 is taken, and the `GREENROOM_ADDR` example uses a loopback address.
+- The .NET and Python tutorials:
+  - turn on deep linking, the services and the accepted marker from the first `greenroom init`, so every one of the 29 checks runs;
+  - give the complete YAML for each edit;
+  - show the `curl` launch for each inspector button;
+  - say what to change when a port is taken;
+  - give realistic times.
+
+  In 0.1.0-rc.2, the .NET tutorial skipped 8 checks until a later step, and both tutorials worked only from the inspector.
+- The sample READMEs link the published tutorials and show where `score_maximum` goes. The Python sample's README explains why its scopes differ from the ones `greenroom init` writes.
+
 ### Samples
 
 - The .NET reference tool answers deep linking requests, publishes its key at `/jwks`, and after a launch reads the roster and posts a grade at `/api/roster` and `/api/grade`, as the Python one does. It passes every check, deep linking and the services suite included. In 0.1.0-rc.2 it skipped those 8 checks.

@@ -1,6 +1,8 @@
 # Test a Python LTI tool, services included
 
-In this tutorial you run the reference tool in [samples/python-tool](../../samples/python-tool), built on [PyLTI1p3](https://github.com/dmitry-viskov/pylti1.3) and Flask. You launch it from Greenroom, let it post a grade and read the roster, send it a deep linking request, and run every check, the services suite included. Then you take one rule out of the tool and watch the check that catches it fail. It takes about twenty minutes.
+In this tutorial you run the reference tool in [samples/python-tool](../../samples/python-tool), built on [PyLTI1p3](https://github.com/dmitry-viskov/pylti1.3) and Flask. You launch it from Greenroom, let it post a grade and read the roster, send it a deep linking request, and run every check, the services suite included. Then you take one rule out of the tool and watch the check that catches it fail. It takes about ten minutes.
+
+The same steps work for your own tool: use its URLs instead of the sample's. [Connect your own tool](../how-to/connect-your-own-tool.md) lists what Greenroom sends and checks at each step, and how PyLTI1p3's settings map to Greenroom's values.
 
 ## Before you start
 
@@ -27,14 +29,21 @@ Wait for gunicorn's `Listening at:` line. Run one worker: the tool keeps its lau
 
 The tool registers Greenroom with client ID `python-tool` and deployment `dep-1`. It publishes its own public key at `/jwks`, which Greenroom uses to verify the tool's token requests and deep linking responses.
 
+Port 3000 or 7357 taken? Use other ports throughout: the tool's in `TOOL_URL`, `--bind` and the URLs you give `greenroom init`, and Greenroom's in `GREENROOM_ISSUER` and `--addr`, such as `greenroom up --addr 127.0.0.1:8080` with `GREENROOM_ISSUER=http://localhost:8080`.
+
 ## 2. Describe the tool to Greenroom
 
 ```sh
 greenroom init --name python-tool --login-url http://localhost:3000/login --launch-url http://localhost:3000/launch \
-  --deep-linking-url http://localhost:3000/launch --jwks-url http://localhost:3000/jwks
+  --deep-linking-url http://localhost:3000/launch --jwks-url http://localhost:3000/jwks \
+  --accepted-text 'data-greenroom="launched"'
 ```
 
-`greenroom.yaml` now holds the tool and a course, *Introduction to Biology*, with a teacher, Dana Rivera, and a student, Noor Haddad. Two edits let the tool use the services:
+`greenroom.yaml` now holds the tool and a course, *Introduction to Biology*, with a teacher, Dana Rivera, and a student, Noor Haddad. The tool's launch page carries `data-greenroom="launched"`, so a launch counts as accepted only when that page comes back, never an error page that happens to answer 200.
+
+The scenario also sets `key: greenroom-key.pem` in its `options`: Greenroom makes that key the first time it starts and signs with it on every run, so the tool's cached copy of Greenroom's key set stays valid. It is a test key; keep it out of version control.
+
+Two edits let the tool use the services:
 
 1. Give the tool **actions**: requests Greenroom sends to it after a launch, in the launch's browser session, as the user's next clicks would. This sample reads the roster at `/api/roster` and posts a grade at `/api/grade`. Add them under the tool, after `scopes`:
 
@@ -65,9 +74,18 @@ Open `http://localhost:7357/`. Under *Quiz 1*, choose **Run with actions** for N
 - The **Services** section shows what the tool did with Greenroom's services: it asked for an access token with a client assertion signed by its key, read the roster, and posted a score.
 - The course's **Gradebook** shows Noor Haddad's score: 7 out of 10.
 
-Now, under **Add content**, choose **Open in a tab as Dana Rivera**. Greenroom sends a deep linking request, and the tool answers at once with one resource link. The link joins the course, with launch buttons of its own.
+Now, under **Add content**, choose **Open in a tab as Dana Rivera**. Greenroom sends a deep linking request, and the tool answers at once with one resource link, *Quiz from the Python tool*. The link joins the course, with launch buttons of its own.
 
-Stop Greenroom with `Ctrl+C` before the next step: `greenroom test` starts its own platform on the same port.
+Without a browser, in a second terminal, the same two launches are:
+
+```sh
+curl -s localhost:7357/api/launches -H 'Content-Type: application/json' -d '{"user": "noor", "actions": true}'
+curl -s localhost:7357/api/launches -H 'Content-Type: application/json' -d '{"user": "rivera", "message_type": "LtiDeepLinkingRequest"}'
+```
+
+Each answers with `"verdict": "accepted"` and the reason, here that the accepted marker matched, and every step of the way: the first with each action's status, the second with the link it added.
+
+Stop Greenroom with `Ctrl+C` before the next step: `greenroom test` starts its own platform at the same address.
 
 ## 4. Run the checks
 
@@ -75,7 +93,7 @@ Stop Greenroom with `Ctrl+C` before the next step: `greenroom test` starts its o
 greenroom test --scenario greenroom.yaml
 ```
 
-The core and security checks each make one launch with one thing changed. The deep linking checks judge the tool's response, and the services checks judge every token request and service call the tool's actions make. This tool passes every check, and the command exits with `0`.
+The core and security checks each make one launch with one thing changed. The deep linking checks judge the tool's response, and the services checks judge every token request and service call the tool's actions make. This tool passes all 29 checks, and the command exits with `0`.
 
 ## 5. Break a rule
 

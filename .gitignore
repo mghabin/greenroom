@@ -11,12 +11,14 @@ coverage.out
 *.test
 
 # What following the tutorials in a clone leaves in the samples: .NET's
-# build, Python's environment, and the scenario greenroom init writes.
+# build, Python's environment, and the scenario greenroom init writes with
+# the signing key it names.
 /samples/dotnet-tool/bin/
 /samples/dotnet-tool/obj/
 /samples/python-tool/.venv/
 __pycache__/
 /samples/*/greenroom.yaml
+/samples/*/greenroom-key.pem
 
 # Editors and OS
 .idea/
