@@ -68,7 +68,7 @@ Stop Greenroom with `Ctrl+C` before the next step: `greenroom test` starts its o
 greenroom test --scenario greenroom.yaml
 ```
 
-Each check makes one launch with one thing changed: a forged signature, a token for another tool, a replayed nonce. The tool must accept the valid launches and reject the rest. This tool passes every check it takes. Deep linking and the services suite are skipped, with the reason: the sample answers no deep linking requests and calls no services. The command exits with `0`.
+Each check makes one launch with one thing changed: a forged signature, a token for another tool, a replayed nonce. The tool must accept the valid launches and reject the rest. This tool passes every check it takes. Deep linking and the services suite are skipped, with the reason: this scenario gives the tool no `deep_linking_url` and no actions. The sample handles both; [Next](#next) says how to turn them on. The command exits with `0`.
 
 `greenroom explain SEC-02` shows what a check does, why it matters and how to fix it; the [check reference](../reference/checks.md) has all of them.
 
@@ -112,6 +112,6 @@ It waits for the tool, annotates each check that fails and writes a job summary.
 
 ## Next
 
-- Give the tool a `deep_linking_url` to check deep linking, and actions to check its service calls: [the Python tutorial](python-tool.md) does both.
+- Check deep linking and the service calls too: the sample answers deep linking requests, publishes its key at `/jwks`, and reads the roster and posts a grade at `/api/roster` and `/api/grade`. Give the scenario a `deep_linking_url`, a `jwks_url` and actions, as [the sample's README](../../samples/dotnet-tool/README.md) shows, and every check runs. [The Python tutorial](python-tool.md) walks through the same steps.
 - Add a `baseline` to the scenario to adopt Greenroom one fix at a time.
 - Connect an AI coding agent: [Use Greenroom from an AI coding agent](../how-to/use-with-ai-agents.md).

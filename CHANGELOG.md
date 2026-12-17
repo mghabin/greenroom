@@ -6,6 +6,11 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 ## [Unreleased]
 
+### Samples
+
+- The .NET reference tool answers deep linking requests, publishes its key at `/jwks`, and after a launch reads the roster and posts a grade at `/api/roster` and `/api/grade`, as the Python one does. It passes every check, deep linking and the services suite included. In 0.1.0-rc.2 it skipped those 8 checks.
+- The .NET tool fetches Greenroom's key set again whenever a token names a key it does not have. In 0.1.0-rc.2 it waited up to five seconds between fetches, so a `greenroom test` started just after another run saw every launch rejected.
+
 ## [0.1.0-rc.2] - 2026-12-13
 
 The second release candidate of 0.1.0, with what a usability pass on rc.1 found: following the .NET tutorial as written no longer fails, Replay with edits works in a tab, the inspector fits a phone or a zoomed page, and installing from an archive is written down. Use the Action as `mghabin/greenroom@v0.1.0-rc.2` and the image as `ghcr.io/mghabin/greenroom:0.1.0-rc.2`; the Action's `v0` tag and the image's `latest` tag arrive with 0.1.0.

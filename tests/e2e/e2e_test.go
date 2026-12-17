@@ -60,13 +60,12 @@ func TestBrokenToolFailsExactlyItsFlaws(t *testing.T) {
 		"SVC-01": "skipped", "SVC-02": "skipped", "SVC-03": "skipped", "SVC-04": "skipped", "SVC-05": "skipped", "SVC-06": "skipped"})
 }
 
-// The .NET reference tool, built on LtiAdvantage, passes every check (CMP-05)
-// it can: it does no deep linking yet, so CORE-05 and CORE-06 are skipped,
-// and calls no service yet, so the services suite is (M4-6).
+// The .NET reference tool, built on LtiAdvantage, passes every check (CMP-05),
+// the services suite and deep linking included: its actions read the roster
+// and post a grade.
 func TestDotnetToolPassesEveryCheck(t *testing.T) {
 	code, rep, logs := runChecks(t, "samples/dotnet-tool/Dockerfile", "Now listening on", "dotnet.yaml")
-	expect(t, rep, map[string]string{"CORE-05": "skipped", "CORE-06": "skipped",
-		"SVC-01": "skipped", "SVC-02": "skipped", "SVC-03": "skipped", "SVC-04": "skipped", "SVC-05": "skipped", "SVC-06": "skipped"})
+	expect(t, rep, nil)
 	if code != 0 {
 		t.Fatalf("exit code %d, want 0. Logs:\n%s", code, logs)
 	}

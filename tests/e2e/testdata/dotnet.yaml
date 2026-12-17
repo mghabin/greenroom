@@ -1,5 +1,6 @@
 # The scenario the end-to-end tests run against samples/dotnet-tool. Greenroom
 # and the tool share the site e2e.test, as an LMS and a tool on one domain would.
+# Its actions read the roster and post a grade, so the services suite runs too.
 platform:
   name: Greenroom E2E
   issuer: http://lms.e2e.test:7357
@@ -8,13 +9,20 @@ tools:
   - name: dotnet-tool
     login_url: http://tool.e2e.test:3000/login
     target_link_uri: http://tool.e2e.test:3000/launch
+    deep_linking_url: http://tool.e2e.test:3000/launch
+    jwks_url: http://tool.e2e.test:3000/jwks
     deployments: [dep-1]
+    scopes: [ags.lineitem.readonly, ags.score, nrps.membership.readonly]
+    actions:
+      after_launch:
+        - { name: read the roster, request: { path: /api/roster } }
+        - { name: post a grade, request: { method: POST, path: /api/grade } }
 
 contexts:
   - id: bio-101
     title: Introduction to Biology
     links:
-      - { id: bio-101-cells, title: "Week 1: Cells" }
+      - { id: bio-101-quiz, title: "Quiz 1", score_maximum: 10 }
 
 users:
   - { id: rivera, name: Dana Rivera }
