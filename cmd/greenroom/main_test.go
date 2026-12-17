@@ -116,10 +116,10 @@ func TestUpRejectsBadRunFlags(t *testing.T) {
 		args []string
 		want string
 	}{
-		"clock":       {[]string{"--clock", "yesterday"}, "RFC 3339"},
-		"seed":        {[]string{"--seed", "abc"}, "whole number"},
-		"key folder":  {[]string{"--key", filepath.Join(t.TempDir(), "no-such-folder", "key.pem")}, "create key"},
-		"not a key":   {[]string{"--key", "main_test.go"}, "no PEM block"},
+		"clock":      {[]string{"--clock", "yesterday"}, "RFC 3339"},
+		"seed":       {[]string{"--seed", "abc"}, "whole number"},
+		"key folder": {[]string{"--key", filepath.Join(t.TempDir(), "no-such-folder", "key.pem")}, "create key"},
+		"not a key":  {[]string{"--key", "main_test.go"}, "no PEM block"},
 	}
 	for name, c := range cases {
 		code, _, errb := runCmd(append([]string{"up", "--addr", "127.0.0.1:0"}, c.args...)...)
@@ -263,7 +263,9 @@ func TestKeyFileMadeOnce(t *testing.T) {
 		defer cancel()
 		var out, errb syncBuffer
 		done := make(chan int, 1)
-		go func() { done <- run(ctx, []string{"up", "--json", "--addr", "127.0.0.1:0", "--key", path}, &out, &errb) }()
+		go func() {
+			done <- run(ctx, []string{"up", "--json", "--addr", "127.0.0.1:0", "--key", path}, &out, &errb)
+		}()
 		var ready struct{ URL string }
 		for deadline := time.Now().Add(10 * time.Second); ready.URL == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 			if line, _, ok := strings.Cut(out.String(), "\n"); ok {

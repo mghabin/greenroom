@@ -444,7 +444,7 @@ func TestFindingQuotesTheResponse(t *testing.T) {
 		"invalid id_token: ERR_JWKS_NO_MATCHING_KEY": `"invalid id_token: ERR_JWKS_NO_MATCHING_KEY"`,
 		"<html><head><title>x</title><style>p{}</style></head><body>\n<h1>Launch failed</h1>\n<p>unknown issuer &amp; key</p><script>alert(1)</script></body></html>": `"Launch failed unknown issuer & key"`,
 		strings.Repeat("a", 300): `"` + strings.Repeat("a", 200) + `…"`,
-		"  \n ": "",
+		"  \n ":                  "",
 	} {
 		if got := excerpt(body); got != want {
 			t.Errorf("excerpt(%.40q) = %s, want %s", body, got, want)
