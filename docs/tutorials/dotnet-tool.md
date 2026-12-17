@@ -12,7 +12,7 @@ The same steps work for your own tool: use its URLs instead of the sample's. [Co
 - A copy of this repository, for the sample:
 
   ```sh
-  git clone https://github.com/mghabin/greenroom
+  git clone --branch v0.1.0-rc.3 https://github.com/mghabin/greenroom
   cd greenroom/samples/dotnet-tool
   ```
 
@@ -141,7 +141,7 @@ The GitHub Action runs the same checks against a tool an earlier step started:
     GREENROOM_ISSUER: http://localhost:7357
     TOOL_URL: http://localhost:3000
     ASPNETCORE_URLS: http://localhost:3000
-- uses: mghabin/greenroom@v0.1.0-rc.2
+- uses: mghabin/greenroom@v0.1.0-rc.3
   with:
     scenario: greenroom.yaml
     junit: greenroom.xml
