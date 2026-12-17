@@ -23,7 +23,7 @@ Greenroom is one static binary. Install it one of three ways:
 - Run the image: `docker run --rm -p 127.0.0.1:7357:7357 ghcr.io/mghabin/greenroom:0.1.0-rc.2`
 - With Go 1.26 or later: `go install github.com/mghabin/greenroom/cmd/greenroom@latest`
 
-Homebrew and Scoop follow with 0.1.0.
+Homebrew, Scoop and winget follow with 0.1.0.
 
 ```sh
 # Try the built-in demo school, Greenroom Academy

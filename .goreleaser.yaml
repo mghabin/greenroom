@@ -5,7 +5,8 @@
 # - a multi-architecture image on GitHub Container Registry that runs as a
 #   non-root user on distroless static, also signed (DST-02, DST-05).
 # - a Homebrew cask and a Scoop manifest, pushed to mghabin/homebrew-tap
-#   and mghabin/scoop-bucket for each release that is not a pre-release
+#   and mghabin/scoop-bucket, and a winget manifest, proposed to
+#   microsoft/winget-pkgs, for each release that is not a pre-release
 #   (DST-03).
 # .github/workflows/release.yml runs it and attests build provenance; CI
 # builds a snapshot of every change.
@@ -139,6 +140,45 @@ scoops:
       name: scoop-bucket
       branch: main
       token: '{{ envOrDefault "PACKAGE_MANAGERS_TOKEN" "" }}'
+
+# winget (DST-03): the manifest goes to a branch of mghabin/winget-pkgs, a
+# fork of microsoft/winget-pkgs, and a pull request proposes it there; the
+# package is installable once winget's maintainers merge it. A fine-grained
+# token cannot open a pull request on a repository its owner does not own,
+# so this takes WINGET_TOKEN, a classic token with the public_repo scope,
+# which the release workflow also checks before anything is published.
+winget:
+  - name: greenroom
+    package_identifier: mghabin.greenroom
+    ids: [greenroom]
+    publisher: mghabin
+    publisher_url: https://github.com/mghabin
+    publisher_support_url: https://github.com/mghabin/greenroom/issues
+    author: mghabin
+    homepage: https://mghabin.github.io/greenroom/
+    short_description: Mock LMS for testing LTI 1.3 tools
+    description: |-
+      Greenroom is a stand-in LMS for testing LTI 1.3 tools, locally and in CI:
+      launches, deep linking, grades and rosters, a live inspector, and a suite
+      of security checks, with no accounts, no tunnel and no internet.
+    license: Apache-2.0
+    license_url: https://github.com/mghabin/greenroom/blob/main/LICENSE
+    release_notes_url: "https://github.com/mghabin/greenroom/releases/tag/{{ .Tag }}"
+    tags: [lti, lms, testing, edtech, cli]
+    path: manifests/m/mghabin/greenroom/{{ .Version }}
+    commit_msg_template: "New version: mghabin.greenroom {{ .Version }}"
+    skip_upload: auto
+    repository:
+      owner: mghabin
+      name: winget-pkgs
+      branch: "greenroom-{{ .Version }}"
+      token: '{{ envOrDefault "WINGET_TOKEN" "" }}'
+      pull_request:
+        enabled: true
+        base:
+          owner: microsoft
+          name: winget-pkgs
+          branch: master
 
 changelog:
   # Release notes come from CHANGELOG.md; the workflow passes them in.

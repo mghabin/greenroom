@@ -362,12 +362,21 @@ jobs:
           entries=$(grep -c '^====' THIRD_PARTY_NOTICES.txt)
           echo "::notice title=Third-party notices::${entries} components, in every archive and the image; GoReleaser checked each binary against them."
 
-      - name: The Homebrew cask and the Scoop manifest (DST-03)
+      - name: The Homebrew cask, the Scoop manifest and the winget manifests (DST-03)
         run: |
           cask=$(find dist -name greenroom.rb -print -quit)
           manifest=$(find dist -name greenroom.json -print -quit)
-          if [ -z "$cask" ] || [ -z "$manifest" ]; then
-            echo "::error title=DST-03::GoReleaser wrote no Homebrew cask or no Scoop manifest."
+          installer=$(find dist/winget -name mghabin.greenroom.installer.yaml -print -quit)
+          if [ -z "$cask" ] || [ -z "$manifest" ] || [ -z "$installer" ]; then
+            echo "::error title=DST-03::GoReleaser wrote no Homebrew cask, no Scoop manifest or no winget installer manifest."
+            exit 1
+          fi
+          for f in "$(dirname "$installer")"/mghabin.greenroom.yaml "$(dirname "$installer")"/mghabin.greenroom.locale.en-US.yaml; do
+            [ -f "$f" ] || { echo "::error title=DST-03::GoReleaser wrote no ${f##*/}."; exit 1; }
+          done
+          # winget installs the Windows zip for amd64 and arm64, each a portable greenroom.exe.
+          if [ "$(grep -c '^  - Architecture: \(x64\|arm64\)$' "$installer")" -ne 2 ] || [ "$(grep -c 'PortableCommandAlias: greenroom$' "$installer")" -ne 2 ]; then
+            echo "::error title=DST-03::The winget installer manifest lacks the x64 and arm64 portable greenroom: $(tr '\n' ' ' < "$installer" | cut -c1-600)"
             exit 1
           fi
           if ! out=$(ruby -c "$cask" 2>&1); then
@@ -378,15 +387,16 @@ jobs:
             echo "::error title=DST-03::The Scoop manifest lacks a version, or a 64-bit url, hash or bin: $(jq -c . "$manifest" | cut -c1-600)"
             exit 1
           fi
-          # Every checksum the cask and the manifest name must be one of the release's own.
-          sums=$(grep -oE 'sha256 "[0-9a-f]{64}"' "$cask" | grep -oE '[0-9a-f]{64}'; jq -r '.architecture[].hash' "$manifest")
+          # Every checksum the cask and the manifests name must be one of the release's own.
+          sums=$(grep -oE 'sha256 "[0-9a-f]{64}"' "$cask" | grep -oE '[0-9a-f]{64}'; jq -r '.architecture[].hash' "$manifest"
+            grep -oE 'InstallerSha256: [0-9A-Fa-f]{64}' "$installer" | grep -oE '[0-9A-Fa-f]{64}' | tr 'A-F' 'a-f')
           for sum in $sums; do
             if ! grep -q "^${sum} " dist/checksums.txt; then
-              echo "::error title=DST-03::${sum} is in the cask or the manifest but not in checksums.txt."
+              echo "::error title=DST-03::${sum} is in the cask or a manifest but not in checksums.txt."
               exit 1
             fi
           done
-          echo "::notice title=Package managers::The cask and the Scoop manifest name $(wc -w <<< "$sums") archives, each with its checksum."
+          echo "::notice title=Package managers::The cask, the Scoop manifest and the winget manifest name $(wc -w <<< "$sums") archives, each with its checksum."
 
       - name: The image serves, within its budget (PERF-09)
         run: |
