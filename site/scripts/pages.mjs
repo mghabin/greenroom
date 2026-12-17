@@ -15,7 +15,8 @@ export const pages = [
 	{ source: 'docs/tutorials/dotnet-tool.md', slug: 'tutorials/dotnet-tool', order: 1 },
 	{ source: 'docs/tutorials/python-tool.md', slug: 'tutorials/python-tool', order: 2 },
 
-	{ source: 'docs/how-to/use-with-ai-agents.md', slug: 'how-to/use-with-ai-agents', order: 1 },
+	{ source: 'docs/how-to/connect-your-own-tool.md', slug: 'how-to/connect-your-own-tool', order: 1 },
+	{ source: 'docs/how-to/use-with-ai-agents.md', slug: 'how-to/use-with-ai-agents', order: 2 },
 
 	{ source: 'docs/reference/commands.md', slug: 'reference/commands', order: 1 },
 	{ source: 'docs/reference/scenario.md', slug: 'reference/scenario', order: 2 },

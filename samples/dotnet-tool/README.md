@@ -1,6 +1,6 @@
 # dotnet-tool
 
-A reference LTI 1.3 tool built on [LtiAdvantage](https://github.com/LtiLibrary/LtiAdvantage) and ASP.NET Core 10. Greenroom's end-to-end tests launch it, and it must pass every check, the services suite included (CMP-05). [The tutorial](../../docs/tutorials/dotnet-tool.md) walks through it step by step.
+A reference LTI 1.3 tool built on [LtiAdvantage](https://github.com/LtiLibrary/LtiAdvantage) and ASP.NET Core 10. Greenroom's end-to-end tests launch it, and it must pass every check, the services suite included (CMP-05). [The tutorial](https://mghabin.github.io/greenroom/tutorials/dotnet-tool/) walks through it step by step.
 
 `LtiTokenValidator` checks the signature against the platform's key set (RS256 only), `iss`, `aud`, `azp`, `exp`, `iat`, the LTI version, that `message_type` is present, the deployment, and that the nonce is the one this login sent and is used once. [Program.cs](Program.cs) adds what is left to the tool: the state bound to the browser by a cookie, the message type, the resource link, the roles claim and `target_link_uri`.
 
@@ -9,11 +9,12 @@ After a launch, `GET /api/roster` reads the roster page by page and `POST /api/g
 ```sh
 GREENROOM_ISSUER=http://localhost:7357 TOOL_URL=http://localhost:3000 ASPNETCORE_URLS=http://localhost:3000 dotnet run
 greenroom init --name dotnet-tool --login-url http://localhost:3000/login --launch-url http://localhost:3000/launch \
-  --deep-linking-url http://localhost:3000/launch --jwks-url http://localhost:3000/jwks
+  --deep-linking-url http://localhost:3000/launch --jwks-url http://localhost:3000/jwks \
+  --accepted-text 'data-greenroom="launched"'
 greenroom test --scenario greenroom.yaml
 ```
 
-Give the scenario actions that call the services, and the services checks judge what the tool sends:
+Give the scenario actions that call the services, and the services checks judge what the tool sends. The grade needs a link with a `score_maximum`, so the launch carries a line item:
 
 ```yaml
 tools:
@@ -23,9 +24,13 @@ tools:
       after_launch:
         - { name: read the roster, request: { path: /api/roster } }
         - { name: post a grade, request: { method: POST, path: /api/grade } }
-```
 
-The grade needs a link with a `score_maximum`, so the launch carries a line item.
+contexts:
+  - id: bio-101
+    # ...
+    links:
+      - { id: bio-101-quiz, title: "Quiz 1", score_maximum: 10 }
+```
 
 | Variable | Meaning | Default |
 |---|---|---|

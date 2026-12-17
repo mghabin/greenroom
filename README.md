@@ -51,7 +51,11 @@ The inspector works from the keyboard: `j` and `k` move through the timeline and
 
 Greenroom listens on `127.0.0.1` only and accepts requests only for loopback host names. Use `--allow-host` to add one.
 
-Two tutorials walk through a real tool from first launch to a failing check: [a .NET tool](docs/tutorials/dotnet-tool.md) built on LtiAdvantage, and [a Python tool](docs/tutorials/python-tool.md) built on PyLTI1p3, with grades, the roster and deep linking.
+**Port 7357 or 3000 taken?** Give Greenroom another address with `--addr 127.0.0.1:8080`, or `addr: 127.0.0.1:8080` in the scenario's `options`, which `up`, `test` and `doctor` all read. The issuer and every URL Greenroom prints follow the port, so configure your tool with the new issuer, such as `http://localhost:8080`. For your tool's own port, change the URLs you give `greenroom init` and the port your tool listens on together.
+
+`greenroom init` also sets `key: greenroom-key.pem` in the scenario's `options`. Greenroom makes that key the first time and signs with it on every run, so your tool's cached copy of Greenroom's key set stays valid from one run to the next; see [Signing keys](#signing-keys).
+
+Two tutorials walk through a real tool from first launch to a failing check: [a .NET tool](docs/tutorials/dotnet-tool.md) built on LtiAdvantage, and [a Python tool](docs/tutorials/python-tool.md) built on PyLTI1p3, with grades, the roster and deep linking. For a tool of your own, in any language, [Connect your own tool](docs/how-to/connect-your-own-tool.md) lists what Greenroom sends and checks at each step.
 
 ### From a release archive
 
@@ -211,6 +215,8 @@ Ask for them with `"actions": true` in `POST /api/launches` or the MCP tool `lau
 
 `greenroom test` runs Greenroom's checks against your tool: valid launches it must accept, and broken or forged ones it must reject, such as a token signed by an unknown key, `alg: none`, the wrong audience or a replayed nonce. Each check changes one thing in an otherwise valid launch, so a failure points at one rule. When your tool has a `deep_linking_url`, CORE-05 also checks its answer to a deep linking request, and CORE-06 that it signs with a key published at its `jwks_url`. A tool that answers with a content picker skips them, as Greenroom's browser does not pick content. With [actions](#call-the-services) in the scenario, the services suite judges the calls your tool makes: the client assertions of its token requests (SVC-01), the scopes it asks for (SVC-02), the media types of its grade and roster calls (SVC-03) and the scores it posts (SVC-04). Two checks make Greenroom answer as some platforms do: SVC-05 pages the roster one member at a time, and the tool must follow `Link: rel="next"` to the end; SVC-06 gives every service URL a query, as Moodle's line item URLs have one, and the tool must call them as given, adding `/scores` to the path, not after the query. Without actions, the suite is skipped.
 
+`greenroom test` starts its own platform at the address `greenroom up` uses, `127.0.0.1:7357` unless you set another, so stop `greenroom up` first. Giving `test` another `--addr` changes the issuer too, to `http://localhost:` and the new port, and your tool must trust that issuer, or every launch fails. To run the checks while `greenroom up` keeps running, use the inspector's **Tests** section.
+
 ```sh
 greenroom test --scenario greenroom.yaml                    # every check
 greenroom test --scenario greenroom.yaml --suite security   # one suite
@@ -222,21 +228,29 @@ greenroom doctor --scenario greenroom.yaml                  # first, check that 
 ```text
 Greenroom 0.1.0 · scenario greenroom.yaml · tool my-tool (http://localhost:3000/login)
 
-  ✓ CORE-01  accepts an instructor resource-link launch (control)      38 ms
-  ✓ SEC-01   rejects a token signed by an unknown key                  21 ms
+  ✓ CORE-01  accepts an instructor resource-link launch                          78 ms
+  ✓ CORE-02  accepts a learner resource-link launch                               1 ms
   …
-  ✗ SEC-10   rejects a replayed nonce                                  17 ms
+  ✓ SEC-09   rejects a token issued in the future                                 2 ms
+  ✗ SEC-10   rejects a replayed nonce                                             4 ms
+  ✓ SEC-11   rejects a launch with the wrong state, or no login first             3 ms
+  …
+  - SVC-01   requests tokens with a valid client assertion                     skipped
   …
 
   ✗ SEC-10   rejects a replayed nonce
              expected  rejected
              got       accepted: HTTP 200 from http://localhost:3000/launch
              when      the accepted launch's ID token sent in answer to a new login
+             reason    The tool answered 200 and the scenario sets no markers, so a 2xx counts as accepted.
              why       Anyone who captures one launch can replay it as that user.
              fix       Check that the token's nonce is the one you issued for this login, …
              more      greenroom explain SEC-10
 
-18 checks · 17 passed · 1 failed · 0 inconclusive · 1.4 s
+  - SVC-01, SVC-02, SVC-03 and 3 more
+             reason    Not run: the scenario gives my-tool no actions, so it calls no services during the checks. Add actions.after_launch with the requests that make it post a grade or read the roster.
+
+29 checks · 22 passed · 1 failed · 0 inconclusive · 6 skipped · 160 ms
 ```
 
 The inspector's **Tests** section runs the same checks, every check, a suite or one at a time, and keeps each check's latest result with links to its launches. On the command line, each check shows as it finishes; then each one that did not pass is explained, and checks skipped for a reason, such as a scenario without actions, are listed under that reason, once. A security check counts only if the valid launch, CORE-01, passed in the same run, so a tool that rejects everything cannot pass the security suite. Every check is described in the [check reference](docs/reference/checks.md), generated from the catalogue the runner uses.
@@ -288,7 +302,7 @@ Then ask the agent to "use Greenroom to make my LTI launch pass every check". It
 
 `greenroom --help` lists the commands, and each command's `--help` starts with examples. A mistyped command, flag or check ID gets a suggestion. `--json` makes a command print JSON for scripts; `greenroom up --json` prints one line, with the URL and each tool's registration values, once it serves. Colour appears only on a terminal, and never with `NO_COLOR` set or `--no-color`.
 
-Every flag can also come from an environment variable, `GREENROOM_` and the flag's name in capitals, such as `GREENROOM_ADDR=0.0.0.0:7357` for `--addr`, or from the scenario's `options`. A flag beats a variable, which beats the scenario. A list flag takes a comma-separated variable, or a YAML list in the scenario. A misspelt option in a scenario is an error, with a suggestion.
+Every flag can also come from an environment variable, `GREENROOM_` and the flag's name in capitals, such as `GREENROOM_ADDR=127.0.0.1:8080` for `--addr`, or from the scenario's `options`. A flag beats a variable, which beats the scenario. A list flag takes a comma-separated variable, or a YAML list in the scenario. A misspelt option in a scenario is an error, with a suggestion.
 
 Exit codes: `0` success, `1` a check failed, `2` a usage or scenario error, `3` an environment problem, such as a tool that cannot be reached or a port already in use, and `130` interrupted.
 
@@ -314,16 +328,27 @@ Some tools accept only an HTTPS issuer. `--tls` serves Greenroom at `https://loc
 
 The authority can vouch only for `localhost`, loopback addresses and names under `.test`, `.example` and `.invalid`, the names reserved for testing. Those limits are written into the authority itself, so trusting it puts no real site at risk, even if its key leaked. For any other name, bring your own certificate: `--tls-cert` and `--tls-key`, such as from [mkcert](https://github.com/FiloSottile/mkcert). Greenroom's headless browser trusts the system's authorities for your tool.
 
+## Signing keys
+
+Without `--key`, each run of Greenroom signs with a new key, made in memory and never written to disk. A tool caches the key set it fetched, so after a restart of Greenroom its cache holds the last run's key, and the next launch names a kid it has not seen. A tool should then fetch the key set again, but many libraries wait first: Node's `jose`, in `createRemoteJWKSet`, fetches again at most every 30 seconds. Until 30 seconds have passed since its last fetch, it rejects every launch of the new run. That is easy to hit when `greenroom test` follows `greenroom up`, or one test run follows another.
+
+`--key greenroom-key.pem`, or `key: greenroom-key.pem` in the scenario's `options`, signs with the same key on every run. If the file does not exist, Greenroom makes it, a 2048-bit RSA key readable only by you, and says so; after that it loads it, which also makes start-up faster. `greenroom init` writes the option for you, so a scenario from `init` keeps one key. A relative path is read from the folder you run Greenroom in. It is a test key, for a platform that exists only on your machine; keep it out of version control all the same, as secret scanners flag private keys. To bring your own key:
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out greenroom-key.pem
+```
+
+Delete the option for a new key on each run again, as when you test how your tool handles a key it has not seen; [Rotate keys](#rotate-keys) does that within one run.
+
 ## Reproducible runs
 
 For snapshot tests and bug reports, make every message come out byte for byte the same:
 
 ```sh
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out greenroom-key.pem
 greenroom up --key greenroom-key.pem --clock 2026-12-01T09:00:00Z --seed 7
 ```
 
-`--key` signs with your key instead of a new one for each run, which also makes start-up faster. Greenroom never writes keys to disk. `--clock` freezes time; tokens still expire five minutes after that instant, so pick a time your tool accepts. `--seed` makes exchange IDs and `lti_message_hint` values follow a fixed sequence. They become predictable, so use it only for testing.
+`--key` signs with the same key every time, as [above](#signing-keys). `--clock` freezes time; tokens still expire five minutes after that instant, so pick a time your tool accepts. `--seed` makes exchange IDs and `lti_message_hint` values follow a fixed sequence. They become predictable, so use it only for testing.
 
 `--verbose` logs every request to stderr. Logs never contain private keys, and tokens are shortened unless `--verbose` is on.
 
