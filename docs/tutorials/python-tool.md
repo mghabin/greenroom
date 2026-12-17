@@ -13,7 +13,7 @@ The same steps work for your own tool: use its URLs instead of the sample's. [Co
 - A copy of this repository, for the sample, and its dependencies in a virtual environment:
 
   ```sh
-  git clone https://github.com/mghabin/greenroom
+  git clone --branch v0.1.0-rc.3 https://github.com/mghabin/greenroom
   cd greenroom/samples/python-tool
   python3 -m venv .venv && . .venv/bin/activate
   pip install -r requirements.txt

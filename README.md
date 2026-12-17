@@ -4,7 +4,7 @@
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17839/badge)](https://www.bestpractices.dev/projects/17839)
 
-> **Status: release candidate.** [0.1.0-rc.2](https://github.com/mghabin/greenroom/releases/tag/v0.1.0-rc.2) is out for feedback before 0.1.0. Scenarios, resource link launches, headless launches with a verdict, and the core, security and services check suites work end to end. The MCP server works for launches and checks, and tools can get service tokens, pass grades back, read the roster and add content through deep linking. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
+> **Status: release candidate.** [0.1.0-rc.3](https://github.com/mghabin/greenroom/releases/tag/v0.1.0-rc.3) is out for feedback before 0.1.0. Scenarios, resource link launches, headless launches with a verdict, and the core, security and services check suites work end to end. The MCP server works for launches and checks, and tools can get service tokens, pass grades back, read the roster and add content through deep linking. See the [requirements](docs/REQUIREMENTS.md) and [design](docs/DESIGN.md).
 
 ## Why
 
@@ -20,7 +20,7 @@ Testing an LTI tool today means a hosted test site, a tunnel, and a real LMS you
 Greenroom is one static binary. Install it one of three ways:
 
 - Download the archive for your system from the [releases](https://github.com/mghabin/greenroom/releases) and put `greenroom` on your `PATH`, as [below](#from-a-release-archive).
-- Run the image: `docker run --rm -p 127.0.0.1:7357:7357 ghcr.io/mghabin/greenroom:0.1.0-rc.2`
+- Run the image: `docker run --rm -p 127.0.0.1:7357:7357 ghcr.io/mghabin/greenroom:0.1.0-rc.3`
 - With Go 1.26 or later: `go install github.com/mghabin/greenroom/cmd/greenroom@latest`
 
 Homebrew, Scoop and winget follow with 0.1.0.
@@ -277,7 +277,7 @@ The action runs the checks against a tool that an earlier step started:
 
 ```yaml
 - run: npm start > tool.log 2>&1 &   # start your tool; send its output to a file
-- uses: mghabin/greenroom@v0.1.0-rc.2
+- uses: mghabin/greenroom@v0.1.0-rc.3
   with:
     scenario: greenroom.yaml
     suite: core,security

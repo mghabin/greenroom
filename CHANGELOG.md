@@ -6,6 +6,10 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 ## [Unreleased]
 
+## [0.1.0-rc.3] - 2026-12-17
+
+The third release candidate of 0.1.0, with what a usability test on rc.2 found: three engineers, on .NET, Node and Python, followed only the published docs. A tool whose key set cache waits before it fetches again no longer rejects every launch of a new run, `greenroom test` shows what the tool answered, and there is a guide for connecting a tool of your own. The tutorials now clone this release's tag, so the sample matches the binary. Use the Action as `mghabin/greenroom@v0.1.0-rc.3` and the image as `ghcr.io/mghabin/greenroom:0.1.0-rc.3`; the Action's `v0` tag, the image's `latest` tag and the package managers arrive with 0.1.0.
+
 ### Install
 
 - winget, for every release that is not a pre-release: `winget install mghabin.greenroom`. Each release opens a pull request to winget's community repository; the version installs once winget's maintainers merge it.
