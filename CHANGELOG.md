@@ -6,6 +6,10 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 ## [Unreleased]
 
+### Install
+
+- winget, for every release that is not a pre-release: `winget install mghabin.greenroom`. Each release opens a pull request to winget's community repository; the version installs once winget's maintainers merge it.
+
 ### Launches
 
 - Greenroom signs with the same key from run to run when you name a key file: `--key`, or `key` in the scenario's options, makes the file if it does not exist. `greenroom init` now writes `key: greenroom-key.pem`. In 0.1.0-rc.2 each run signed with a new key unless you made one with openssl, and a tool whose key set cache waits before fetching again, such as one on jose, which waits 30 s, rejected every launch of the next run.

@@ -66,12 +66,12 @@ Maintainers release from `main` with a tag; `.github/workflows/release.yml` and 
 3. The workflow then:
    - publishes the binaries, checksums signed with cosign, an SBOM per archive, and the image `ghcr.io/mghabin/greenroom`;
    - attests their provenance;
-   - for a release that is not a pre-release, pushes the Homebrew cask to `mghabin/homebrew-tap` and the Scoop manifest to `mghabin/scoop-bucket`, and moves the `v0` tag that workflows use the Action by;
+   - for a release that is not a pre-release, pushes the Homebrew cask to `mghabin/homebrew-tap` and the Scoop manifest to `mghabin/scoop-bucket`, opens a pull request with the winget manifest from `mghabin/winget-pkgs` to `microsoft/winget-pkgs`, and moves the `v0` tag that workflows use the Action by;
    - checks the release as a user would, signed out: signatures, checksums, provenance, the version, and an anonymous pull of the image.
 
    Its notes are the version's section of `CHANGELOG.md`.
 
-The package managers need the repository secret `PACKAGE_MANAGERS_TOKEN`: a fine-grained token with Contents read and write on those two repositories, and nothing else. A release that needs it stops before publishing anything if it is missing or cannot write.
+The package managers need the repository secret `PACKAGE_MANAGERS_TOKEN`: a fine-grained token with Contents read and write on those two repositories, and nothing else. winget needs a second secret, `WINGET_TOKEN`: a classic token with the `public_repo` scope, since a fine-grained token cannot open a pull request on a repository its owner does not own. If the account belongs to an organization whose SAML single sign-on covers `microsoft/winget-pkgs`, authorize the token for it. A release that needs either token stops before publishing anything if it is missing or cannot do its job. winget lists a new version once its maintainers merge the pull request.
 
 Every archive and the image carry `THIRD_PARTY_NOTICES.txt`, generated during the release by `go run ./internal/tools/notices` (LGL-04); GoReleaser stops if a binary compiles in a module the notices miss. To see the file locally, run `go run ./internal/tools/notices -out THIRD_PARTY_NOTICES.txt`.
 

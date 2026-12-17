@@ -4,8 +4,10 @@ name: release
 # binaries, checksums signed with cosign, an SBOM per archive, and a signed
 # multi-architecture image on GitHub Container Registry. GitHub attests the
 # build's provenance (DST-05). The notes are the tag's section of
-# CHANGELOG.md, which must exist. A release that is not a pre-release moves
-# the major tag, such as v0, that workflows use the Action by (DST-04).
+# CHANGELOG.md, which must exist. A release that is not a pre-release
+# updates the Homebrew tap and the Scoop bucket, proposes its winget
+# manifest to microsoft/winget-pkgs (DST-03), and moves the major tag,
+# such as v0, that workflows use the Action by (DST-04).
 # Then the verify job checks the release as a user would, signed out.
 
 on:
@@ -67,6 +69,31 @@ jobs:
             fi
           done
 
+      - name: winget access (DST-03)
+        # A release that is not a pre-release also proposes its winget
+        # manifest: GoReleaser pushes a branch to mghabin/winget-pkgs, a fork
+        # of microsoft/winget-pkgs, and opens a pull request there. A
+        # fine-grained token cannot open that pull request, so this is a
+        # classic token with the public_repo scope. If its owner belongs to
+        # an organization with SAML single sign-on that covers
+        # microsoft/winget-pkgs, the token must be authorized for it.
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error title=DST-03::Add the repository secret WINGET_TOKEN: a classic token with the public_repo scope, from the account that owns mghabin/winget-pkgs. Then run this workflow again."
+            exit 1
+          fi
+          if ! gh api -X POST repos/mghabin/winget-pkgs/git/blobs -f content=greenroom -f encoding=utf-8 --silent; then
+            echo "::error title=DST-03::WINGET_TOKEN cannot write to mghabin/winget-pkgs. Give it the public_repo scope."
+            exit 1
+          fi
+          if ! gh api repos/microsoft/winget-pkgs --silent; then
+            echo "::error title=DST-03::WINGET_TOKEN cannot reach microsoft/winget-pkgs, so it cannot open the pull request. If the error above names SAML, authorize the token for that organization: Settings, Developer settings, Personal access tokens, Configure SSO."
+            exit 1
+          fi
+
       - name: Release notes from CHANGELOG.md
         env:
           TAG: ${{ github.ref_name }}
@@ -86,6 +113,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PACKAGE_MANAGERS_TOKEN: ${{ secrets.PACKAGE_MANAGERS_TOKEN }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
