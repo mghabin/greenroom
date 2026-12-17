@@ -48,7 +48,7 @@ The security checks send broken and forged launches, only ever to the tool your 
 
 - **What it does:** Launches the tool as an instructor with a complete, valid ID token.
 - **Why it matters:** This is the launch every LMS sends. It is also the positive control: until it passes, a rejection proves nothing, so the security checks are inconclusive.
-- **How to fix it:** Open the exchange in the inspector to see the step that failed. Usually the tool's registration (issuer, client ID, deployment ID, key set URL) does not match Greenroom's. If the tool accepted an earlier Greenroom's launches, it may still trust that run's key: each run signs with a new key unless --key names one. Restart the tool, or make it fetch the key set again when a token names a key it does not know.
+- **How to fix it:** Read the tool's response above, or open the exchange: in the inspector under greenroom up, or with greenroom test --html. Usually the tool's registration (issuer, client ID, deployment ID, key set URL) does not match Greenroom's. If the tool accepted an earlier Greenroom's launches, it may still trust that run's key: each run signs with a new key unless --key or the scenario's options.key names a file, as greenroom init's scenario does. Tools that cache the key set may also wait before they fetch it again, such as 30 s with jose; give Greenroom a key file, or restart the tool.
 - **Launches:**
   1. As Instructor: a valid launch.
 - **Based on:** [LTI Core 1.3](https://www.imsglobal.org/spec/lti/v1p3/)
@@ -204,7 +204,7 @@ The security checks send broken and forged launches, only ever to the tool your 
 
 - **What it does:** Sends a token whose iat is 10 minutes in the future, beyond any sensible clock skew.
 - **Why it matters:** A token from the future points at a forged token or a badly wrong clock, and it stays valid longer than it should.
-- **How to fix it:** Reject tokens whose iat is later than now plus a small skew allowance.
+- **How to fix it:** Reject tokens whose iat is later than now plus a small skew allowance. Many JWT libraries do not check iat on their own: jose's jwtVerify, for one, checks it only with maxTokenAge.
 - **Launches:**
   1. As Instructor: iat 10 minutes in the future.
 - **Based on:** [1EdTech Security Framework 1.0](https://www.imsglobal.org/spec/security/v1p0/)
@@ -295,8 +295,8 @@ The security checks send broken and forged launches, only ever to the tool your 
 **Rejects a target_link_uri outside its own domain.** Severity: error. The tool must reject every launch this check makes.
 
 - **What it does:** Sets the target_link_uri claim to a URL on another domain. The signature is valid.
-- **Why it matters:** A tool that redirects to target_link_uri without checking it is an open redirect, signed by the LMS.
-- **How to fix it:** Check that target_link_uri is one of your own URLs before you redirect to it.
+- **Why it matters:** A tool that redirects to target_link_uri without checking it is an open redirect, signed by the LMS. A tool that ignores the claim also accepts a launch meant for another tool's address, so check it even if you never redirect.
+- **How to fix it:** Check that target_link_uri is one of your own URLs before you redirect to it or accept the launch.
 - **Launches:**
   1. As Instructor: target_link_uri set to https://attacker.example/launch.
 - **Based on:** [LTI Advantage Implementation Guide](https://www.imsglobal.org/spec/lti/v1p3/impl/)

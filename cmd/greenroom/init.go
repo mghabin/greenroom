@@ -51,6 +51,7 @@ func writeStarter(a *app, o scenario.StarterOptions, out string, force bool) err
 	if out == "-" && a.json {
 		return usage("greenroom init: --out - and --json both write to standard output. Choose one.")
 	}
+	o.Version = version
 	data, err := scenario.Starter(o)
 	if err != nil {
 		return usage(err.Error())
@@ -84,6 +85,7 @@ func writeStarter(a *app, o scenario.StarterOptions, out string, force bool) err
 			File string `json:"file"`
 		}{out})
 	}
-	fmt.Fprintf(a.stdout, "Wrote %s. Start Greenroom with:\n\n  greenroom up --scenario %s\n", out, out)
+	fmt.Fprintf(a.stdout, "Wrote %s. Start Greenroom with:\n\n  greenroom up --scenario %s\n\n"+
+		"Greenroom signs with greenroom-key.pem, which it makes the first time it runs: keep that file out of version control.\n", out, out)
 	return nil
 }

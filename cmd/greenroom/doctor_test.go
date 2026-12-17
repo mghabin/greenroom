@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/mghabin/greenroom/internal/core/scenario"
 )
 
 func TestDoctorHealthy(t *testing.T) {
@@ -20,7 +22,7 @@ func TestDoctorHealthy(t *testing.T) {
 		"  ✓ Launch        The tool accepted a valid launch: ",
 		"  ✓ Clock         The tool's clock agrees with Greenroom's",
 		"  - Key set       The scenario sets no jwks_url.",
-		"\nGreenroom and your tool work together. Next: greenroom test --scenario " + e.scenario + "\n",
+		"\nGreenroom and your tool work together. Next: greenroom test --scenario " + e.scenario + " --addr " + e.addr + "\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout does not contain %q:\n%s", want, out)
@@ -69,5 +71,18 @@ func TestDoctorNextCommand(t *testing.T) {
 	want := "greenroom test --tool my-tool --tool-login-url http://localhost:3000/login --tool-launch-url http://localhost:3000/launch"
 	if got := f.nextCommand(); got != want {
 		t.Errorf("got %q\nwant %q", got, want)
+	}
+	// Another address carries over: the issuer's port is part of what the tool trusts.
+	f.platform.addr = "127.0.0.1:7410"
+	if got := f.nextCommand(); got != want+" --addr 127.0.0.1:7410" {
+		t.Errorf("another address: got %q", got)
+	}
+	f.platform.sc = &scenario.Scenario{Options: map[string]any{"addr": "127.0.0.1:7410"}}
+	if got := f.nextCommand(); got != want {
+		t.Errorf("an address the scenario sets: got %q", got)
+	}
+	f.platform.sc, f.platform.addr = nil, defaultAddr
+	if got := f.nextCommand(); got != want {
+		t.Errorf("the default address: got %q", got)
 	}
 }

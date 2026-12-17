@@ -118,7 +118,8 @@ func TestUpRejectsBadRunFlags(t *testing.T) {
 	}{
 		"clock":       {[]string{"--clock", "yesterday"}, "RFC 3339"},
 		"seed":        {[]string{"--seed", "abc"}, "whole number"},
-		"missing key": {[]string{"--key", filepath.Join(t.TempDir(), "nope.pem")}, "read key"},
+		"key folder":  {[]string{"--key", filepath.Join(t.TempDir(), "no-such-folder", "key.pem")}, "create key"},
+		"not a key":   {[]string{"--key", "main_test.go"}, "no PEM block"},
 	}
 	for name, c := range cases {
 		code, _, errb := runCmd(append([]string{"up", "--addr", "127.0.0.1:0"}, c.args...)...)
@@ -243,6 +244,57 @@ func TestUpPortInUse(t *testing.T) {
 	code, _, errb := runCmd("up", "--addr", ln.Addr().String(), "--key", keyPath)
 	if code != exitEnvironment || !strings.Contains(errb, "cannot listen on") || !strings.Contains(errb, "--addr") {
 		t.Fatalf("code %d, stderr %q", code, errb)
+	}
+	// greenroom test says to stop greenroom up, since another address
+	// changes the issuer the tool trusts.
+	code, _, errb = runCmd("test", "--addr", ln.Addr().String(), "--key", keyPath, "--tool-login-url", "http://127.0.0.1:9/login", "--tool-launch-url", "http://127.0.0.1:9/launch")
+	if code != exitEnvironment || !strings.Contains(errb, "If greenroom up is running there, stop it") || !strings.Contains(errb, "changes the issuer") {
+		t.Fatalf("test: code %d, stderr %q", code, errb)
+	}
+}
+
+// --key names a file that is not there: Greenroom makes the key, writes it
+// there and says so, and the next run signs with the same key (KEY-01).
+func TestKeyFileMadeOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "greenroom-key.pem")
+	kid := func() (string, string) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		var out, errb syncBuffer
+		done := make(chan int, 1)
+		go func() { done <- run(ctx, []string{"up", "--json", "--addr", "127.0.0.1:0", "--key", path}, &out, &errb) }()
+		var ready struct{ URL string }
+		for deadline := time.Now().Add(10 * time.Second); ready.URL == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			if line, _, ok := strings.Cut(out.String(), "\n"); ok {
+				if err := json.Unmarshal([]byte(line), &ready); err != nil {
+					t.Fatalf("ready line %q: %v", line, err)
+				}
+			}
+		}
+		if ready.URL == "" {
+			t.Fatalf("not ready; stderr: %s", errb.String())
+		}
+		resp, err := http.Get(ready.URL + "/.well-known/jwks.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var set struct{ Keys []struct{ Kid string } }
+		if err := json.NewDecoder(resp.Body).Decode(&set); err != nil || len(set.Keys) != 1 {
+			t.Fatalf("key set: %v %+v", err, set)
+		}
+		cancel()
+		<-done
+		return set.Keys[0].Kid, errb.String()
+	}
+	first, errb := kid()
+	if !strings.Contains(errb, "Made a signing key and wrote it to "+path) {
+		t.Fatalf("first run's stderr: %q", errb)
+	}
+	second, errb := kid()
+	if second != first || strings.Contains(errb, "Made a signing key") {
+		t.Fatalf("second run: kid %s, want %s; stderr %q", second, first, errb)
 	}
 }
 

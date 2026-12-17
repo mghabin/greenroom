@@ -48,7 +48,7 @@ greenroom up [flags]
 | `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` | Address to listen on (loopback by default). |
 | `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else `http://localhost:<port>`, or `https://` with TLS). |
 | `--allow-host` | none | `GREENROOM_ALLOW_HOST` | An extra Host header value to accept; repeat for more. |
-| `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key. |
+| `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key; made there if the file does not exist. |
 | `--clock` | none | `GREENROOM_CLOCK` | Freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it. |
 | `--seed` | none | `GREENROOM_SEED` | Make exchange IDs and message hints follow a fixed sequence, for reproducible runs. |
 | `--verbose` | `false` | `GREENROOM_VERBOSE` | Log every request, with tokens in full. |
@@ -84,7 +84,7 @@ greenroom test [flags]
 |---|---|---|---|
 | `--tool` | none | `GREENROOM_TOOL` | The tool to test, by name (default: the scenario's only tool). |
 | `--suite` | none | `GREENROOM_SUITE` | Run these suites: core, security, services (default: all). |
-| `--check` | none | `GREENROOM_CHECK` | Run these checks, such as SEC-10; repeat the flag or separate with commas. |
+| `--check` | none | `GREENROOM_CHECK` | Run these checks, such as SEC-10; repeat the flag or separate with commas. With --suite, both run. |
 | `--skip` | none | `GREENROOM_SKIP` | Leave these checks out. |
 | `--strict` | `false` | `GREENROOM_STRICT` | Fail the run on warnings too. |
 | `--junit` | none | `GREENROOM_JUNIT` | Also write a JUnit XML report to this file. |
@@ -97,7 +97,7 @@ greenroom test [flags]
 | `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` | Address to listen on (loopback by default). |
 | `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else `http://localhost:<port>`, or `https://` with TLS). |
 | `--allow-host` | none | `GREENROOM_ALLOW_HOST` | An extra Host header value to accept; repeat for more. |
-| `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key. |
+| `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key; made there if the file does not exist. |
 | `--clock` | none | `GREENROOM_CLOCK` | Freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it. |
 | `--seed` | none | `GREENROOM_SEED` | Make exchange IDs and message hints follow a fixed sequence, for reproducible runs. |
 | `--verbose` | `false` | `GREENROOM_VERBOSE` | Log every request, with tokens in full. |
@@ -195,7 +195,7 @@ greenroom doctor [flags]
 | `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` | Address to listen on (loopback by default). |
 | `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else `http://localhost:<port>`, or `https://` with TLS). |
 | `--allow-host` | none | `GREENROOM_ALLOW_HOST` | An extra Host header value to accept; repeat for more. |
-| `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key. |
+| `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key; made there if the file does not exist. |
 | `--clock` | none | `GREENROOM_CLOCK` | Freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it. |
 | `--seed` | none | `GREENROOM_SEED` | Make exchange IDs and message hints follow a fixed sequence, for reproducible runs. |
 | `--verbose` | `false` | `GREENROOM_VERBOSE` | Log every request, with tokens in full. |
@@ -238,7 +238,7 @@ greenroom mcp [flags]
 | `--addr` | `127.0.0.1:7357` | `GREENROOM_ADDR` | Address to listen on (loopback by default). |
 | `--issuer` | none | `GREENROOM_ISSUER` | Issuer and base URL (default: the scenario's, else `http://localhost:<port>`, or `https://` with TLS). |
 | `--allow-host` | none | `GREENROOM_ALLOW_HOST` | An extra Host header value to accept; repeat for more. |
-| `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key. |
+| `--key` | none | `GREENROOM_KEY` | Sign with this RSA private key (PEM) instead of a new in-memory key; made there if the file does not exist. |
 | `--clock` | none | `GREENROOM_CLOCK` | Freeze time at this RFC 3339 instant, for reproducible runs; tokens expire 5 minutes after it. |
 | `--seed` | none | `GREENROOM_SEED` | Make exchange IDs and message hints follow a fixed sequence, for reproducible runs. |
 | `--verbose` | `false` | `GREENROOM_VERBOSE` | Log every request, with tokens in full. |

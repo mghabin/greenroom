@@ -128,7 +128,7 @@ One name per concept. The inspector, CLI, MCP server and docs use exactly these 
 
 | ID | Requirement | Pri | Rel | Verify |
 |---|---|---|---|---|
-| KEY-01 | Generate an RSA 2048 signing key in memory for each run (or load one from a file) and publish it with a `kid` at the platform's JWKS URL. Private keys are never written to disk unless asked. | M | 0.1 | Unit |
+| KEY-01 | Generate an RSA 2048 signing key in memory for each run (or load one from a file, made there if it does not exist) and publish it with a `kid` at the platform's JWKS URL. Private keys are never written to disk unless asked: `greenroom init`'s scenario asks, so that a tool's cached key set stays valid from run to run. | M | 0.1 | Unit |
 | KEY-02 | Rotate keys on demand (CLI, inspector, MCP): publish a new key, keep the old one for a set time, then retire it, so a tool's JWKS caching can be tested. | S | 0.1 | E2E |
 | KEY-03 | Fetch and cache each tool's JWKS (or use its inline key) to verify its client assertions and deep-linking responses. Refetch on an unknown `kid`, within size and time limits. | M | 0.1 | Unit |
 
