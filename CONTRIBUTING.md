@@ -54,7 +54,7 @@ The inspector is server-rendered with [templ](https://templ.guide) and [htmx](ht
   ```
 
   For another browser, install it and name it in `BROWSER`: `npx playwright install firefox`, then `BROWSER=firefox npx playwright test`; `msedge` is Microsoft Edge. Run one browser at a time: the tests share one Greenroom and its timeline.
-- `tests/safari` drives Safari itself through its WebDriver, `safaridriver`, on a Mac: the live timeline, the keyboard, the command palette, and a launch Safari makes through the tool's login (CMP-02). It needs no packages, only Node and the two binaries. CI runs it on macOS and keeps a screenshot of each view. On a Mac, after `sudo safaridriver --enable` once:
+- `tests/safari` drives Safari itself through its WebDriver, `safaridriver`, on a Mac: the live timeline, the keyboard, the command palette, and a launch Safari makes through the tool's login (CMP-02). It needs no packages, only Node and the two binaries. CI runs it on macOS. On a Mac, after `sudo safaridriver --enable` once:
 
   ```sh
   go build -o /tmp/greenroom ./cmd/greenroom && go build -o /tmp/strict-tool ./samples/broken-tool

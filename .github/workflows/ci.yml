@@ -266,16 +266,7 @@ jobs:
         env:
           GREENROOM_BIN: ${{ runner.temp }}/greenroom
           TOOL_BIN: ${{ runner.temp }}/strict-tool
-          SCREENSHOTS: ${{ runner.temp }}/safari
         run: node --test --test-reporter=spec tests/safari/safari.test.mjs
-      - name: Keep the screenshots
-        if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: safari-screenshots
-          path: ${{ runner.temp }}/safari
-          retention-days: 7
-          if-no-files-found: ignore
 
   site:
     name: Docs site

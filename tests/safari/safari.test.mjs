@@ -13,11 +13,10 @@
 //	GREENROOM_BIN=... TOOL_BIN=... node --test tests/safari/safari.test.mjs
 //
 // GREENROOM_BIN and TOOL_BIN are built binaries of Greenroom and
-// samples/broken-tool. SCREENSHOTS, if set, is a folder for a screenshot of
-// each view. It needs no packages: WebDriver is HTTP, and node:test runs it.
+// samples/broken-tool. It needs no packages: WebDriver is HTTP, and
+// node:test runs it.
 
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,7 +25,6 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const driver = process.env.SAFARIDRIVER_URL ?? "http://127.0.0.1:4444";
 const base = "http://127.0.0.1:7357";
-const shots = process.env.SCREENSHOTS;
 // WEBDRIVER_CAPABILITIES runs the same steps in another browser, to try a
 // change to this file without a Mac: chromedriver and
 // {"browserName": "chrome"}, for one.
@@ -115,17 +113,6 @@ async function press(...keys) {
 
 const type = (s) => press(...s);
 
-async function shot(name) {
-  if (!shots) return;
-  mkdirSync(shots, { recursive: true });
-  // Two animation frames, so the page is painted before the capture.
-  await wd("POST", "/execute/async", {
-    script: "const done = arguments[0]; requestAnimationFrame(() => requestAnimationFrame(() => done()));",
-    args: [],
-  });
-  writeFileSync(join(shots, `${name}.png`), Buffer.from(await wd("GET", "/screenshot"), "base64"));
-}
-
 // refuse sends a token request Greenroom refuses: a failed exchange.
 async function refuse() {
   const res = await fetch(`${base}/token`, { method: "POST", body: new URLSearchParams({ grant_type: "password" }) });
@@ -153,9 +140,6 @@ before(async () => {
   );
   const created = await wd("POST", "", { capabilities: { alwaysMatch: capabilities } });
   session = created.sessionId;
-  // A window in front, as large as the screen: on a runner, Safari may not
-  // paint one it takes for hidden, and the screenshots come out blank.
-  await wd("POST", "/window/maximize", {}).catch(() => {});
   const caps = created.capabilities;
   console.log(`${caps.browserName} ${caps.browserVersion} on ${caps.platformName}`);
 });
@@ -173,7 +157,6 @@ test("a headless launch and a refused token request reach the timeline live", as
   await refuse();
   await until(async () => (await count(timeline)) === 2, "two exchanges in the timeline");
   assert.equal(await count('#timeline li[data-result="fail"]'), 1);
-  await shot("home");
 });
 
 test("j and Enter open an exchange, and g then a letter switches section", async () => {
@@ -184,11 +167,9 @@ test("j and Enter open an exchange, and g then a letter switches section", async
   await press(Key.Enter);
   await until(async () => /\/exchanges\/ex_[0-9a-f]+$/.test(await url()), "an exchange's URL");
   await until(() => count("main#detail [data-exchange-detail]"), "the exchange's detail");
-  await shot("exchange");
   await press("g", "k");
   await until(async () => (await url()).endsWith("/keys"), "the Keys section");
   assert.equal(await text("main#detail h1"), "Keys");
-  await shot("keys");
 });
 
 test("f shows failures only, and / searches the timeline", async () => {
@@ -212,7 +193,6 @@ test("Cmd+K opens the command palette, which goes to a check", async () => {
   await until(() => js("return document.querySelector('#palette').open && document.activeElement?.id === 'palette-input'"), "the palette");
   await type("SEC-10");
   await until(async () => (await text("#palette-list [role=option]"))?.includes("SEC-10"), "SEC-10 among the options");
-  await shot("palette");
   await press(Key.Enter);
   await until(async () => (await url()).endsWith("/tests/SEC-10"), "SEC-10's page");
   assert.match(await text("#detail h1"), /SEC-10/);
@@ -239,7 +219,6 @@ test("a launch replays with an edited claim in a new tab", async () => {
   // redirect, as a launch from a real LMS does, and lands on the tool.
   await until(async () => (await url()).startsWith("http://localhost:3000/launch"), "the tool's launch page", 20_000);
   await until(async () => (await text("body"))?.includes("Hello, Dana In Safari! Launch verified."), "the tool to greet the edited name");
-  await shot("launched");
   await wd("DELETE", "/window");
   await wd("POST", "/window", { handle: tabs[0] });
   const replays = (await (await fetch(`${base}/api/exchanges`)).json()).filter((e) =>
@@ -256,7 +235,6 @@ test("Run this check stays on the check's page and shows its result", async () =
   await clickText("button", "Run this check");
   await until(async () => (await text("#test-detail"))?.includes("✓ Passed"), "CORE-01 to pass", 20_000);
   assert.ok((await url()).endsWith("/tests/CORE-01?tool=strict-tool"));
-  await shot("check");
 });
 
 test("the Last exchange card updates live", async () => {
