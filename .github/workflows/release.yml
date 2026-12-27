@@ -76,7 +76,9 @@ jobs:
         # fine-grained token cannot open that pull request, so this is a
         # classic token with the public_repo scope. If its owner belongs to
         # an organization with SAML single sign-on that covers
-        # microsoft/winget-pkgs, the token must be authorized for it.
+        # microsoft/winget-pkgs, the token must be authorized for it, and
+        # that organization may cap its lifetime, so it is renewed for each
+        # release (CONTRIBUTING.md, Releasing).
         if: ${{ !contains(github.ref_name, '-') }}
         env:
           GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
@@ -86,11 +88,11 @@ jobs:
             exit 1
           fi
           if ! gh api -X POST repos/mghabin/winget-pkgs/git/blobs -f content=greenroom -f encoding=utf-8 --silent; then
-            echo "::error title=DST-03::WINGET_TOKEN cannot write to mghabin/winget-pkgs. Give it the public_repo scope."
+            echo "::error title=DST-03::WINGET_TOKEN cannot write to mghabin/winget-pkgs. It may have expired: make a new one, with the public_repo scope, as Releasing in CONTRIBUTING.md says."
             exit 1
           fi
           if ! gh api repos/microsoft/winget-pkgs --silent; then
-            echo "::error title=DST-03::WINGET_TOKEN cannot reach microsoft/winget-pkgs, so it cannot open the pull request. If the error above names SAML, authorize the token for that organization: Settings, Developer settings, Personal access tokens, Configure SSO."
+            echo "::error title=DST-03::WINGET_TOKEN cannot reach microsoft/winget-pkgs, so it cannot open the pull request. If the error above names SAML, authorize the token for that organization: Settings, Developer settings, Personal access tokens, Configure SSO. If Configure SSO cannot authorize it, the token lasts longer than the organization allows: make one that expires sooner."
             exit 1
           fi
 
