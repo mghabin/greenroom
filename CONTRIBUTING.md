@@ -44,7 +44,7 @@ The inspector is server-rendered with [templ](https://templ.guide) and [htmx](ht
 - htmx is vendored into `internal/inspector/assets/vendor` and checked against the Subresource Integrity hash its project publishes. To update it, change the version and hash in `scripts/vendor-assets.sh` and `HTMXIntegrity` in `internal/inspector/assets.go`, then run `bash scripts/vendor-assets.sh`, which also downloads the package's licence for the third-party notices. A new vendored file goes in `inspector.Vendored` too.
 - Pages must load nothing from other origins (UI-11) and must show status with words, not colour alone (A11Y-02). Tests check both.
 - Every view has a stable URL (UI-06). Handlers in `internal/httpserver/inspector.go` return the whole page, or just the detail pane for htmx navigation.
-- `tests/ui` drives the inspector with Playwright: the keyboard (UI-05), and axe's WCAG 2.2 AA rules on every view (A11Y-01). CI runs it in Chromium, Firefox and WebKit, one job each (CMP-02). It starts Greenroom and a strict tool (`samples/broken-tool` with its flaws off) with `go run`, so it needs Go and Node:
+- `tests/ui` drives the inspector with Playwright: the keyboard (UI-05), and axe's WCAG 2.2 AA rules on every view (A11Y-01). CI runs it in Chromium, Microsoft Edge, Firefox and WebKit, one job each (CMP-02). It starts Greenroom and a strict tool (`samples/broken-tool` with its flaws off) with `go run`, so it needs Go and Node:
 
   ```sh
   cd tests/ui
@@ -53,7 +53,16 @@ The inspector is server-rendered with [templ](https://templ.guide) and [htmx](ht
   npx playwright test
   ```
 
-  For another engine, install it and name it in `BROWSER`: `npx playwright install firefox`, then `BROWSER=firefox npx playwright test`. Run one engine at a time: the tests share one Greenroom and its timeline.
+  For another browser, install it and name it in `BROWSER`: `npx playwright install firefox`, then `BROWSER=firefox npx playwright test`; `msedge` is Microsoft Edge. Run one browser at a time: the tests share one Greenroom and its timeline.
+- `tests/safari` drives Safari itself through its WebDriver, `safaridriver`, on a Mac: the live timeline, the keyboard, the command palette, and a launch Safari makes through the tool's login (CMP-02). It needs no packages, only Node and the two binaries. CI runs it on macOS and keeps a screenshot of each view. On a Mac, after `sudo safaridriver --enable` once:
+
+  ```sh
+  go build -o /tmp/greenroom ./cmd/greenroom && go build -o /tmp/strict-tool ./samples/broken-tool
+  safaridriver -p 4444 &
+  GREENROOM_BIN=/tmp/greenroom TOOL_BIN=/tmp/strict-tool node --test tests/safari/safari.test.mjs
+  ```
+
+  Without a Mac, the same steps run in Chrome to try a change: start `chromedriver --port=4444` and set `WEBDRIVER_CAPABILITIES='{"browserName": "chrome"}'`.
 
   CI keeps `tests/ui/package-lock.json` in step with `package.json` on feature branches.
 

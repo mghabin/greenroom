@@ -172,7 +172,8 @@ jobs:
   ui:
     name: UI in ${{ matrix.browser }}
     # The inspector against Greenroom and a strict tool: the keyboard (UI-05) and axe's WCAG 2.2 AA rules (A11Y-01),
-    # in each browser engine it supports (CMP-02). Each engine has its own job, Greenroom and timeline.
+    # in each browser it supports (CMP-02): Microsoft Edge itself, and Playwright's Chromium, Firefox and WebKit.
+    # Each has its own job, Greenroom and timeline. The safari job covers Safari itself.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     needs: test
     runs-on: ubuntu-latest
@@ -180,7 +181,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser: [chromium, msedge, firefox, webkit]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -230,6 +231,51 @@ jobs:
           name: playwright-report-${{ matrix.browser }}
           path: tests/ui/playwright-report
           retention-days: 7
+
+  safari:
+    name: UI in Safari
+    # The inspector in Safari itself, on a Mac (CMP-02): the live event stream, htmx's swaps, the keyboard, the
+    # command palette, and a launch Safari makes through the tool's login (tests/safari). Playwright's WebKit,
+    # in the ui job, is not Safari's own networking and storage. Safari's WebDriver, safaridriver, drives it.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+      - name: Build Greenroom and the strict tool
+        run: |
+          go build -o "$RUNNER_TEMP/greenroom" ./cmd/greenroom
+          go build -o "$RUNNER_TEMP/strict-tool" ./samples/broken-tool
+      - name: Start safaridriver
+        run: |
+          sudo safaridriver --enable
+          safaridriver -p 4444 &
+          for _ in $(seq 1 50); do curl -fsS http://127.0.0.1:4444/status > /dev/null && break; sleep 0.2; done
+          echo "::notice title=Safari::$(defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString) on macOS $(sw_vers -productVersion)"
+      - name: The inspector in Safari
+        env:
+          GREENROOM_BIN: ${{ runner.temp }}/greenroom
+          TOOL_BIN: ${{ runner.temp }}/strict-tool
+          SCREENSHOTS: ${{ runner.temp }}/safari
+        run: node --test --test-reporter=spec tests/safari/safari.test.mjs
+      - name: Keep the screenshots
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: safari-screenshots
+          path: ${{ runner.temp }}/safari
+          retention-days: 7
+          if-no-files-found: ignore
 
   site:
     name: Docs site

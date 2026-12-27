@@ -6,12 +6,14 @@ import { defineConfig, devices } from "@playwright/test";
 const greenroom = process.env.GREENROOM_BIN ?? "go run ../../cmd/greenroom";
 const tool = process.env.TOOL_BIN ?? "go run ../../samples/broken-tool";
 
-// One browser engine per run, chosen with BROWSER: chromium (the default),
-// firefox or webkit. The tests share one Greenroom and its timeline, so a run
-// of two engines would see each other's exchanges. CI runs each engine in its
-// own job (CMP-02).
+// One browser per run, chosen with BROWSER: chromium (the default), msedge
+// (Microsoft Edge itself, which must be installed), firefox or webkit. The
+// tests share one Greenroom and its timeline, so a run of two browsers would
+// see each other's exchanges. CI runs each browser in its own job (CMP-02);
+// Safari itself has its own tests, in tests/safari.
 const engines = {
   chromium: devices["Desktop Chrome"],
+  msedge: { ...devices["Desktop Edge"], channel: "msedge" },
   firefox: devices["Desktop Firefox"],
   webkit: devices["Desktop Safari"],
 };
