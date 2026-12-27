@@ -10,6 +10,10 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 - Releasing in CONTRIBUTING.md says to renew `WINGET_TOKEN` for each release, since an organization with single sign-on can cap how long the token may last, and the release workflow's errors say so too.
 
+### Security
+
+- The docs site's build forces `domutils` 4.1 in place of 3.2, which svgo pulls in through `css-select` 6, for three advisories about slow parsing of deeply nested HTML (GHSA-42h4-gpjh-8xhf among them). It only parses this repository's own Markdown, and Greenroom itself never uses it.
+
 ### Tests
 
 - The inspector's browser tests run in Microsoft Edge itself, and new tests drive Safari itself on macOS through `safaridriver`: the live timeline, the keyboard, the command palette, and a launch Safari makes through the tool's login. Both are CI gates, in place of a manual pass in Safari and Edge (CMP-02).
