@@ -10,6 +10,10 @@ A release's notes are its section here: tagging `vX.Y.Z` releases the section `#
 
 - Releasing in CONTRIBUTING.md says to renew `WINGET_TOKEN` for each release, since an organization with single sign-on can cap how long the token may last, and the release workflow's errors say so too.
 
+### Tests
+
+- The inspector's browser tests run in Microsoft Edge itself, and new tests drive Safari itself on macOS through `safaridriver`: the live timeline, the keyboard, the command palette, and a launch Safari makes through the tool's login. Both are CI gates, in place of a manual pass in Safari and Edge (CMP-02).
+
 ## [0.1.0-rc.3] - 2026-12-17
 
 The third release candidate of 0.1.0, with what a usability test on rc.2 found: three engineers, on .NET, Node and Python, followed only the published docs. A tool whose key set cache waits before it fetches again no longer rejects every launch of a new run, `greenroom test` shows what the tool answered, and there is a guide for connecting a tool of your own. The tutorials now clone this release's tag, so the sample matches the binary. Use the Action as `mghabin/greenroom@v0.1.0-rc.3` and the image as `ghcr.io/mghabin/greenroom:0.1.0-rc.3`; the Action's `v0` tag, the image's `latest` tag and the package managers arrive with 0.1.0.
