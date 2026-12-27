@@ -118,6 +118,11 @@ const type = (s) => press(...s);
 async function shot(name) {
   if (!shots) return;
   mkdirSync(shots, { recursive: true });
+  // Two animation frames, so the page is painted before the capture.
+  await wd("POST", "/execute/async", {
+    script: "const done = arguments[0]; requestAnimationFrame(() => requestAnimationFrame(() => done()));",
+    args: [],
+  });
   writeFileSync(join(shots, `${name}.png`), Buffer.from(await wd("GET", "/screenshot"), "base64"));
 }
 
@@ -148,6 +153,9 @@ before(async () => {
   );
   const created = await wd("POST", "", { capabilities: { alwaysMatch: capabilities } });
   session = created.sessionId;
+  // A window in front, as large as the screen: on a runner, Safari may not
+  // paint one it takes for hidden, and the screenshots come out blank.
+  await wd("POST", "/window/maximize", {}).catch(() => {});
   const caps = created.capabilities;
   console.log(`${caps.browserName} ${caps.browserVersion} on ${caps.platformName}`);
 });
